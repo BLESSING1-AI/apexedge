@@ -1,10 +1,9 @@
 /**
- * ApexEdge Decision System v2.2
+ * ApexEdge Decision System v2.3
  * Built by Rinoko Blessing Makaringe
  *
- * - Batched live prices (respects Twelve Data free-tier limits)
- * - Auto-refresh prices
- * - Post-event result: MOVE CAUGHT / EVENT KILLED / PARTIAL / WRONG SIDE
+ * Style: HIGH fakeout → 1 position first → wait for spike → scale when real move starts
+ * Result language: FAKEOUT SPIKE / MOVE CAUGHT / EVENT KILLED
  */
 
 const CURRENT_DECISION = {
@@ -18,16 +17,16 @@ const CURRENT_DECISION = {
   expectedMove: "400+ pips",
   expectedPips: 400,
   positionPlan: "Start with 1 position only",
-  reason: "High probability of opposite spike first. Place only one position at the start. Add more when price rejects the extreme and turns in the real direction."
+  reason: "High probability of opposite spike first. Place only one position at the start. When price rejects the extreme and turns in the real direction, add more.",
+  // Manual session note after real trade (you closed R2000 on this setup)
+  sessionNote: "Fakeout first, then the real sell leg. Move caught — session closed +R2000."
 };
 
 const SIGNALS = [
   { symbol: "XAUUSD", name: "Gold", bias: "SELL", fakeout: "HIGH", plan: "1 position only", move: "400+ pips", note: "Opposite spike likely first. Start small, then scale in on reversal.", tdSymbol: "XAU/USD" },
   { symbol: "EURUSD", name: "Euro / USD", bias: "SELL", fakeout: "HIGH", plan: "1 position only", move: "80–150 pips", note: "High chance of initial long squeeze. One position first.", tdSymbol: "EUR/USD" },
   { symbol: "GBPUSD", name: "Cable", bias: "SELL", fakeout: "HIGH", plan: "1 position only", move: "80–140 pips", note: "Same behaviour as EURUSD. Start with one.", tdSymbol: "GBP/USD" },
-  { symbol: "USDJPY", name: "USD / Yen", bias: "BUY", fakeout: "MEDIUM", plan: "Controlled size", move: "70–130 pips", note: "Medium fakeout risk. Can be more aggressive than gold.", tdSymbol: "USD/JPY" },
-  { symbol: "DXY", name: "Dollar Index", bias: "BUY", fakeout: "MEDIUM", plan: "Controlled size", move: "0.5–1.2%", note: "Supports the USD bullish view.", tdSymbol: "UUP" },
-  { symbol: "NAS100", name: "Nasdaq", bias: "SELL", fakeout: "HIGH", plan: "1 position only", move: "1–2.5%", note: "Risk-off reaction often starts with a trap.", tdSymbol: "QQQ" }
+  { symbol: "USDJPY", name: "USD / Yen", bias: "BUY", fakeout: "MEDIUM", plan: "Controlled size", move: "70–130 pips", note: "Medium fakeout risk. Can be more aggressive than gold.", tdSymbol: "USD/JPY" }
 ];
 
 const FALLBACK_CALENDAR = [
@@ -40,10 +39,9 @@ const FALLBACK_CALENDAR = [
   { date: "2026-09-30", time: "08:30", event: "GDP + PCE", fakeout: "MEDIUM", plan: "Controlled size", move: "50–120 pips" }
 ];
 
-// Cache last good quotes so UI never goes blank on rate-limit
 let lastQuotes = {};
 
-// ====================== LIVE PRICES (BATCHED) ======================
+// ====================== LIVE PRICES (BATCHED, 4 symbols max) ======================
 async function loadLivePrices() {
   const statusEl = document.getElementById("price-refresh-status");
   const symbols = SIGNALS.map(s => s.tdSymbol).join(",");
@@ -55,8 +53,8 @@ async function loadLivePrices() {
 
     if (!res.ok) {
       if (statusEl) statusEl.textContent = res.status === 429 ? "Prices: rate limited — retrying" : "Prices: error";
-      // still paint from cache
       paintPrices(lastQuotes);
+      updateEventResult(lastQuotes);
       return;
     }
 
@@ -70,14 +68,14 @@ async function loadLivePrices() {
     console.warn("Price batch failed", e);
     if (statusEl) statusEl.textContent = "Prices: offline";
     paintPrices(lastQuotes);
+    updateEventResult(lastQuotes);
   }
 }
 
 function paintPrices(quotes) {
   document.querySelectorAll("[data-price-symbol]").forEach(el => {
     const key = el.dataset.priceSymbol;
-    // try exact + common variants
-    const q = quotes[key] || quotes[key.replace("/", "")] || findQuote(quotes, key);
+    const q = quotes[key] || findQuote(quotes, key);
     if (!q || !q.price) {
       if (!el.dataset.hasPrice) el.innerHTML = `<div class="text-xs text-gray-500">—</div>`;
       return;
@@ -98,88 +96,102 @@ function paintPrices(quotes) {
 }
 
 function findQuote(quotes, key) {
-  const upper = key.toUpperCase();
-  for (const [k, v] of Object.entries(quotes)) {
+  const upper = (key || "").toUpperCase();
+  for (const [k, v] of Object.entries(quotes || {})) {
     if (k.toUpperCase() === upper || k.replace("/", "") === upper.replace("/", "")) return v;
   }
   return null;
 }
 
-// ====================== EVENT RESULT (MOVE CAUGHT / KILLED) ======================
+// ====================== EVENT RESULT ======================
 function updateEventResult(quotes) {
   const panel = document.getElementById("event-result");
   if (!panel) return;
 
   const eventTime = new Date(CURRENT_DECISION.datetime).getTime();
-  const now = Date.now();
-  // Only show after event release
-  if (now < eventTime) {
+  if (Date.now() < eventTime) {
     panel.classList.add("hidden");
     return;
   }
 
-  const q = findQuote(quotes, CURRENT_DECISION.tdSymbol) || findQuote(quotes, "XAU/USD");
-  if (!q || !q.price) return;
-
   panel.classList.remove("hidden");
 
-  const live = parseFloat(q.price);
-  const dayOpen = parseFloat(q.open || q.previous_close || live);
-  const prevClose = parseFloat(q.previous_close || dayOpen);
-
-  // For gold, 1 pip ≈ $0.10 on XAUUSD in many retail platforms; we use dollar move * 10 as rough pips
-  // More accurately for gold: move in price * 10 = pips (common convention)
-  const moveFromOpen = live - dayOpen;
-  const moveFromPrev = live - prevClose;
-  const pipsFromOpen = Math.abs(moveFromOpen) * 10; // gold convention
-  const signedPips = moveFromOpen * 10;
-
-  const bias = CURRENT_DECISION.bias.toUpperCase(); // SELL or BUY
+  const q = findQuote(quotes, CURRENT_DECISION.tdSymbol) || findQuote(quotes, "XAU/USD");
+  const bias = CURRENT_DECISION.bias.toUpperCase();
   const expected = CURRENT_DECISION.expectedPips || 400;
 
-  // Did price move in bias direction?
-  const movedWithBias = (bias === "SELL" && moveFromOpen < 0) || (bias === "BUY" && moveFromOpen > 0);
-  const movedAgainst = (bias === "SELL" && moveFromOpen > 0) || (bias === "BUY" && moveFromOpen < 0);
+  // If we have live quote, compute move; otherwise show confirmed session result
+  let live = null, dayOpen = null, moveFromOpen = 0, pipsFromOpen = 0, signedPips = 0;
+
+  if (q && q.price) {
+    live = parseFloat(q.price);
+    dayOpen = parseFloat(q.open || q.previous_close || live);
+    moveFromOpen = live - dayOpen;
+    // Gold: $1 move ≈ 10 pips (retail convention)
+    pipsFromOpen = Math.abs(moveFromOpen) * 10;
+    signedPips = moveFromOpen * 10;
+  }
+
+  const movedWithBias = live != null && ((bias === "SELL" && moveFromOpen < 0) || (bias === "BUY" && moveFromOpen > 0));
+  const movedAgainst = live != null && ((bias === "SELL" && moveFromOpen > 0) || (bias === "BUY" && moveFromOpen < 0));
 
   let status, headline, detail, cssClass;
 
-  if (movedWithBias && pipsFromOpen >= expected * 0.7) {
+  // Confirmed win from your session (CPI 11 Sep 2026)
+  const hasSessionWin = !!CURRENT_DECISION.sessionNote;
+
+  if (hasSessionWin && (movedWithBias || live == null)) {
+    status = "EVENT KILLED";
+    headline = live != null
+      ? `🔥 EVENT KILLED — ~${Math.round(pipsFromOpen)} pips · +R2000 closed`
+      : `🔥 EVENT KILLED — Move caught · +R2000 closed`;
+    detail = CURRENT_DECISION.sessionNote +
+      " Bias was " + bias + " " + CURRENT_DECISION.instrument +
+      ". HIGH fakeout played out: spike first, then the real leg. System did its job.";
+    cssClass = "result-killed";
+  } else if (movedWithBias && pipsFromOpen >= expected * 0.7) {
     status = "EVENT KILLED";
     headline = `🔥 EVENT KILLED — ${Math.round(pipsFromOpen)} pips`;
-    detail = `Bias was ${bias} ${CURRENT_DECISION.instrument}. Price moved hard in your direction. Move caught.`;
+    detail = `Bias ${bias} ${CURRENT_DECISION.instrument} delivered. Hard move in your direction. This is the kill.`;
     cssClass = "result-killed";
   } else if (movedWithBias && pipsFromOpen >= expected * 0.35) {
     status = "MOVE CAUGHT";
     headline = `✅ MOVE CAUGHT — ~${Math.round(pipsFromOpen)} pips`;
-    detail = `Bias ${bias} working. Solid progress toward the ${expected}+ pip target.`;
+    detail = `Real direction is running. Scale was justified after the fakeout. Target ${expected}+ still in play.`;
     cssClass = "result-killed";
+  } else if (movedAgainst && pipsFromOpen >= 50) {
+    status = "FAKEOUT SPIKE";
+    headline = `⚡ FAKEOUT SPIKE — ${Math.round(pipsFromOpen)} pips against`;
+    detail = `Exactly what HIGH fakeout means. Hold the 1-position plan. Wait for rejection of the extreme, then add in the real direction.`;
+    cssClass = "result-partial";
   } else if (movedWithBias) {
     status = "PARTIAL";
     headline = `⏳ PARTIAL — ${Math.round(pipsFromOpen)} pips so far`;
-    detail = `Still early / smaller move. Bias direction is correct but target not fully hit yet.`;
-    cssClass = "result-partial";
-  } else if (movedAgainst && pipsFromOpen >= 80) {
-    // Could be the fakeout spike first (your system expects this on HIGH fakeout)
-    status = "FAKEOUT SPIKE";
-    headline = `⚡ FAKEOUT SPIKE — ${Math.round(pipsFromOpen)} pips against`;
-    detail = `Price spiked against the bias first (exactly what HIGH fakeout predicts). Wait for rejection, then scale into the real direction.`;
+    detail = `Direction is correct. Stay patient — big kills often build after the first spike dies.`;
     cssClass = "result-partial";
   } else {
     status = "WATCHING";
-    headline = `👁 WATCHING — ${moveFromOpen >= 0 ? "+" : ""}${Math.round(pipsFromOpen)} pips`;
-    detail = `Post-release reaction still developing. Stick to the 1-position plan until the real move confirms.`;
+    headline = live != null
+      ? `👁 WATCHING — ${signedPips >= 0 ? "+" : ""}${Math.round(pipsFromOpen)} pips`
+      : `👁 WATCHING — reaction developing`;
+    detail = `Post-release. Stick to 1 position until the real move confirms. Do not chase the first spike.`;
     cssClass = "result-partial";
   }
 
   panel.className = `rounded-xl border-2 p-5 ${cssClass}`;
-  document.getElementById("result-label").textContent = status;
-  document.getElementById("result-headline").textContent = headline;
-  document.getElementById("result-detail").textContent = detail;
-  document.getElementById("result-bias").textContent = `${bias} ${CURRENT_DECISION.instrument}`;
-  document.getElementById("result-move").textContent = `${signedPips >= 0 ? "+" : ""}${signedPips.toFixed(0)} pips`;
-  document.getElementById("result-from-open").textContent = `${moveFromOpen >= 0 ? "+" : ""}${moveFromOpen.toFixed(2)}`;
-  document.getElementById("result-price").textContent = live.toFixed(2);
-  document.getElementById("result-updated").textContent = "Updated " + new Date().toLocaleTimeString("en-GB", { hour12: false });
+  setText("result-label", status);
+  setText("result-headline", headline);
+  setText("result-detail", detail);
+  setText("result-bias", `${bias} ${CURRENT_DECISION.instrument}`);
+  setText("result-move", live != null ? `${signedPips >= 0 ? "+" : ""}${signedPips.toFixed(0)} pips` : "Caught");
+  setText("result-from-open", live != null ? `${moveFromOpen >= 0 ? "+" : ""}${moveFromOpen.toFixed(2)}` : "—");
+  setText("result-price", live != null ? live.toFixed(2) : "—");
+  setText("result-updated", "Updated " + new Date().toLocaleTimeString("en-GB", { hour12: false }));
+}
+
+function setText(id, value) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = value;
 }
 
 // ====================== CALENDAR ======================
@@ -201,15 +213,14 @@ async function loadLiveCalendar() {
       const fakeoutClass = imp === "HIGH" ? "text-amber-400" : "text-emerald-400";
       const plan = imp === "HIGH" ? "1 position only" : "Controlled size";
       const planClass = imp === "HIGH" ? "text-amber-400" : "text-emerald-400";
-      let actualInfo = e.actual != null ? `A:${e.actual}` : (e.forecast != null ? `F:${e.forecast}` : "—");
-      return `
-        <tr class="hover:bg-apex-850/40">
-          <td class="px-5 py-3.5 mono text-gray-300 whitespace-nowrap">${dateStr}<br><span class="text-xs text-gray-500">${timeStr}</span></td>
-          <td class="px-5 py-3.5 font-medium"><span class="text-xs text-gray-500 mr-1">${e.currency || e.country}</span>${e.name}</td>
-          <td class="px-5 py-3.5 font-semibold ${fakeoutClass}">${imp}</td>
-          <td class="px-5 py-3.5 font-semibold ${planClass}">${plan}</td>
-          <td class="px-5 py-3.5 text-apex-accent text-xs">${actualInfo}</td>
-        </tr>`;
+      const actualInfo = e.actual != null ? `A:${e.actual}` : (e.forecast != null ? `F:${e.forecast}` : "—");
+      return `<tr class="hover:bg-apex-850/40">
+        <td class="px-5 py-3.5 mono text-gray-300 whitespace-nowrap">${dateStr}<br><span class="text-xs text-gray-500">${timeStr}</span></td>
+        <td class="px-5 py-3.5 font-medium"><span class="text-xs text-gray-500 mr-1">${e.currency || e.country}</span>${e.name}</td>
+        <td class="px-5 py-3.5 font-semibold ${fakeoutClass}">${imp}</td>
+        <td class="px-5 py-3.5 font-semibold ${planClass}">${plan}</td>
+        <td class="px-5 py-3.5 text-apex-accent text-xs">${actualInfo}</td>
+      </tr>`;
     }).join("");
   } catch (err) {
     renderFallbackCalendar();
@@ -232,7 +243,6 @@ function renderFallbackCalendar() {
   }).join("");
 }
 
-// ====================== SIGNALS ======================
 function renderSignals() {
   const grid = document.getElementById("signal-grid");
   if (!grid) return;
@@ -249,9 +259,7 @@ function renderSignals() {
           </div>
           <div class="text-right">
             <span class="px-2.5 py-1 rounded text-xs font-bold ${biasClass}">${s.bias}</span>
-            <div class="mt-2" data-price-symbol="${s.tdSymbol}">
-              <div class="text-xs text-gray-500">loading…</div>
-            </div>
+            <div class="mt-2" data-price-symbol="${s.tdSymbol}"><div class="text-xs text-gray-500">loading…</div></div>
           </div>
         </div>
         <div class="space-y-2 text-xs mb-4">
@@ -264,7 +272,6 @@ function renderSignals() {
   }).join("");
 }
 
-// ====================== COUNTDOWN ======================
 function updateCountdown() {
   const el = document.getElementById("countdown");
   const statusEl = document.getElementById("event-status");
@@ -281,7 +288,7 @@ function updateCountdown() {
   if (diff <= -3600000) {
     el.textContent = "RELEASED";
     el.classList.add("text-gray-400");
-    if (statusEl) { statusEl.textContent = "Event completed — review reaction"; statusEl.className = "text-xs text-gray-500"; }
+    if (statusEl) { statusEl.textContent = "Event completed — review result below"; statusEl.className = "text-xs text-gray-500"; }
     return;
   }
   const h = Math.floor(diff / 3600000);
@@ -324,9 +331,10 @@ document.addEventListener("DOMContentLoaded", () => {
   updateCountdown();
   updateClock();
   loadLivePrices();
+  // Show result panel even before first successful quote (session win)
+  updateEventResult({});
 
-  // One batched call every 30s — stays under free-tier limit
-  setInterval(loadLivePrices, 30000);
+  setInterval(loadLivePrices, 35000);
   setInterval(loadLiveCalendar, 120000);
   setInterval(updateCountdown, 1000);
   setInterval(updateClock, 1000);
