@@ -1,5 +1,5 @@
 /**
- * ApexEdge Decision System v2
+ * ApexEdge Decision System v2.1
  * Built by Rinoko Blessing Makaringe
  *
  * Core Philosophy:
@@ -7,7 +7,7 @@
  * - LOW / MEDIUM       → Controlled or full size allowed
  */
 
-// ====================== CURRENT DECISION ======================
+// ====================== CURRENT DECISION (curated) ======================
 const CURRENT_DECISION = {
   event: "Consumer Price Index (CPI)",
   datetime: "2026-09-11T12:30:00Z", // 08:30 ET
@@ -84,8 +84,8 @@ const SIGNALS = [
   }
 ];
 
-// ====================== CALENDAR ======================
-const CALENDAR = [
+// Fallback curated calendar (used if live feed fails)
+const FALLBACK_CALENDAR = [
   { date: "2026-09-11", time: "08:30", event: "CPI", fakeout: "HIGH", plan: "1 position only", move: "Gold 400+ pips" },
   { date: "2026-09-11", time: "08:30", event: "Core CPI", fakeout: "HIGH", plan: "1 position only", move: "70–140 pips" },
   { date: "2026-09-16", time: "08:30", event: "Retail Sales", fakeout: "MEDIUM", plan: "Controlled size", move: "50–100 pips" },
@@ -115,8 +115,9 @@ async function loadLivePrices() {
     if (data && data.price) {
       const price = parseFloat(data.price);
       const change = parseFloat(data.percent_change || 0);
+      const digits = (symbol.includes('JPY') || symbol.includes('XAU')) ? 2 : 5;
       el.innerHTML = `
-        <div class="font-mono text-sm">${price.toFixed(symbol.includes('JPY') ? 3 : 2)}</div>
+        <div class="font-mono text-sm">${price.toFixed(symbol.includes('XAU') ? 2 : (symbol.includes('JPY') ? 3 : 5))}</div>
         <div class="text-xs ${change >= 0 ? 'text-emerald-400' : 'text-rose-400'}">
           ${change >= 0 ? '+' : ''}${change.toFixed(2)}%
         </div>
@@ -127,7 +128,77 @@ async function loadLivePrices() {
   }
 }
 
-// ====================== RENDER FUNCTIONS ======================
+// ====================== LIVE CALENDAR ======================
+async function loadLiveCalendar() {
+  const body = document.getElementById("calendar-body");
+  if (!body) return;
+
+  try {
+    const res = await fetch('/api/calendar');
+    if (!res.ok) throw new Error('calendar failed');
+    const data = await res.json();
+    const events = data.events || [];
+
+    if (events.length === 0) {
+      renderFallbackCalendar();
+      return;
+    }
+
+    body.innerHTML = events.slice(0, 25).map(e => {
+      const d = new Date(e.time);
+      const dateStr = d.toLocaleDateString('en-CA'); // YYYY-MM-DD
+      const timeStr = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET';
+      const imp = (e.importance || 'HIGH').toUpperCase();
+      const fakeoutClass = imp === 'HIGH' ? 'text-amber-400' : 'text-emerald-400';
+      const plan = imp === 'HIGH' ? '1 position only' : 'Controlled size';
+      const planClass = imp === 'HIGH' ? 'text-amber-400' : 'text-emerald-400';
+
+      let actualInfo = '';
+      if (e.actual != null) actualInfo = `A:${e.actual}`;
+      else if (e.forecast != null) actualInfo = `F:${e.forecast}`;
+
+      return `
+        <tr class="hover:bg-apex-850/40">
+          <td class="px-5 py-3.5 mono text-gray-300 whitespace-nowrap">
+            ${dateStr}<br><span class="text-xs text-gray-500">${timeStr}</span>
+          </td>
+          <td class="px-5 py-3.5 font-medium">
+            <span class="text-xs text-gray-500 mr-1">${e.currency || e.country}</span>
+            ${e.name}
+          </td>
+          <td class="px-5 py-3.5 font-semibold ${fakeoutClass}">${imp}</td>
+          <td class="px-5 py-3.5 font-semibold ${planClass}">${plan}</td>
+          <td class="px-5 py-3.5 text-apex-accent text-xs">${actualInfo || '—'}</td>
+        </tr>
+      `;
+    }).join('');
+  } catch (err) {
+    console.warn('Live calendar failed, using fallback', err);
+    renderFallbackCalendar();
+  }
+}
+
+function renderFallbackCalendar() {
+  const body = document.getElementById("calendar-body");
+  if (!body) return;
+  body.innerHTML = FALLBACK_CALENDAR.map(e => {
+    const fakeoutClass = e.fakeout === "HIGH" ? "text-amber-400" : "text-emerald-400";
+    const planClass = e.fakeout === "HIGH" ? "text-amber-400" : "text-emerald-400";
+    return `
+      <tr class="hover:bg-apex-850/40">
+        <td class="px-5 py-3.5 mono text-gray-300 whitespace-nowrap">
+          ${e.date}<br><span class="text-xs text-gray-500">${e.time} ET</span>
+        </td>
+        <td class="px-5 py-3.5 font-medium">${e.event}</td>
+        <td class="px-5 py-3.5 font-semibold ${fakeoutClass}">${e.fakeout}</td>
+        <td class="px-5 py-3.5 font-semibold ${planClass}">${e.plan}</td>
+        <td class="px-5 py-3.5 text-apex-accent text-xs">${e.move}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+// ====================== RENDER SIGNALS ======================
 function renderSignals() {
   const grid = document.getElementById("signal-grid");
   if (!grid) return;
@@ -171,28 +242,6 @@ function renderSignals() {
   }).join("");
 }
 
-function renderCalendar() {
-  const body = document.getElementById("calendar-body");
-  if (!body) return;
-
-  body.innerHTML = CALENDAR.map(e => {
-    const fakeoutClass = e.fakeout === "HIGH" ? "text-amber-400" : "text-emerald-400";
-    const planClass = e.fakeout === "HIGH" ? "text-amber-400" : "text-emerald-400";
-
-    return `
-      <tr class="hover:bg-apex-850/40">
-        <td class="px-5 py-3.5 mono text-gray-300 whitespace-nowrap">
-          ${e.date}<br><span class="text-xs text-gray-500">${e.time} ET</span>
-        </td>
-        <td class="px-5 py-3.5 font-medium">${e.event}</td>
-        <td class="px-5 py-3.5 font-semibold ${fakeoutClass}">${e.fakeout}</td>
-        <td class="px-5 py-3.5 font-semibold ${planClass}">${e.plan}</td>
-        <td class="px-5 py-3.5 text-apex-accent text-xs">${e.move}</td>
-      </tr>
-    `;
-  }).join("");
-}
-
 // ====================== COUNTDOWN & STATUS ======================
 function updateCountdown() {
   const el = document.getElementById("countdown");
@@ -203,7 +252,7 @@ function updateCountdown() {
   const now = Date.now();
   const diff = target - now;
 
-  if (diff <= 0 && diff > -3600000) { // within 1 hour after
+  if (diff <= 0 && diff > -3600000) {
     el.textContent = "LIVE / RELEASED";
     el.classList.add("text-apex-accent");
     if (statusEl) {
@@ -217,7 +266,7 @@ function updateCountdown() {
     el.textContent = "RELEASED";
     el.classList.add("text-gray-400");
     if (statusEl) {
-      statusEl.textContent = "Event completed";
+      statusEl.textContent = "Event completed — review reaction";
       statusEl.className = "text-xs text-gray-500";
     }
     return;
@@ -230,7 +279,7 @@ function updateCountdown() {
   el.classList.remove("text-apex-accent", "text-gray-400");
 
   if (statusEl) {
-    if (diff < 900000) { // < 15 min
+    if (diff < 900000) {
       statusEl.textContent = "Entry window approaching";
       statusEl.className = "text-xs text-amber-400 font-medium";
     } else {
@@ -250,7 +299,7 @@ function calculateRisk() {
   const balance = parseFloat(document.getElementById("account-balance")?.value) || 0;
   const riskPercent = parseFloat(document.getElementById("risk-percent")?.value) || 1;
   const stopPips = parseFloat(document.getElementById("stop-pips")?.value) || 50;
-  const pipValue = parseFloat(document.getElementById("pip-value")?.value) || 1; // $ per pip per lot for the instrument
+  const pipValue = parseFloat(document.getElementById("pip-value")?.value) || 1;
 
   const riskAmount = balance * (riskPercent / 100);
   const lots = stopPips > 0 ? (riskAmount / (stopPips * pipValue)) : 0;
@@ -276,17 +325,16 @@ function calculateRisk() {
 // ====================== INIT ======================
 document.addEventListener("DOMContentLoaded", () => {
   renderSignals();
-  renderCalendar();
+  loadLiveCalendar();
   updateCountdown();
   updateClock();
   loadLivePrices();
 
-  // Refresh prices every 45 seconds
   setInterval(loadLivePrices, 45000);
+  setInterval(loadLiveCalendar, 120000); // refresh calendar every 2 min
   setInterval(updateCountdown, 1000);
   setInterval(updateClock, 1000);
 
-  // Risk calculator listeners
   ["account-balance", "risk-percent", "stop-pips", "pip-value"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("input", calculateRisk);
