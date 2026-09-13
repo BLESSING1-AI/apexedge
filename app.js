@@ -78,10 +78,10 @@ function renderDailySignals() {
         "</div>" +
         '<div class="border border-border rounded-md p-3 bg-black/30">' +
           '<div class="flex items-center justify-between gap-2 mb-2">' +
-            '<div class="text-[10px] uppercase tracking-wider text-muted">Gemini</div>' +
+            '<div class="text-[10px] uppercase tracking-wider text-muted">Day-trading Gemini</div>' +
             '<button type="button" class="btn-ai-signal px-3 py-1 text-xs font-medium border border-border rounded hover:bg-white/5" data-index="' + i + '">Analyse Signal</button>' +
           "</div>" +
-          '<pre class="ai-signal-result text-sm text-muted whitespace-pre-wrap font-sans min-h-[1.25rem]" id="ai-signal-' + i + '">Tap Analyse Signal for Gemini reasoning.</pre>' +
+          '<pre class="ai-box ai-signal-result text-sm text-gray-300 font-sans" id="ai-signal-' + i + '">Tap Analyse Signal for day-trading intelligence.</pre>' +
         "</div>" +
       "</div>"
     );
@@ -188,7 +188,7 @@ async function runGeminiEventAnalysis() {
     resultEl.textContent = "No upcoming high-impact event to analyse.";
     return;
   }
-  resultEl.textContent = "Running Gemini analysis…";
+  resultEl.textContent = "Running event analysis…";
   if (btn) btn.disabled = true;
   try {
     var reply = await callGemini({
@@ -208,7 +208,7 @@ async function runGeminiSignalAnalysis(index) {
   var resultEl = document.getElementById("ai-signal-" + index);
   var btn = document.querySelector('.btn-ai-signal[data-index="' + index + '"]');
   if (!s || !resultEl) return;
-  resultEl.textContent = "Running Gemini analysis…";
+  resultEl.textContent = "Running day-trading analysis…";
   if (btn) btn.disabled = true;
   try {
     var reply = await callGemini({
