@@ -1,5 +1,7 @@
 /**
  * ApexEdge AI — Gemini only
+ * task=event_analysis  → news events only
+ * task=signal_reason   → day-trading setups only
  * Env: GEMINI_API_KEY
  */
 
@@ -15,7 +17,7 @@ module.exports = async function handler(req, res) {
   if (!key || !String(key).trim()) {
     return res.status(500).json({
       error: "GEMINI_API_KEY not set",
-      message: "Add GEMINI_API_KEY in Vercel → Settings → Environment Variables (Production), then Redeploy."
+      message: "Add GEMINI_API_KEY in Vercel Environment Variables (Production), then Redeploy."
     });
   }
 
@@ -29,39 +31,44 @@ module.exports = async function handler(req, res) {
     const context = body.context || {};
     const prompt = body.prompt;
 
-    const system =
-      "You are ApexEdge Micro Intelligence. Professional trading decision assistant for Gold, NAS100, GER30, US30, BTC. " +
-      "Be direct. Match the trader's style: high fakeout = start with 1 position; low fakeout = size allowed. " +
-      "Always fill every line of the requested structure. No markdown fences.";
-
+    let system = "";
     let userText = "";
+
     if (task === "event_analysis") {
+      system =
+        "You are ApexEdge Event Intelligence. You only analyse high-impact economic news for traders. " +
+        "Style: high fakeout = start with 1 position; low/medium = size allowed. " +
+        "Always complete every line. No markdown. No blank lines in the structure.";
       userText =
-        "Analyse this high-impact event.\n" +
+        "EVENT ONLY analysis.\n" +
         "Event: " + (context.event || "Unknown") + "\n" +
         "Time: " + (context.time || "Unknown") + "\n" +
-        "Assets: XAUUSD, NAS100, GER30, US30, BTCUSD\n\n" +
-        "Reply with ALL of these lines filled (no blanks):\n" +
-        "BIAS: ...\n" +
+        "Markets: XAUUSD, NAS100, GER30, US30, BTCUSD\n\n" +
+        "Fill every line completely:\n" +
+        "BIAS: (what happens to Gold and USD if print is strong vs weak)\n" +
         "FAKEOUT: HIGH or MEDIUM or LOW\n" +
-        "PLAN: ...\n" +
-        "MOVE: ...\n" +
-        "REASON: ...";
+        "PLAN: (exact position sizing plan for the release)\n" +
+        "MOVE: (realistic point/pip ranges for Gold and indices)\n" +
+        "REASON: (3 short sentences)";
     } else if (task === "signal_reason") {
+      system =
+        "You are ApexEdge Day-Trading Intelligence. You only analyse intraday setups (not news events). " +
+        "Focus on structure, entry quality, invalidation, and session risk. No markdown.";
       userText =
-        "Deepen this daily signal for a professional trader.\n" +
+        "DAY-TRADING setup only (not a news event).\n" +
         "Symbol: " + (context.symbol || "") + "\n" +
         "Direction: " + (context.direction || "") + "\n" +
         "Entry: " + (context.entry || "") + "\n" +
         "SL: " + (context.sl || "") + "\n" +
         "Score: " + (context.score || "") + "\n\n" +
-        "Reply with ALL of these lines:\n" +
+        "Fill every line:\n" +
         "ACTION: BUY or SELL or WAIT\n" +
         "QUALITY: high / medium / low\n" +
-        "INVALIDATION: ...\n" +
-        "REASON: 2-4 sentences why this setup makes sense now\n" +
-        "RISK NOTE: short caution (event risk, fakeout, or session)";
+        "INVALIDATION: (price level or condition)\n" +
+        "REASON: (2-4 sentences on structure and timing)\n" +
+        "RISK NOTE: (session, spread, or fakeout caution)";
     } else {
+      system = "You are ApexEdge Micro Intelligence. Be concise.";
       userText = prompt || context.prompt || "";
       if (!userText) return res.status(400).json({ error: "Missing prompt or task" });
     }
@@ -78,7 +85,7 @@ module.exports = async function handler(req, res) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: system + "\n\n" + userText }] }],
-        generationConfig: { temperature: 0.25, maxOutputTokens: 600 }
+        generationConfig: { temperature: 0.2, maxOutputTokens: 800 }
       })
     });
 
@@ -96,18 +103,10 @@ module.exports = async function handler(req, res) {
     }
 
     if (!reply) {
-      return res.status(500).json({
-        error: "Empty response from Gemini",
-        message: "Empty response from Gemini"
-      });
+      return res.status(500).json({ error: "Empty response from Gemini", message: "Empty response from Gemini" });
     }
 
-    return res.status(200).json({
-      ok: true,
-      provider: "gemini",
-      task: task || "prompt",
-      reply: reply
-    });
+    return res.status(200).json({ ok: true, provider: "gemini", task: task || "prompt", reply: reply });
   } catch (err) {
     console.error(err);
     return res.status(500).json({
