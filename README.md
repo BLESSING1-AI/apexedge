@@ -2,88 +2,39 @@
 
 **Built by:** Rinoko Blessing Makaringe
 
-Professional trading decision system with Event Mode, Daily Signals, Gap Trading, and MT5 execution gateway architecture.
+## What is live on the website
 
----
-
-## Current Architecture
-
-```
-ApexEdge Frontend (index.html + app.js)
-        ↓
-Vercel Serverless APIs (/api/*)
-        ↓
-MT5 Execution Gateway (YOU must deploy)
-        ↓
-MT5 Terminal / EA  or  MetaAPI
-        ↓
-Broker
-```
-
-A browser **cannot** log into MetaTrader 5 directly.  
-Real trade execution requires a secure gateway.
-
----
-
-## What is fully working now
-
-- Event Mode (fakeout risk → position plan)
+- Event Mode (fakeout-aware position plan)
 - Daily Signals (price levels)
-- Gap Trading section
-- Action Alert / countdown
-- Auto-remove past events
+- Gap Trading
+- **Gemini AI** — event analysis (bias, fakeout, plan, expected move)
 - Professional dark UI
-- AI endpoints (Gemini / Groq / OpenRouter)
-- Telegram notifier endpoint
-- **MT5 Connection UI + status + risk controls + trading modes + kill switch**
-- Backend stubs that correctly report `GATEWAY_NOT_CONFIGURED` until you deploy a gateway
 
-## What requires external configuration
+## Gemini API key (the only AI key you need)
 
-1. **MT5 Execution Gateway** (required for live connection & trade execution)
-   - Option A: VPS running MetaTrader 5 + Expert Advisor that listens on HTTPS
-   - Option B: Commercial bridge (e.g. MetaAPI)
-2. Set on Vercel:
-   - `MT5_GATEWAY_URL`
-   - `MT5_GATEWAY_KEY`
-3. Optional AI / Telegram keys (already documented)
+1. Get a key: https://aistudio.google.com/apikey  
+2. Vercel → Project → Settings → Environment Variables  
+3. Add:
 
----
+| Name | Value |
+|------|--------|
+| `GEMINI_API_KEY` | your Gemini key |
 
-## Environment Variables (Vercel)
+4. Redeploy  
 
-| Variable | Purpose |
-|----------|---------|
-| `GROQ_API_KEY` | AI (recommended) |
-| `GEMINI_API_KEY` | AI |
-| `OPENROUTER_API_KEY` | AI |
-| `AI_PROVIDER` | `groq` / `gemini` / `openrouter` |
-| `TELEGRAM_BOT_TOKEN` | Alerts |
-| `TELEGRAM_CHAT_ID` | Alerts |
-| `MT5_GATEWAY_URL` | Your secure gateway base URL |
-| `MT5_GATEWAY_KEY` | Shared secret with the gateway |
+### What Gemini is used for
 
----
+When you click **Analyse Event** on the site, Gemini:
 
-## Security
+1. Reads the next high-impact event (e.g. FOMC)  
+2. Returns **BIAS**, **FAKEOUT** (HIGH/MEDIUM/LOW), **PLAN** (1 position vs full size), **MOVE**, and **REASON**  
+3. Supports your real trading style (fakeout-first, then add size)
 
-- MT5 passwords are **never** stored in the frontend, localStorage, GitHub, or Vercel env of the web app.
-- Credentials are forwarded only to the gateway you control and are cleared from the form immediately.
-- No fake balances or fake “trade executed” messages.
-- Emergency Kill Switch forces MONITOR mode.
+No other AI providers are required.
 
----
+## MT5 Gateway
 
-## How to run locally
-
-```bash
-npx vercel dev
-```
-
-## Deploy
-
-Push to `main` → Vercel auto-deploys (already linked).
-
----
+The `mt5-gateway/` folder is the real Windows/VPS execution bridge.  
+It is **not** required for the website to work. Use it only when you are ready to connect a live/demo MT5 terminal.
 
 © 2026 Rinoko Blessing Makaringe. Informational only. Not financial advice.
