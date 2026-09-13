@@ -1,45 +1,38 @@
 # ApexEdge Decision System
 
-**Built by Rinoko Blessing Makaringe**
+**Built by:** Rinoko Blessing Makaringe
 
-Focused high-impact news decision system built around a clear style:
+## Two Modes
 
-- **HIGH Fakeout Risk** → Start with **1 position only**
-- **LOW / MEDIUM Fakeout Risk** → Controlled or full size allowed
+### 1. Event Mode (High-Impact News)
+- Fakeout Risk decides position size
+- **HIGH fakeout** → Start with **1 position only**
+- **LOW fakeout** → Full size allowed
 
-Live site: [apexedge-two.vercel.app](https://apexedge-two.vercel.app)
+### 2. Daily Signals Mode
+Instruments: **XAUUSD, NAS100, GER30, BTCUSD, US30**
 
----
+Signal format:
+- Direction (Buy/Sell)
+- TP levels
+- Partial plan
+- Stop Loss
+- Score (0-100)
+- Reason
 
-## Current Features (v2.1)
+## How to use
+Open `index.html` in any browser or view the live site once GitHub Pages is enabled.
 
-- Curated next high-impact decision card with countdown & status
-- Symbol Decision Board with live prices (via secure `/api/price` proxy)
-- Risk & Position Size Calculator
-- Live high-impact economic calendar (via `/api/calendar`)
-- Fallback curated calendar if live feed is unavailable
-- Clean dark UI, mobile-friendly
+## Future AI
+There is a placeholder for a real AI key in `app.js`:
+```js
+AI_LAYER: "YOUR_AI_API_KEY_HERE"
+```
 
----
+When real AI is connected it will generate the Daily Signals instead of the current example set.
 
-## API Keys Status
+## Socials
+- Instagram: https://www.instagram.com/blessing_2reall
+- TikTok: https://www.tiktok.com/@blessing_2reall
 
-| Key | Source | Status |
-|-----|--------|--------|
-| Price data (`b5d30d0a...`) | Twelve Data | **Working** — used in `/api/price` |
-| Economic calendar (`281809d4...`) | BusinessQuant | **Invalid** on tested endpoints (`data.businessquant.com`). Live calendar currently uses a free public high-impact feed instead. |
-
-**Security:** Keys are kept server-side in Vercel serverless functions. Recommended: set `TWELVE_DATA_KEY` as a Vercel Environment Variable and remove the fallback string from `api/price.js`.
-
----
-
-## Your Trading Style (Built-In)
-
-| Fakeout Risk | Action |
-|--------------|--------|
-| HIGH | 1 position only at the start. Wait for the opposite spike, then scale. |
-| MEDIUM / LOW | Controlled or full size allowed. |
-
----
-
-© 2026 Rinoko Blessing Makaringe. Informational tool only. Not financial advice.
+© 2026 Rinoko Blessing Makaringe. All rights reserved.
