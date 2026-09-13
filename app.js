@@ -1,5 +1,5 @@
 /**
- * ApexEdge Decision System
+ * ApexEdge Micro Intelligence
  * Built by Rinoko Blessing Makaringe
  */
 
@@ -203,6 +203,42 @@ function updateClock() {
   if (el) el.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false }) + " SAST";
 }
 
+async function runGeminiEventAnalysis() {
+  const resultEl = document.getElementById("ai-event-result");
+  const btn = document.getElementById("btn-ai-event");
+  if (!resultEl) return;
+
+  const next = getNextEvent();
+  if (!next) {
+    resultEl.textContent = "No upcoming high-impact event to analyse.";
+    return;
+  }
+
+  resultEl.textContent = "Running Gemini analysis…";
+  if (btn) btn.disabled = true;
+
+  try {
+    const r = await fetch("/api/ai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "event_analysis",
+        context: { event: next.event, time: next.date + " " + next.time + " ET" }
+      })
+    });
+    const data = await r.json();
+    if (!r.ok) {
+      resultEl.textContent = data.message || data.error || "Gemini failed. Check GEMINI_API_KEY on Vercel.";
+      return;
+    }
+    resultEl.textContent = data.reply || "No response.";
+  } catch (e) {
+    resultEl.textContent = "Request failed: " + (e.message || "network error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   renderEventMode();
   renderDailySignals();
@@ -213,4 +249,5 @@ document.addEventListener("DOMContentLoaded", () => {
   setInterval(updateCountdown, 1000);
   setInterval(updateClock, 1000);
   setInterval(updateActionAlert, 60000);
+  document.getElementById("btn-ai-event")?.addEventListener("click", runGeminiEventAnalysis);
 });
