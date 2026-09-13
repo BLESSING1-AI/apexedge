@@ -38,15 +38,11 @@
     .card:hover { border-color: #e11d48; transform: translateY(-2px); }
     .badge-buy { background: rgba(16,185,129,0.15); color: #34d399; }
     .badge-sell { background: rgba(239,68,68,0.15); color: #f87171; }
-    .badge-high { background: rgba(245,158,11,0.18); color: #fbbf24; }
-    .badge-medium { background: rgba(59,130,246,0.15); color: #60a5fa; }
-    .badge-low { background: rgba(16,185,129,0.15); color: #34d399; }
     .logo-mark { background: linear-gradient(135deg, #e11d48, #9f1239); box-shadow: 0 0 20px rgba(225,29,72,0.4); }
   </style>
 </head>
 <body class="text-gray-100 min-h-screen antialiased">
 
-  <!-- HEADER -->
   <header class="sticky top-0 z-50 border-b border-apex-700/60 bg-apex-900/95 backdrop-blur">
     <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
       <div class="flex items-center gap-3">
@@ -68,7 +64,7 @@
 
   <main class="max-w-6xl mx-auto px-4 py-8 space-y-12">
 
-    <!-- ==================== EVENT MODE ==================== -->
+    <!-- EVENT MODE -->
     <section id="event">
       <div class="flex items-center gap-3 mb-6">
         <h2 class="text-2xl font-bold">Event Mode</h2>
@@ -84,19 +80,17 @@
           <div class="mono text-sm font-medium" id="countdown">--:--:--</div>
         </div>
 
-        <h1 class="text-3xl sm:text-4xl font-extrabold mb-1">Consumer Price Index (CPI)</h1>
-        <p class="text-gray-400 text-sm mb-8">Friday, 11 September 2026 · 08:30 ET</p>
+        <h1 class="text-3xl sm:text-4xl font-extrabold mb-1" id="event-title">Loading...</h1>
+        <p class="text-gray-400 text-sm mb-8" id="event-time">—</p>
 
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
+          <div class="bg-apex-850 border border-apex-700 rounded-xl p-4" id="event-bias">
             <div class="text-[11px] text-gray-500 uppercase mb-1">Bias</div>
-            <div class="text-xl font-bold text-rose-400">SELL GOLD</div>
-            <div class="text-xs text-gray-400 mt-1">USD Bullish</div>
+            <div class="text-xl font-bold text-gray-300">—</div>
           </div>
           <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
             <div class="text-[11px] text-gray-500 uppercase mb-1">Fakeout Risk</div>
-            <div class="text-xl font-bold text-amber-400">HIGH</div>
-            <div class="text-xs text-gray-400 mt-1">Opposite spike likely</div>
+            <div id="event-fakeout" class="text-xl font-bold text-amber-400">—</div>
           </div>
           <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
             <div class="text-[11px] text-gray-500 uppercase mb-1">Entry Timing</div>
@@ -105,23 +99,17 @@
           </div>
           <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
             <div class="text-[11px] text-gray-500 uppercase mb-1">Expected Move</div>
-            <div class="text-xl font-bold text-apex-accent">400+ pips</div>
-            <div class="text-xs text-gray-400 mt-1">XAUUSD first hour</div>
+            <div id="event-move" class="text-xl font-bold text-apex-accent">—</div>
           </div>
         </div>
 
-        <!-- POSITION PLAN -->
         <div class="bg-apex-850 border-2 border-apex-accent/50 rounded-xl p-5">
           <div class="text-xs font-bold uppercase tracking-wider text-apex-accent mb-3">Position Plan (Your Style)</div>
-          <div class="text-lg font-semibold text-white mb-2">Start with <span class="text-apex-accent">1 position only</span></div>
-          <p class="text-sm text-gray-300 leading-relaxed">
-            High chance of opposite spike first. Place only one position at the start. 
-            When price rejects the extreme and turns in the real direction, add more positions of your choice.
-          </p>
+          <div class="text-lg font-semibold text-white mb-2" id="event-plan">—</div>
+          <p class="text-sm text-gray-300 leading-relaxed" id="event-plan-text">—</p>
         </div>
       </div>
 
-      <!-- Event Style Explanation -->
       <div class="grid md:grid-cols-2 gap-4">
         <div class="bg-apex-900 border border-apex-700 rounded-xl p-5">
           <div class="font-semibold text-amber-400 mb-2">When Fakeout = HIGH</div>
@@ -133,31 +121,30 @@
           </ul>
         </div>
         <div class="bg-apex-900 border border-apex-700 rounded-xl p-5">
-          <div class="font-semibold text-emerald-400 mb-2">When Fakeout = LOW</div>
+          <div class="font-semibold text-emerald-400 mb-2">When Fakeout = LOW / MEDIUM</div>
           <ul class="text-sm text-gray-300 space-y-1.5">
-            <li>→ Full size allowed</li>
-            <li>→ Multiple positions immediately</li>
-            <li>→ Go hard with the direction</li>
+            <li>→ Controlled or full size allowed</li>
+            <li>→ Multiple positions possible</li>
+            <li>→ Go with the confirmed direction</li>
             <li>→ This is how big moves are caught</li>
           </ul>
         </div>
       </div>
     </section>
 
-    <!-- ==================== DAILY SIGNALS ==================== -->
+    <!-- DAILY SIGNALS -->
     <section id="daily">
       <div class="flex items-center gap-3 mb-6">
         <h2 class="text-2xl font-bold">Daily Signals</h2>
-        <span class="px-2.5 py-1 rounded text-xs font-bold bg-blue-500/20 text-blue-400">Normal Day Mode</span>
+        <span class="px-2.5 py-1 rounded text-xs font-bold bg-blue-500/20 text-blue-400">Price Levels</span>
       </div>
-      <p class="text-sm text-gray-400 mb-6">Structured signals for Gold, NAS100, GER30, BTCUSD and US30. Format: Direction · TP · Partial · SL · Score · Reason</p>
-
+      <p class="text-sm text-gray-400 mb-6">Gold · NAS100 · GER30 · BTCUSD · US30 — Direction · Entry · TP · Partial · SL · Score · Reason</p>
       <div class="grid gap-4" id="daily-signals"></div>
     </section>
 
-    <!-- ==================== CALENDAR ==================== -->
+    <!-- CALENDAR -->
     <section id="calendar">
-      <h2 class="text-2xl font-bold mb-6">High-Impact Calendar</h2>
+      <h2 class="text-2xl font-bold mb-6">Upcoming High-Impact Calendar</h2>
       <div class="bg-apex-900 border border-apex-700 rounded-2xl overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
@@ -176,7 +163,7 @@
       </div>
     </section>
 
-    <!-- ==================== ABOUT ==================== -->
+    <!-- ABOUT -->
     <section id="about" class="bg-apex-900 border border-apex-700 rounded-2xl p-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -189,7 +176,7 @@
           <a href="https://www.tiktok.com/@blessing_2reall" target="_blank" class="px-4 py-2 bg-apex-800 hover:bg-apex-700 border border-apex-600 rounded-lg text-sm transition">TikTok</a>
         </div>
       </div>
-      <p class="text-xs text-gray-600 mt-5">© 2026 Rinoko Blessing Makaringe. Informational tool only. Not financial advice. All values in pips / points. ZAR conversion coming with live data.</p>
+      <p class="text-xs text-gray-600 mt-5">© 2026 Rinoko Blessing Makaringe. Informational tool only. Not financial advice. Signals use approximate price levels. Real AI layer ready for connection.</p>
     </section>
 
   </main>
