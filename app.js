@@ -2,243 +2,30 @@
  * ApexEdge Micro Intelligence
  * Built by Rinoko Blessing Makaringe
  */
-
-const ALL_EVENTS = [
-  { date: "2026-09-16", time: "08:30", event: "Retail Sales", datetime: "2026-09-16T12:30:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "50–100 pts" },
-  { date: "2026-09-16", time: "14:00", event: "FOMC Rate Decision", datetime: "2026-09-16T18:00:00Z", fakeout: "HIGH", plan: "1 position only", move: "Gold 300+ / Indices 100–200" },
-  { date: "2026-09-16", time: "14:30", event: "FOMC Press Conference", datetime: "2026-09-16T18:30:00Z", fakeout: "HIGH", plan: "1 position only", move: "Volatile continuation" },
-  { date: "2026-09-17", time: "07:00", event: "BoE Rate Decision", datetime: "2026-09-17T11:00:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "60–120 pips GBP" },
-  { date: "2026-09-30", time: "08:30", event: "GDP + PCE", datetime: "2026-09-30T12:30:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "50–120 pts" }
-];
-
-function getUpcomingEvents() {
-  const now = Date.now();
-  return ALL_EVENTS.filter(function (e) { return new Date(e.datetime).getTime() > now; });
-}
-
-function getNextEvent() {
-  var upcoming = getUpcomingEvents();
-  return upcoming.length > 0 ? upcoming[0] : null;
-}
-
-const DAILY_SIGNALS = [
-  { symbol: "XAUUSD", name: "Gold", direction: "BUY", entry: "4340 – 4355", tp: "4420 · 4485 · 4560", partial: "40% @ 4420 · 30% @ 4485 · runner", sl: "4285 – 4295", score: 76, reason: "Constructive structure. Higher lows intact. Risk under swing low is appropriate." },
-  { symbol: "NAS100", name: "Nasdaq 100", direction: "SELL", entry: "29450 – 29550 rejection", tp: "29180 · 28920 · 28600", partial: "50% @ TP1 · trail remainder", sl: "29680 – 29750", score: 71, reason: "Extended into resistance. Mean-reversion favoured short-term." },
-  { symbol: "GER30", name: "DAX", direction: "BUY", entry: "25400 – 25480 support", tp: "25720 · 25900 · 26150", partial: "Scale 40% / 30%", sl: "25280 – 25320", score: 68, reason: "Higher-timeframe bias remains constructive. Prefer longs on pullback." },
-  { symbol: "BTCUSD", name: "Bitcoin", direction: "BUY", entry: "Above 77200 – 77500 hold", tp: "79200 · 81500 · 84500", partial: "Partials at each level", sl: "75800 – 76100", score: 73, reason: "Momentum attempting to return. Clean hold above range supports upside." },
-  { symbol: "US30", name: "Dow Jones", direction: "SELL", entry: "52800 – 52950 rejection", tp: "52350 · 52000 · 51550", partial: "50% @ TP1 · trail", sl: "53100 – 53200", score: 66, reason: "Overextended into resistance. Short-term pullback setup." }
-];
-
-function renderEventMode() {
-  var next = getNextEvent();
-  if (!next) {
-    document.getElementById("event-title").textContent = "No upcoming high-impact events";
-    return;
-  }
-  document.getElementById("event-title").textContent = next.event;
-  document.getElementById("event-time").textContent = next.date + " · " + next.time + " ET";
-  document.getElementById("event-fakeout").textContent = next.fakeout;
-  document.getElementById("event-move").textContent = next.move;
-  if (next.fakeout === "HIGH") {
-    document.getElementById("event-plan").innerHTML = 'Start with <span class="text-accent">1 position only</span>';
-    document.getElementById("event-plan-text").textContent = "High probability of opposite spike. Place one position at the start. Add size only after the extreme is rejected and direction confirms.";
-  } else {
-    document.getElementById("event-plan").textContent = "Controlled / Full size allowed";
-    document.getElementById("event-plan-text").textContent = "Lower opposite-spike probability. Size can be increased if direction confirms cleanly.";
-  }
-  var biasEl = document.getElementById("event-bias");
-  if (next.event.indexOf("FOMC") !== -1) {
-    biasEl.innerHTML = '<span class="sell">WATCH GOLD & INDICES</span>';
-  } else {
-    biasEl.textContent = "PREPARE";
-  }
-}
-
-function renderDailySignals() {
-  var container = document.getElementById("daily-signals");
-  container.innerHTML = DAILY_SIGNALS.map(function (s, i) {
-    var dirClass = s.direction === "BUY" ? "buy" : "sell";
-    return (
-      '<div class="panel rounded-lg p-5" id="signal-card-' + i + '">' +
-        '<div class="flex items-start justify-between mb-4">' +
-          "<div><div class=\"font-bold\">" + s.symbol + "</div><div class=\"text-xs text-muted\">" + s.name + "</div></div>" +
-          '<div class="flex items-center gap-3">' +
-            '<span class="text-sm font-semibold ' + dirClass + '">' + s.direction + "</span>" +
-            '<span class="text-sm mono text-muted">' + s.score + "</span>" +
-          "</div></div>" +
-        '<div class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm mb-4">' +
-          "<div><span class=\"text-muted text-xs\">Entry</span><div class=\"mono\">" + s.entry + "</div></div>" +
-          "<div><span class=\"text-muted text-xs\">Stop</span><div class=\"mono\">" + s.sl + "</div></div>" +
-          "<div class=\"sm:col-span-2\"><span class=\"text-muted text-xs\">Targets</span><div class=\"mono\">" + s.tp + "</div></div>" +
-          "<div class=\"sm:col-span-2\"><span class=\"text-muted text-xs\">Partial</span><div>" + s.partial + "</div></div>" +
-        "</div>" +
-        '<div class="border-t border-border pt-3 mb-3">' +
-          '<div class="text-[10px] uppercase text-muted mb-1">Reason</div>' +
-          '<p class="text-sm text-muted leading-relaxed">' + s.reason + "</p>" +
-        "</div>" +
-        '<div class="border border-border rounded-md p-3 bg-black/30">' +
-          '<div class="flex items-center justify-between gap-2 mb-2">' +
-            '<div class="text-[10px] uppercase tracking-wider text-muted">Day-trading Gemini</div>' +
-            '<button type="button" class="btn-ai-signal px-3 py-1 text-xs font-medium border border-border rounded hover:bg-white/5" data-index="' + i + '">Analyse Signal</button>' +
-          "</div>" +
-          '<pre class="ai-box ai-signal-result text-sm text-gray-300 font-sans" id="ai-signal-' + i + '">Tap Analyse Signal for day-trading intelligence.</pre>' +
-        "</div>" +
-      "</div>"
-    );
-  }).join("");
-
-  var buttons = container.querySelectorAll(".btn-ai-signal");
-  for (var b = 0; b < buttons.length; b++) {
-    buttons[b].addEventListener("click", function (ev) {
-      var idx = parseInt(ev.currentTarget.getAttribute("data-index"), 10);
-      runGeminiSignalAnalysis(idx);
-    });
-  }
-}
-
-function renderCalendar() {
-  var body = document.getElementById("calendar-body");
-  var upcoming = getUpcomingEvents();
-  if (upcoming.length === 0) {
-    body.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-muted">No upcoming events</td></tr>';
-    return;
-  }
-  body.innerHTML = upcoming.map(function (e) {
-    var fc = e.fakeout === "HIGH" ? "high" : "text-blue-400";
-    return (
-      '<tr class="hover:bg-white/[0.02]">' +
-        '<td class="px-4 py-3 mono text-muted whitespace-nowrap">' + e.date + "<br><span class=\"text-xs\">" + e.time + " ET</span></td>" +
-        '<td class="px-4 py-3 font-medium">' + e.event + "</td>" +
-        '<td class="px-4 py-3 ' + fc + '">' + e.fakeout + "</td>" +
-        '<td class="px-4 py-3">' + e.plan + "</td>" +
-        '<td class="px-4 py-3 text-accent text-xs">' + e.move + "</td>" +
-      "</tr>"
-    );
-  }).join("");
-}
-
-function updateActionAlert() {
-  var day = new Date().getDay();
-  var alertEl = document.getElementById("action-alert");
-  var detailEl = document.getElementById("action-detail");
-  var gapBias = document.getElementById("gap-bias");
-  var gapNote = document.getElementById("gap-note");
-  if (day === 5) {
-    alertEl.textContent = "Friday Close — Gap window open";
-    detailEl.textContent = "Watch Gold & indices in the final 15 minutes";
-    gapBias.textContent = "Active";
-    gapNote.textContent = "Enter with the daily bias before the close.";
-  } else if (day === 0 || day === 6) {
-    alertEl.textContent = "Weekend — Gap positions held";
-    detailEl.textContent = "Market closed. Gap resolves at Monday open";
-    gapBias.textContent = "Waiting for Monday";
-    gapNote.textContent = "Positions entered Friday are working the gap.";
-  } else {
-    alertEl.textContent = "Monitoring markets";
-    detailEl.textContent = "No urgent action required";
-    gapBias.textContent = "Inactive";
-    gapNote.textContent = "Activates on Friday close.";
-  }
-}
-
-function updateCountdown() {
-  var el = document.getElementById("countdown");
-  var next = getNextEvent();
-  if (!next) { el.textContent = "—"; return; }
-  var diff = new Date(next.datetime).getTime() - Date.now();
-  if (diff <= 0) {
-    el.textContent = "RELEASED";
-    renderEventMode();
-    renderCalendar();
-    return;
-  }
-  var h = Math.floor(diff / 3600000);
-  var m = Math.floor((diff % 3600000) / 60000);
-  var s = Math.floor((diff % 60000) / 1000);
-  el.textContent = (h < 10 ? "0" : "") + h + "h " + (m < 10 ? "0" : "") + m + "m " + (s < 10 ? "0" : "") + s + "s";
-}
-
-function updateClock() {
-  var el = document.getElementById("live-clock");
-  if (el) el.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false }) + " SAST";
-}
-
-async function callGemini(payload) {
-  var apiUrl = window.location.origin + "/api/ai";
-  var r = await fetch(apiUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-  var text = await r.text();
-  var data = null;
-  try { data = JSON.parse(text); } catch (e) {
-    throw new Error("Server returned non-JSON (" + r.status + ")");
-  }
-  if (!r.ok) throw new Error((data && (data.message || data.error)) || ("Gemini failed (" + r.status + ")"));
-  return (data && data.reply) || "No response.";
-}
-
-async function runGeminiEventAnalysis() {
-  var resultEl = document.getElementById("ai-event-result");
-  var btn = document.getElementById("btn-ai-event");
-  if (!resultEl) return;
-  var next = getNextEvent();
-  if (!next) {
-    resultEl.textContent = "No upcoming high-impact event to analyse.";
-    return;
-  }
-  resultEl.textContent = "Running event analysis…";
-  if (btn) btn.disabled = true;
-  try {
-    var reply = await callGemini({
-      task: "event_analysis",
-      context: { event: next.event, time: next.date + " " + next.time + " ET" }
-    });
-    resultEl.textContent = reply;
-  } catch (e) {
-    resultEl.textContent = e.message || "Request failed";
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-
-async function runGeminiSignalAnalysis(index) {
-  var s = DAILY_SIGNALS[index];
-  var resultEl = document.getElementById("ai-signal-" + index);
-  var btn = document.querySelector('.btn-ai-signal[data-index="' + index + '"]');
-  if (!s || !resultEl) return;
-  resultEl.textContent = "Running day-trading analysis…";
-  if (btn) btn.disabled = true;
-  try {
-    var reply = await callGemini({
-      task: "signal_reason",
-      context: {
-        symbol: s.symbol,
-        direction: s.direction,
-        entry: s.entry,
-        sl: s.sl,
-        score: s.score
-      }
-    });
-    resultEl.textContent = reply;
-  } catch (e) {
-    resultEl.textContent = e.message || "Request failed";
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-
-document.addEventListener("DOMContentLoaded", function () {
-  renderEventMode();
-  renderDailySignals();
-  renderCalendar();
-  updateActionAlert();
-  updateCountdown();
-  updateClock();
-  setInterval(updateCountdown, 1000);
-  setInterval(updateClock, 1000);
-  setInterval(updateActionAlert, 60000);
-  var btn = document.getElementById("btn-ai-event");
-  if (btn) btn.addEventListener("click", runGeminiEventAnalysis);
-});
+var INSTRUMENTS=[{symbol:"XAUUSD",name:"Gold"},{symbol:"NAS100",name:"Nasdaq 100"},{symbol:"GER30",name:"DAX"},{symbol:"BTCUSD",name:"Bitcoin"},{symbol:"US30",name:"Dow Jones"}];
+var selectedSymbol="XAUUSD";
+var ALL_EVENTS=[{date:"2026-09-16",time:"08:30",event:"Retail Sales",datetime:"2026-09-16T12:30:00Z",fakeout:"MEDIUM",plan:"Controlled size",move:"50-100 pts"},{date:"2026-09-16",time:"14:00",event:"FOMC Rate Decision",datetime:"2026-09-16T18:00:00Z",fakeout:"HIGH",plan:"1 position only",move:"Gold 300+ / Indices 100-200"},{date:"2026-09-16",time:"14:30",event:"FOMC Press Conference",datetime:"2026-09-16T18:30:00Z",fakeout:"HIGH",plan:"1 position only",move:"Volatile continuation"},{date:"2026-09-17",time:"07:00",event:"BoE Rate Decision",datetime:"2026-09-17T11:00:00Z",fakeout:"MEDIUM",plan:"Controlled size",move:"60-120 pips GBP"},{date:"2026-09-30",time:"08:30",event:"GDP + PCE",datetime:"2026-09-30T12:30:00Z",fakeout:"MEDIUM",plan:"Controlled size",move:"50-120 pts"}];
+var DAILY_SIGNALS=[{symbol:"XAUUSD",name:"Gold",direction:"BUY",entry:"4340-4355",tp:"4420 / 4485 / 4560",partial:"40% @ 4420",sl:"4285-4295",score:76,reason:"Constructive structure. Higher lows intact."},{symbol:"NAS100",name:"Nasdaq 100",direction:"SELL",entry:"29450-29550",tp:"29180 / 28920",partial:"50% @ TP1",sl:"29680-29750",score:71,reason:"Extended into resistance."},{symbol:"GER30",name:"DAX",direction:"BUY",entry:"25400-25480",tp:"25720 / 25900",partial:"Scale 40/30",sl:"25280-25320",score:68,reason:"HTF bias constructive."},{symbol:"BTCUSD",name:"Bitcoin",direction:"BUY",entry:"Above 77200",tp:"79200 / 81500",partial:"Partials",sl:"75800-76100",score:73,reason:"Momentum attempting return."},{symbol:"US30",name:"Dow Jones",direction:"SELL",entry:"52800-52950",tp:"52350 / 52000",partial:"50% @ TP1",sl:"53100-53200",score:66,reason:"Overextended into resistance."}];
+function getUpcomingEvents(){var n=Date.now();return ALL_EVENTS.filter(function(e){return new Date(e.datetime).getTime()>n;});}
+function getNextEvent(){var u=getUpcomingEvents();return u.length?u[0]:null;}
+function getSession(){var h=new Date().getUTCHours();if(h>=0&&h<7)return"ASIA";if(h>=7&&h<12)return"LONDON";if(h>=12&&h<16)return"LONDON / NY OVERLAP";if(h>=16&&h<21)return"NEW YORK";return"ASIA";}
+function minutesToNextEvent(){var n=getNextEvent();if(!n)return null;return(new Date(n.datetime).getTime()-Date.now())/60000;}
+function getSignalFor(s){for(var i=0;i<DAILY_SIGNALS.length;i++)if(DAILY_SIGNALS[i].symbol===s)return DAILY_SIGNALS[i];return null;}
+function computeCommandCenter(symbol){var sig=getSignalFor(symbol);var next=getNextEvent();var mins=minutesToNextEvent();var session=getSession();var day=new Date().getDay();var eventRisk="LOW",regime="NORMAL",vol="NORMAL",action="WATCH",actionDetail="Monitor structure and session flow.",state="NEUTRAL",confidence=55,why=[];if(next){if(mins!=null&&mins<30){eventRisk="EXTREME";regime="EVENT-DRIVEN";vol="HIGH";action="WAIT";actionDetail=next.event+" in under 30 minutes. Avoid chasing into the release.";confidence=40;why.push("High-impact event imminent ("+next.event+").");}else if(mins!=null&&mins<120){eventRisk="HIGH";regime="EVENT-DRIVEN";vol="ELEVATED";action="WAIT";actionDetail=next.event+" approaching. Prefer standby.";confidence=50;why.push("Event risk elevated within 2 hours.");}else if(mins!=null&&mins<360){eventRisk="MEDIUM";why.push("Event later today: "+next.event+".");}}if(day===5&&new Date().getUTCHours()>=18){action="WATCH";actionDetail="Friday close window - gap trading context.";regime="TRANSITIONING";why.push("Friday close / weekend gap window.");}if(sig&&eventRisk!=="EXTREME"&&eventRisk!=="HIGH"){state=sig.direction==="BUY"?"BULLISH BIAS":"BEARISH BIAS";action=sig.direction==="BUY"?"BUY SETUP":"SELL SETUP";actionDetail=sig.symbol+" "+sig.direction+" score "+sig.score+"/100. "+sig.reason;confidence=sig.score;why.push("Daily signal active: "+sig.direction+".");}else if(sig&&(eventRisk==="HIGH"||eventRisk==="EXTREME")){state=sig.direction==="BUY"?"BULLISH (PAUSED)":"BEARISH (PAUSED)";action="WAIT";actionDetail="Setup exists but event risk overrides. Wait for release.";confidence=Math.max(35,sig.score-25);why.push("Setup exists but event risk takes priority.");}if(!sig&&action==="WATCH"){action="NO TRADE";actionDetail="No qualifying day-trading setup for this instrument under current rules.";confidence=45;why.push("No active daily signal for "+symbol+".");}why.push("Session: "+session+".");return{symbol:symbol,name:(INSTRUMENTS.find(function(x){return x.symbol===symbol;})||{}).name||symbol,state:state,regime:regime,session:session,eventRisk:eventRisk,vol:vol,confidence:confidence,score:sig?sig.score+"/100":"-",action:action,actionDetail:actionDetail,why:why.join(" ")};}
+function renderInstrumentTabs(){var el=document.getElementById("instrument-tabs");if(!el)return;el.innerHTML=INSTRUMENTS.map(function(ins){var a=ins.symbol===selectedSymbol;return'<button type="button" data-sym="'+ins.symbol+'" class="px-3 py-1.5 text-xs font-medium rounded border '+(a?"border-accent bg-accent/10 text-accent":"border-border hover:bg-white/5")+'">'+ins.symbol+"</button>";}).join("");var btns=el.querySelectorAll("button");for(var i=0;i<btns.length;i++)btns[i].addEventListener("click",function(e){selectedSymbol=e.currentTarget.getAttribute("data-sym");renderInstrumentTabs();renderCommandCenter();});}
+function renderCommandCenter(){var cc=computeCommandCenter(selectedSymbol);document.getElementById("cc-symbol").textContent=cc.symbol;document.getElementById("cc-name").textContent=cc.name;document.getElementById("cc-state").textContent=cc.state;document.getElementById("cc-regime").textContent=cc.regime;document.getElementById("cc-session").textContent=cc.session;document.getElementById("cc-event-risk").textContent=cc.eventRisk;document.getElementById("cc-confidence").textContent=cc.confidence+"/100";document.getElementById("cc-vol").textContent=cc.vol;document.getElementById("cc-score").textContent=cc.score;var act=document.getElementById("cc-action");act.textContent=cc.action;act.className="text-xl font-bold "+(cc.action.indexOf("BUY")!==-1?"buy":cc.action.indexOf("SELL")!==-1?"sell":cc.action==="WAIT"?"high":"wait");document.getElementById("cc-action-detail").textContent=cc.actionDetail;document.getElementById("cc-why").textContent=cc.why;}
+function renderEventMode(){var next=getNextEvent();if(!next){document.getElementById("event-title").textContent="No upcoming high-impact events";return;}document.getElementById("event-title").textContent=next.event;document.getElementById("event-time").textContent=next.date+" · "+next.time+" ET";document.getElementById("event-fakeout").textContent=next.fakeout;document.getElementById("event-move").textContent=next.move;if(next.fakeout==="HIGH"){document.getElementById("event-plan").innerHTML='Start with <span class="text-accent">1 position only</span>';document.getElementById("event-plan-text").textContent="High probability of opposite spike. One position first.";}else{document.getElementById("event-plan").textContent="Controlled / Full size allowed";document.getElementById("event-plan-text").textContent="Lower opposite-spike probability. Size can increase if direction confirms.";}var biasEl=document.getElementById("event-bias");if(next.event.indexOf("FOMC")!==-1)biasEl.innerHTML='<span class="sell">WATCH GOLD & INDICES</span>';else biasEl.textContent="PREPARE";}
+function renderDailySignals(){var container=document.getElementById("daily-signals");container.innerHTML=DAILY_SIGNALS.map(function(s,i){var dirClass=s.direction==="BUY"?"buy":"sell";return'<div class="panel rounded-lg p-5"><div class="flex items-start justify-between mb-4"><div><div class="font-bold">'+s.symbol+'</div><div class="text-xs text-muted">'+s.name+'</div></div><div class="flex items-center gap-3"><span class="text-sm font-semibold '+dirClass+'">'+s.direction+'</span><span class="text-sm mono text-muted">'+s.score+'</span></div></div><div class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm mb-4"><div><span class="text-muted text-xs">Entry</span><div class="mono">'+s.entry+'</div></div><div><span class="text-muted text-xs">Stop</span><div class="mono">'+s.sl+'</div></div><div class="sm:col-span-2"><span class="text-muted text-xs">Targets</span><div class="mono">'+s.tp+'</div></div></div><div class="border-t border-border pt-3 mb-3"><div class="text-[10px] uppercase text-muted mb-1">Reason</div><p class="text-sm text-muted">'+s.reason+'</p></div><div class="border border-border rounded-md p-3 bg-black/30"><div class="flex items-center justify-between gap-2 mb-2"><div class="text-[10px] uppercase text-muted">Day-trading Gemini</div><button type="button" class="btn-ai-signal px-3 py-1 text-xs border border-border rounded" data-index="'+i+'">Analyse Signal</button></div><pre class="ai-box text-sm text-gray-300" id="ai-signal-'+i+'">Tap Analyse Signal.</pre></div></div>';}).join("");var buttons=container.querySelectorAll(".btn-ai-signal");for(var b=0;b<buttons.length;b++)buttons[b].addEventListener("click",function(ev){runGeminiSignalAnalysis(parseInt(ev.currentTarget.getAttribute("data-index"),10));});}
+function renderCalendar(){var body=document.getElementById("calendar-body");var upcoming=getUpcomingEvents();if(!upcoming.length){body.innerHTML='<tr><td colspan="5" class="px-4 py-6 text-center text-muted">No upcoming events</td></tr>';return;}body.innerHTML=upcoming.map(function(e){var fc=e.fakeout==="HIGH"?"high":"text-blue-400";return'<tr><td class="px-4 py-3 mono text-muted">'+e.date+'<br><span class="text-xs">'+e.time+' ET</span></td><td class="px-4 py-3 font-medium">'+e.event+'</td><td class="px-4 py-3 '+fc+'">'+e.fakeout+'</td><td class="px-4 py-3">'+e.plan+'</td><td class="px-4 py-3 text-accent text-xs">'+e.move+'</td></tr>';}).join("");}
+function updateActionAlert(){var day=new Date().getDay();var alertEl=document.getElementById("action-alert");var detailEl=document.getElementById("action-detail");var gapBias=document.getElementById("gap-bias");var gapNote=document.getElementById("gap-note");var mins=minutesToNextEvent();if(mins!=null&&mins<30&&mins>0){alertEl.textContent="Event imminent - stand by";detailEl.textContent=getNextEvent().event+" in under 30 minutes";}else if(day===5){alertEl.textContent="Friday Close - Gap window";detailEl.textContent="Watch Gold & indices near close";gapBias.textContent="Active";gapNote.textContent="Enter with daily bias before close.";}else if(day===0||day===6){alertEl.textContent="Weekend - Gap held";detailEl.textContent="Gap resolves Monday open";gapBias.textContent="Waiting for Monday";gapNote.textContent="Friday positions working the gap.";}else{alertEl.textContent="Monitoring markets";detailEl.textContent="No urgent action required";gapBias.textContent="Inactive";gapNote.textContent="Activates on Friday close.";}}
+function updateCountdown(){var el=document.getElementById("countdown");var next=getNextEvent();if(!next){el.textContent="-";return;}var diff=new Date(next.datetime).getTime()-Date.now();if(diff<=0){el.textContent="RELEASED";renderEventMode();renderCalendar();renderCommandCenter();return;}var h=Math.floor(diff/3600000),m=Math.floor((diff%3600000)/60000),s=Math.floor((diff%60000)/1000);el.textContent=(h<10?"0":"")+h+"h "+(m<10?"0":"")+m+"m "+(s<10?"0":"")+s+"s";}
+function updateClock(){var el=document.getElementById("live-clock");if(el)el.textContent=new Date().toLocaleTimeString("en-GB",{hour12:false})+" SAST";}
+function calcRisk(){var bal=parseFloat(document.getElementById("risk-balance").value)||0;var pct=parseFloat(document.getElementById("risk-pct").value)||0;var entry=parseFloat(document.getElementById("risk-entry").value);var sl=parseFloat(document.getElementById("risk-sl").value);var tp=parseFloat(document.getElementById("risk-tp").value);var riskAmt=bal*(pct/100);document.getElementById("out-risk-amt").textContent="R "+riskAmt.toFixed(2);if(!isNaN(entry)&&!isNaN(sl)&&entry!==sl){var dist=Math.abs(entry-sl);document.getElementById("out-dist").textContent=dist.toFixed(2)+" pts";if(!isNaN(tp)&&entry!==tp){var rr=Math.abs(tp-entry)/dist;document.getElementById("out-rr").textContent="1 : "+rr.toFixed(2);document.getElementById("out-reward").textContent="R "+(riskAmt*rr).toFixed(2);}else{document.getElementById("out-rr").textContent="-";document.getElementById("out-reward").textContent="-";}}else{document.getElementById("out-dist").textContent="-";document.getElementById("out-rr").textContent="-";document.getElementById("out-reward").textContent="-";}}
+function loadJournal(){try{return JSON.parse(localStorage.getItem("apexedge_journal")||"[]");}catch(e){return[];}}
+function saveJournal(e){localStorage.setItem("apexedge_journal",JSON.stringify(e));}
+function renderJournal(){var entries=loadJournal();var list=document.getElementById("journal-list");var wins=0,net=0;for(var i=0;i<entries.length;i++){var r=parseFloat(entries[i].result)||0;net+=r;if(r>0)wins++;}document.getElementById("j-count").textContent=String(entries.length);document.getElementById("j-net").textContent="R "+net.toFixed(2);document.getElementById("j-wr").textContent=entries.length?Math.round((wins/entries.length)*100)+"%":"-";if(!entries.length){list.innerHTML='<div class="px-4 py-6 text-center text-muted text-sm">No entries yet</div>';return;}list.innerHTML=entries.slice().reverse().map(function(e){var r=parseFloat(e.result)||0;var cls=r>0?"buy":r<0?"sell":"text-muted";return'<div class="px-4 py-3 flex flex-wrap justify-between gap-2"><div><span class="font-medium">'+e.symbol+"</span> "+e.dir+(e.reason?' <span class="text-muted">· '+e.reason+"</span>":"")+'</div><div class="mono '+cls+'">R '+r.toFixed(2)+"</div></div>";}).join("");}
+function addJournalEntry(){var entries=loadJournal();entries.push({symbol:document.getElementById("j-symbol").value.trim()||"-",dir:document.getElementById("j-dir").value,result:document.getElementById("j-result").value,score:document.getElementById("j-score").value,reason:document.getElementById("j-reason").value.trim(),ts:new Date().toISOString()});saveJournal(entries);document.getElementById("j-symbol").value="";document.getElementById("j-result").value="";document.getElementById("j-score").value="";document.getElementById("j-reason").value="";renderJournal();}
+async function callGemini(payload){var r=await fetch(window.location.origin+"/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});var text=await r.text();var data=null;try{data=JSON.parse(text);}catch(e){throw new Error("Server non-JSON ("+r.status+")");}if(!r.ok)throw new Error((data&&(data.message||data.error))||("Gemini failed ("+r.status+")"));return(data&&data.reply)||"No response.";}
+async function runGeminiEventAnalysis(){var resultEl=document.getElementById("ai-event-result");var btn=document.getElementById("btn-ai-event");var next=getNextEvent();if(!resultEl)return;if(!next){resultEl.textContent="No upcoming event.";return;}resultEl.textContent="Running event analysis...";if(btn)btn.disabled=true;try{resultEl.textContent=await callGemini({task:"event_analysis",context:{event:next.event,time:next.date+" "+next.time+" ET"}});}catch(e){resultEl.textContent=e.message||"Failed";}finally{if(btn)btn.disabled=false;}}
+async function runGeminiSignalAnalysis(index){var s=DAILY_SIGNALS[index];var resultEl=document.getElementById("ai-signal-"+index);var btn=document.querySelector('.btn-ai-signal[data-index="'+index+'"]');if(!s||!resultEl)return;resultEl.textContent="Running day-trading analysis...";if(btn)btn.disabled=true;try{resultEl.textContent=await callGemini({task:"signal_reason",context:{symbol:s.symbol,direction:s.direction,entry:s.entry,sl:s.sl,score:s.score}});}catch(e){resultEl.textContent=e.message||"Failed";}finally{if(btn)btn.disabled=false;}}
+document.addEventListener("DOMContentLoaded",function(){renderInstrumentTabs();renderCommandCenter();renderEventMode();renderDailySignals();renderCalendar();renderJournal();updateActionAlert();updateCountdown();updateClock();setInterval(updateCountdown,1000);setInterval(updateClock,1000);setInterval(function(){updateActionAlert();renderCommandCenter();},60000);var btnE=document.getElementById("btn-ai-event");if(btnE)btnE.addEventListener("click",runGeminiEventAnalysis);var btnR=document.getElementById("btn-calc-risk");if(btnR)btnR.addEventListener("click",calcRisk);var btnJ=document.getElementById("btn-journal-add");if(btnJ)btnJ.addEventListener("click",addJournalEntry);});
