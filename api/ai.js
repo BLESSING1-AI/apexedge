@@ -30,29 +30,37 @@ module.exports = async function handler(req, res) {
     const prompt = body.prompt;
 
     const system =
-      "You are ApexEdge Micro Intelligence, a professional trading decision assistant for Gold, indices and BTC. Be concise and actionable. Focus on bias, fakeout risk and position sizing.";
+      "You are ApexEdge Micro Intelligence. Professional trading decision assistant for Gold, NAS100, GER30, US30, BTC. " +
+      "Be direct. Match the trader's style: high fakeout = start with 1 position; low fakeout = size allowed. " +
+      "Always fill every line of the requested structure. No markdown fences.";
 
     let userText = "";
     if (task === "event_analysis") {
       userText =
-        "Analyse this high-impact event for a trader who sizes based on fakeout risk.\n" +
+        "Analyse this high-impact event.\n" +
         "Event: " + (context.event || "Unknown") + "\n" +
         "Time: " + (context.time || "Unknown") + "\n" +
         "Assets: XAUUSD, NAS100, GER30, US30, BTCUSD\n\n" +
-        "Return plain text in this exact structure:\n" +
-        "BIAS: (one line)\n" +
+        "Reply with ALL of these lines filled (no blanks):\n" +
+        "BIAS: ...\n" +
         "FAKEOUT: HIGH or MEDIUM or LOW\n" +
-        "PLAN: (1-2 sentences on 1 position vs full size)\n" +
-        "MOVE: (realistic expected move)\n" +
-        "REASON: (2-3 short sentences)";
+        "PLAN: ...\n" +
+        "MOVE: ...\n" +
+        "REASON: ...";
     } else if (task === "signal_reason") {
       userText =
-        "Write a short professional reason (under 40 words) for this signal.\n" +
+        "Deepen this daily signal for a professional trader.\n" +
         "Symbol: " + (context.symbol || "") + "\n" +
         "Direction: " + (context.direction || "") + "\n" +
         "Entry: " + (context.entry || "") + "\n" +
         "SL: " + (context.sl || "") + "\n" +
-        "Score: " + (context.score || "");
+        "Score: " + (context.score || "") + "\n\n" +
+        "Reply with ALL of these lines:\n" +
+        "ACTION: BUY or SELL or WAIT\n" +
+        "QUALITY: high / medium / low\n" +
+        "INVALIDATION: ...\n" +
+        "REASON: 2-4 sentences why this setup makes sense now\n" +
+        "RISK NOTE: short caution (event risk, fakeout, or session)";
     } else {
       userText = prompt || context.prompt || "";
       if (!userText) return res.status(400).json({ error: "Missing prompt or task" });
@@ -70,7 +78,7 @@ module.exports = async function handler(req, res) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: system + "\n\n" + userText }] }],
-        generationConfig: { temperature: 0.25, maxOutputTokens: 500 }
+        generationConfig: { temperature: 0.25, maxOutputTokens: 600 }
       })
     });
 
