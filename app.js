@@ -13,84 +13,32 @@ const ALL_EVENTS = [
 
 function getUpcomingEvents() {
   const now = Date.now();
-  return ALL_EVENTS.filter(e => new Date(e.datetime).getTime() > now);
+  return ALL_EVENTS.filter(function (e) { return new Date(e.datetime).getTime() > now; });
 }
 
 function getNextEvent() {
-  const upcoming = getUpcomingEvents();
+  var upcoming = getUpcomingEvents();
   return upcoming.length > 0 ? upcoming[0] : null;
 }
 
 const DAILY_SIGNALS = [
-  {
-    symbol: "XAUUSD",
-    name: "Gold",
-    direction: "BUY",
-    entry: "4340 – 4355",
-    tp: "4420 · 4485 · 4560",
-    partial: "40% @ 4420 · 30% @ 4485 · runner",
-    sl: "4285 – 4295",
-    score: 76,
-    reason: "Constructive structure. Higher lows intact. Risk under swing low is appropriate."
-  },
-  {
-    symbol: "NAS100",
-    name: "Nasdaq 100",
-    direction: "SELL",
-    entry: "29450 – 29550 rejection",
-    tp: "29180 · 28920 · 28600",
-    partial: "50% @ TP1 · trail remainder",
-    sl: "29680 – 29750",
-    score: 71,
-    reason: "Extended into resistance. Mean-reversion favoured short-term."
-  },
-  {
-    symbol: "GER30",
-    name: "DAX",
-    direction: "BUY",
-    entry: "25400 – 25480 support",
-    tp: "25720 · 25900 · 26150",
-    partial: "Scale 40% / 30%",
-    sl: "25280 – 25320",
-    score: 68,
-    reason: "Higher-timeframe bias remains constructive. Prefer longs on pullback."
-  },
-  {
-    symbol: "BTCUSD",
-    name: "Bitcoin",
-    direction: "BUY",
-    entry: "Above 77200 – 77500 hold",
-    tp: "79200 · 81500 · 84500",
-    partial: "Partials at each level",
-    sl: "75800 – 76100",
-    score: 73,
-    reason: "Momentum attempting to return. Clean hold above range supports upside."
-  },
-  {
-    symbol: "US30",
-    name: "Dow Jones",
-    direction: "SELL",
-    entry: "52800 – 52950 rejection",
-    tp: "52350 · 52000 · 51550",
-    partial: "50% @ TP1 · trail",
-    sl: "53100 – 53200",
-    score: 66,
-    reason: "Overextended into resistance. Short-term pullback setup."
-  }
+  { symbol: "XAUUSD", name: "Gold", direction: "BUY", entry: "4340 – 4355", tp: "4420 · 4485 · 4560", partial: "40% @ 4420 · 30% @ 4485 · runner", sl: "4285 – 4295", score: 76, reason: "Constructive structure. Higher lows intact. Risk under swing low is appropriate." },
+  { symbol: "NAS100", name: "Nasdaq 100", direction: "SELL", entry: "29450 – 29550 rejection", tp: "29180 · 28920 · 28600", partial: "50% @ TP1 · trail remainder", sl: "29680 – 29750", score: 71, reason: "Extended into resistance. Mean-reversion favoured short-term." },
+  { symbol: "GER30", name: "DAX", direction: "BUY", entry: "25400 – 25480 support", tp: "25720 · 25900 · 26150", partial: "Scale 40% / 30%", sl: "25280 – 25320", score: 68, reason: "Higher-timeframe bias remains constructive. Prefer longs on pullback." },
+  { symbol: "BTCUSD", name: "Bitcoin", direction: "BUY", entry: "Above 77200 – 77500 hold", tp: "79200 · 81500 · 84500", partial: "Partials at each level", sl: "75800 – 76100", score: 73, reason: "Momentum attempting to return. Clean hold above range supports upside." },
+  { symbol: "US30", name: "Dow Jones", direction: "SELL", entry: "52800 – 52950 rejection", tp: "52350 · 52000 · 51550", partial: "50% @ TP1 · trail", sl: "53100 – 53200", score: 66, reason: "Overextended into resistance. Short-term pullback setup." }
 ];
 
 function renderEventMode() {
-  const next = getNextEvent();
+  var next = getNextEvent();
   if (!next) {
     document.getElementById("event-title").textContent = "No upcoming high-impact events";
     return;
   }
-
   document.getElementById("event-title").textContent = next.event;
   document.getElementById("event-time").textContent = next.date + " · " + next.time + " ET";
   document.getElementById("event-fakeout").textContent = next.fakeout;
   document.getElementById("event-move").textContent = next.move;
-
   if (next.fakeout === "HIGH") {
     document.getElementById("event-plan").innerHTML = 'Start with <span class="text-accent">1 position only</span>';
     document.getElementById("event-plan-text").textContent = "High probability of opposite spike. Place one position at the start. Add size only after the extreme is rejected and direction confirms.";
@@ -98,8 +46,7 @@ function renderEventMode() {
     document.getElementById("event-plan").textContent = "Controlled / Full size allowed";
     document.getElementById("event-plan-text").textContent = "Lower opposite-spike probability. Size can be increased if direction confirms cleanly.";
   }
-
-  const biasEl = document.getElementById("event-bias");
+  var biasEl = document.getElementById("event-bias");
   if (next.event.indexOf("FOMC") !== -1) {
     biasEl.innerHTML = '<span class="sell">WATCH GOLD & INDICES</span>';
   } else {
@@ -108,11 +55,11 @@ function renderEventMode() {
 }
 
 function renderDailySignals() {
-  const container = document.getElementById("daily-signals");
-  container.innerHTML = DAILY_SIGNALS.map(function (s) {
+  var container = document.getElementById("daily-signals");
+  container.innerHTML = DAILY_SIGNALS.map(function (s, i) {
     var dirClass = s.direction === "BUY" ? "buy" : "sell";
     return (
-      '<div class="panel rounded-lg p-5">' +
+      '<div class="panel rounded-lg p-5" id="signal-card-' + i + '">' +
         '<div class="flex items-start justify-between mb-4">' +
           "<div><div class=\"font-bold\">" + s.symbol + "</div><div class=\"text-xs text-muted\">" + s.name + "</div></div>" +
           '<div class="flex items-center gap-3">' +
@@ -125,12 +72,28 @@ function renderDailySignals() {
           "<div class=\"sm:col-span-2\"><span class=\"text-muted text-xs\">Targets</span><div class=\"mono\">" + s.tp + "</div></div>" +
           "<div class=\"sm:col-span-2\"><span class=\"text-muted text-xs\">Partial</span><div>" + s.partial + "</div></div>" +
         "</div>" +
-        '<div class="border-t border-border pt-3">' +
+        '<div class="border-t border-border pt-3 mb-3">' +
           '<div class="text-[10px] uppercase text-muted mb-1">Reason</div>' +
           '<p class="text-sm text-muted leading-relaxed">' + s.reason + "</p>" +
-        "</div></div>"
+        "</div>" +
+        '<div class="border border-border rounded-md p-3 bg-black/30">' +
+          '<div class="flex items-center justify-between gap-2 mb-2">' +
+            '<div class="text-[10px] uppercase tracking-wider text-muted">Gemini</div>' +
+            '<button type="button" class="btn-ai-signal px-3 py-1 text-xs font-medium border border-border rounded hover:bg-white/5" data-index="' + i + '">Analyse Signal</button>' +
+          "</div>" +
+          '<pre class="ai-signal-result text-sm text-muted whitespace-pre-wrap font-sans min-h-[1.25rem]" id="ai-signal-' + i + '">Tap Analyse Signal for Gemini reasoning.</pre>' +
+        "</div>" +
+      "</div>"
     );
   }).join("");
+
+  var buttons = container.querySelectorAll(".btn-ai-signal");
+  for (var b = 0; b < buttons.length; b++) {
+    buttons[b].addEventListener("click", function (ev) {
+      var idx = parseInt(ev.currentTarget.getAttribute("data-index"), 10);
+      runGeminiSignalAnalysis(idx);
+    });
+  }
 }
 
 function renderCalendar() {
@@ -160,7 +123,6 @@ function updateActionAlert() {
   var detailEl = document.getElementById("action-detail");
   var gapBias = document.getElementById("gap-bias");
   var gapNote = document.getElementById("gap-note");
-
   if (day === 5) {
     alertEl.textContent = "Friday Close — Gap window open";
     detailEl.textContent = "Watch Gold & indices in the final 15 minutes";
@@ -193,10 +155,7 @@ function updateCountdown() {
   var h = Math.floor(diff / 3600000);
   var m = Math.floor((diff % 3600000) / 60000);
   var s = Math.floor((diff % 60000) / 1000);
-  el.textContent =
-    (h < 10 ? "0" : "") + h + "h " +
-    (m < 10 ? "0" : "") + m + "m " +
-    (s < 10 ? "0" : "") + s + "s";
+  el.textContent = (h < 10 ? "0" : "") + h + "h " + (m < 10 ? "0" : "") + m + "m " + (s < 10 ? "0" : "") + s + "s";
 }
 
 function updateClock() {
@@ -204,47 +163,67 @@ function updateClock() {
   if (el) el.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false }) + " SAST";
 }
 
+async function callGemini(payload) {
+  var apiUrl = window.location.origin + "/api/ai";
+  var r = await fetch(apiUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  var text = await r.text();
+  var data = null;
+  try { data = JSON.parse(text); } catch (e) {
+    throw new Error("Server returned non-JSON (" + r.status + ")");
+  }
+  if (!r.ok) throw new Error((data && (data.message || data.error)) || ("Gemini failed (" + r.status + ")"));
+  return (data && data.reply) || "No response.";
+}
+
 async function runGeminiEventAnalysis() {
   var resultEl = document.getElementById("ai-event-result");
   var btn = document.getElementById("btn-ai-event");
   if (!resultEl) return;
-
   var next = getNextEvent();
   if (!next) {
     resultEl.textContent = "No upcoming high-impact event to analyse.";
     return;
   }
-
   resultEl.textContent = "Running Gemini analysis…";
   if (btn) btn.disabled = true;
-
   try {
-    var apiUrl = window.location.origin + "/api/ai";
-    var r = await fetch(apiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        task: "event_analysis",
-        context: { event: next.event, time: next.date + " " + next.time + " ET" }
-      })
+    var reply = await callGemini({
+      task: "event_analysis",
+      context: { event: next.event, time: next.date + " " + next.time + " ET" }
     });
-
-    var text = await r.text();
-    var data = null;
-    try {
-      data = JSON.parse(text);
-    } catch (parseErr) {
-      resultEl.textContent = "Server returned non-JSON (" + r.status + "). Check API deploy / GEMINI_API_KEY.";
-      return;
-    }
-
-    if (!r.ok) {
-      resultEl.textContent = (data && (data.message || data.error)) || ("Gemini failed (" + r.status + "). Check GEMINI_API_KEY on Vercel.");
-      return;
-    }
-    resultEl.textContent = (data && data.reply) || "No response.";
+    resultEl.textContent = reply;
   } catch (e) {
-    resultEl.textContent = "Request failed: " + (e && e.message ? e.message : "network error");
+    resultEl.textContent = e.message || "Request failed";
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function runGeminiSignalAnalysis(index) {
+  var s = DAILY_SIGNALS[index];
+  var resultEl = document.getElementById("ai-signal-" + index);
+  var btn = document.querySelector('.btn-ai-signal[data-index="' + index + '"]');
+  if (!s || !resultEl) return;
+  resultEl.textContent = "Running Gemini analysis…";
+  if (btn) btn.disabled = true;
+  try {
+    var reply = await callGemini({
+      task: "signal_reason",
+      context: {
+        symbol: s.symbol,
+        direction: s.direction,
+        entry: s.entry,
+        sl: s.sl,
+        score: s.score
+      }
+    });
+    resultEl.textContent = reply;
+  } catch (e) {
+    resultEl.textContent = e.message || "Request failed";
   } finally {
     if (btn) btn.disabled = false;
   }
