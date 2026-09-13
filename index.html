@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ApexEdge | Decision System</title>
-  <meta name="description" content="ApexEdge — Professional trading decision system by Rinoko Blessing Makaringe." />
+  <title>ApexEdge | Micro Intelligence</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -16,11 +15,6 @@
             border: '#1a1a1e',
             muted: '#6b6b76',
             accent: '#dc2626',
-            accent2: '#991b1b',
-          },
-          fontFamily: {
-            sans: ['Inter', 'system-ui', 'sans-serif'],
-            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
           }
         }
       }
@@ -28,7 +22,7 @@
   </script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <style>
-    body { font-family: 'Inter', system-ui, sans-serif; background: #050505; color: #e5e5e5; }
+    body { font-family: Inter, system-ui, sans-serif; background: #050505; color: #e5e5e5; }
     .mono { font-family: 'JetBrains Mono', monospace; }
     .panel { background: #0c0c0e; border: 1px solid #1a1a1e; }
     .accent-line { height: 2px; background: linear-gradient(90deg, #dc2626, transparent); }
@@ -42,10 +36,10 @@
   <header class="border-b border-border bg-black/90 backdrop-blur sticky top-0 z-50">
     <div class="max-w-5xl mx-auto px-5 h-14 flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded bg-accent flex items-center justify-center font-black text-sm text-white tracking-tighter">AE</div>
+        <div class="w-8 h-8 rounded bg-accent flex items-center justify-center font-black text-sm text-white">AE</div>
         <div>
           <div class="font-bold text-sm tracking-wide">APEXEDGE</div>
-          <div class="text-[10px] text-muted uppercase tracking-widest">Decision System</div>
+          <div class="text-[10px] text-muted uppercase tracking-widest">Micro Intelligence</div>
         </div>
       </div>
       <div class="text-xs mono text-muted" id="live-clock"></div>
@@ -105,6 +99,14 @@
           <div class="font-semibold mb-1" id="event-plan">—</div>
           <p class="text-sm text-muted leading-relaxed" id="event-plan-text">—</p>
         </div>
+
+        <div class="mt-4 border border-border rounded-md p-4 bg-black/30">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <div class="text-[10px] uppercase tracking-wider text-muted">Gemini Analysis</div>
+            <button id="btn-ai-event" class="px-3 py-1 text-xs font-medium border border-border rounded hover:bg-white/5 transition">Analyse Event</button>
+          </div>
+          <pre id="ai-event-result" class="text-sm text-muted whitespace-pre-wrap font-sans min-h-[1.5rem]">Press Analyse Event to run Gemini on the next high-impact release.</pre>
+        </div>
       </div>
 
       <div class="grid sm:grid-cols-2 gap-3 mt-4">
@@ -145,14 +147,14 @@
       </div>
       <div class="panel rounded-lg p-6">
         <p class="text-sm text-muted leading-relaxed mb-5">
-          Enter in the final minutes before Friday close. Hold over the weekend. 
+          Enter in the final minutes before Friday close. Hold over the weekend.
           The Monday open gap frequently delivers immediate unrealised profit.
         </p>
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
             <div class="text-[10px] uppercase text-muted mb-2">Execution</div>
             <ul class="text-sm space-y-1.5 text-gray-300">
-              <li>Monitor Gold & indices 5–15 min before close</li>
+              <li>Monitor Gold and indices 5–15 min before close</li>
               <li>Align with the prevailing daily bias</li>
               <li>Place structure-based stop</li>
               <li>Let the weekend gap work</li>
