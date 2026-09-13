@@ -3,27 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ApexEdge — Decision System</title>
-  <meta name="description" content="ApexEdge by Rinoko Blessing Makaringe. Event + Daily + Gap trading system." />
+  <title>ApexEdge | Decision System</title>
+  <meta name="description" content="ApexEdge — Professional trading decision system by Rinoko Blessing Makaringe." />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       theme: {
         extend: {
           colors: {
-            apex: {
-              950: '#030305',
-              900: '#0a0a0d',
-              850: '#111116',
-              800: '#18181f',
-              700: '#25252e',
-              accent: '#e11d48',
-              accentHover: '#be123c',
-            }
+            black: '#050505',
+            panel: '#0c0c0e',
+            border: '#1a1a1e',
+            muted: '#6b6b76',
+            accent: '#dc2626',
+            accent2: '#991b1b',
           },
           fontFamily: {
             sans: ['Inter', 'system-ui', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
           }
         }
       }
@@ -31,198 +28,179 @@
   </script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <style>
-    body { font-family: 'Inter', system-ui, sans-serif; background: #030305; }
+    body { font-family: 'Inter', system-ui, sans-serif; background: #050505; color: #e5e5e5; }
     .mono { font-family: 'JetBrains Mono', monospace; }
-    .glow { box-shadow: 0 0 50px -12px rgba(225, 29, 72, 0.4); }
-    .card { transition: all 0.2s; }
-    .card:hover { border-color: #e11d48; transform: translateY(-2px); }
-    .badge-buy { background: rgba(16,185,129,0.15); color: #34d399; }
-    .badge-sell { background: rgba(239,68,68,0.15); color: #f87171; }
-    .logo-mark { background: linear-gradient(135deg, #e11d48, #9f1239); box-shadow: 0 0 20px rgba(225,29,72,0.4); }
+    .panel { background: #0c0c0e; border: 1px solid #1a1a1e; }
+    .accent-line { height: 2px; background: linear-gradient(90deg, #dc2626, transparent); }
+    .buy { color: #22c55e; }
+    .sell { color: #ef4444; }
+    .high { color: #f59e0b; }
   </style>
 </head>
-<body class="text-gray-100 min-h-screen antialiased">
+<body class="min-h-screen antialiased">
 
-  <header class="sticky top-0 z-50 border-b border-apex-700/60 bg-apex-900/95 backdrop-blur">
-    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+  <header class="border-b border-border bg-black/90 backdrop-blur sticky top-0 z-50">
+    <div class="max-w-5xl mx-auto px-5 h-14 flex items-center justify-between">
       <div class="flex items-center gap-3">
-        <div class="logo-mark w-10 h-10 rounded-lg flex items-center justify-center font-black text-white text-lg">AE</div>
+        <div class="w-8 h-8 rounded bg-accent flex items-center justify-center font-black text-sm text-white tracking-tighter">AE</div>
         <div>
-          <div class="font-extrabold text-lg leading-none">ApexEdge</div>
-          <div class="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">Decision System</div>
+          <div class="font-bold text-sm tracking-wide">APEXEDGE</div>
+          <div class="text-[10px] text-muted uppercase tracking-widest">Decision System</div>
         </div>
       </div>
-      <nav class="hidden md:flex items-center gap-6 text-sm font-medium text-gray-400">
-        <a href="#event" class="hover:text-white transition">Event</a>
-        <a href="#daily" class="hover:text-white transition">Daily Signals</a>
-        <a href="#gap" class="hover:text-white transition">Gap Trading</a>
-        <a href="#calendar" class="hover:text-white transition">Calendar</a>
-        <a href="#about" class="hover:text-white transition">About</a>
-      </nav>
-      <div class="text-xs mono text-gray-500" id="live-clock"></div>
+      <div class="text-xs mono text-muted" id="live-clock"></div>
     </div>
   </header>
 
-  <main class="max-w-6xl mx-auto px-4 py-8 space-y-12">
+  <main class="max-w-5xl mx-auto px-5 py-10 space-y-14">
 
-    <!-- ACTION ALERT -->
-    <section id="alert" class="bg-apex-900 border border-apex-accent/40 rounded-2xl p-5 glow">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div class="text-xs font-bold uppercase tracking-wider text-apex-accent mb-1">Action Alert</div>
-          <div class="text-lg font-bold" id="action-alert">Monitoring markets...</div>
-          <p class="text-sm text-gray-400 mt-1" id="action-detail">No high-priority entry right now</p>
-        </div>
-        <div class="text-right">
-          <div class="text-xs text-gray-500">Next high-impact</div>
-          <div class="mono text-sm font-medium" id="countdown">--:--:--</div>
-        </div>
+    <div class="panel rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <div class="text-[11px] uppercase tracking-wider text-accent font-semibold mb-1">Status</div>
+        <div class="font-semibold text-base" id="action-alert">Monitoring markets</div>
+        <div class="text-sm text-muted mt-0.5" id="action-detail">No urgent action required</div>
       </div>
-    </section>
+      <div class="text-right">
+        <div class="text-[11px] text-muted uppercase">Next Event</div>
+        <div class="mono text-sm font-medium mt-0.5" id="countdown">--:--:--</div>
+      </div>
+    </div>
 
-    <!-- EVENT MODE -->
-    <section id="event">
-      <div class="flex items-center gap-3 mb-6">
-        <h2 class="text-2xl font-bold">Event Mode</h2>
-        <span class="px-2.5 py-1 rounded text-xs font-bold bg-apex-accent/20 text-apex-accent">High-Impact News</span>
+    <section>
+      <div class="flex items-center gap-3 mb-5">
+        <h2 class="text-lg font-bold tracking-tight">Event Mode</h2>
+        <div class="accent-line flex-1 max-w-[80px]"></div>
       </div>
 
-      <div class="bg-apex-900 border border-apex-700 rounded-2xl p-6 sm:p-8 glow mb-6">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-          <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-apex-accent">
-            <span class="w-2 h-2 rounded-full bg-apex-accent animate-pulse"></span>
-            Next High-Impact Decision
+      <div class="panel rounded-lg p-6">
+        <div class="flex items-center gap-2 mb-4">
+          <span class="w-1.5 h-1.5 rounded-full bg-accent animate-pulse"></span>
+          <span class="text-[11px] uppercase tracking-wider text-accent font-semibold">Next High-Impact</span>
+        </div>
+
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight mb-1" id="event-title">—</h1>
+        <p class="text-sm text-muted mb-8" id="event-time">—</p>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
+          <div class="bg-black/50 rounded-md p-3 border border-border">
+            <div class="text-[10px] uppercase text-muted mb-1">Bias</div>
+            <div id="event-bias" class="font-semibold text-sm">—</div>
+          </div>
+          <div class="bg-black/50 rounded-md p-3 border border-border">
+            <div class="text-[10px] uppercase text-muted mb-1">Fakeout Risk</div>
+            <div id="event-fakeout" class="font-semibold text-sm high">—</div>
+          </div>
+          <div class="bg-black/50 rounded-md p-3 border border-border">
+            <div class="text-[10px] uppercase text-muted mb-1">Entry Window</div>
+            <div class="font-semibold text-sm">30–60s prior</div>
+          </div>
+          <div class="bg-black/50 rounded-md p-3 border border-border">
+            <div class="text-[10px] uppercase text-muted mb-1">Expected Move</div>
+            <div id="event-move" class="font-semibold text-sm text-accent">—</div>
           </div>
         </div>
 
-        <h1 class="text-3xl sm:text-4xl font-extrabold mb-1" id="event-title">Loading...</h1>
-        <p class="text-gray-400 text-sm mb-8" id="event-time">—</p>
-
-        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-          <div class="bg-apex-850 border border-apex-700 rounded-xl p-4" id="event-bias">
-            <div class="text-[11px] text-gray-500 uppercase mb-1">Bias</div>
-            <div class="text-xl font-bold text-gray-300">—</div>
-          </div>
-          <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
-            <div class="text-[11px] text-gray-500 uppercase mb-1">Fakeout Risk</div>
-            <div id="event-fakeout" class="text-xl font-bold text-amber-400">—</div>
-          </div>
-          <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
-            <div class="text-[11px] text-gray-500 uppercase mb-1">Entry Timing</div>
-            <div class="text-xl font-bold">30–60s before</div>
-            <div class="text-xs text-gray-400 mt-1">Your preferred window</div>
-          </div>
-          <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
-            <div class="text-[11px] text-gray-500 uppercase mb-1">Expected Move</div>
-            <div id="event-move" class="text-xl font-bold text-apex-accent">—</div>
-          </div>
-        </div>
-
-        <div class="bg-apex-850 border-2 border-apex-accent/50 rounded-xl p-5">
-          <div class="text-xs font-bold uppercase tracking-wider text-apex-accent mb-3">Position Plan (Your Style)</div>
-          <div class="text-lg font-semibold text-white mb-2" id="event-plan">—</div>
-          <p class="text-sm text-gray-300 leading-relaxed" id="event-plan-text">—</p>
+        <div class="border border-accent/30 rounded-md p-4 bg-accent/5">
+          <div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">Position Plan</div>
+          <div class="font-semibold mb-1" id="event-plan">—</div>
+          <p class="text-sm text-muted leading-relaxed" id="event-plan-text">—</p>
         </div>
       </div>
 
-      <div class="grid md:grid-cols-2 gap-4">
-        <div class="bg-apex-900 border border-apex-700 rounded-xl p-5">
-          <div class="font-semibold text-amber-400 mb-2">When Fakeout = HIGH</div>
-          <ul class="text-sm text-gray-300 space-y-1.5">
-            <li>→ Start with <strong>1 position only</strong></li>
-            <li>→ Enter 30–60 seconds before</li>
-            <li>→ Wait for opposite spike to finish</li>
-            <li>→ Add more when it reverses</li>
+      <div class="grid sm:grid-cols-2 gap-3 mt-4">
+        <div class="panel rounded-md p-4">
+          <div class="text-sm font-semibold high mb-2">Fakeout = HIGH</div>
+          <ul class="text-sm text-muted space-y-1">
+            <li>Start with 1 position only</li>
+            <li>Enter 30–60 seconds before release</li>
+            <li>Wait for opposite spike to exhaust</li>
+            <li>Add size on confirmed direction</li>
           </ul>
         </div>
-        <div class="bg-apex-900 border border-apex-700 rounded-xl p-5">
-          <div class="font-semibold text-emerald-400 mb-2">When Fakeout = LOW / MEDIUM</div>
-          <ul class="text-sm text-gray-300 space-y-1.5">
-            <li>→ Controlled or full size allowed</li>
-            <li>→ Multiple positions possible</li>
-            <li>→ Go with the confirmed direction</li>
-            <li>→ This is how big moves are caught</li>
+        <div class="panel rounded-md p-4">
+          <div class="text-sm font-semibold buy mb-2">Fakeout = LOW / MEDIUM</div>
+          <ul class="text-sm text-muted space-y-1">
+            <li>Controlled or full size allowed</li>
+            <li>Multiple positions permitted</li>
+            <li>Commit with the primary direction</li>
+            <li>Scale according to conviction</li>
           </ul>
         </div>
       </div>
     </section>
 
-    <!-- DAILY SIGNALS -->
-    <section id="daily">
-      <div class="flex items-center gap-3 mb-6">
-        <h2 class="text-2xl font-bold">Daily Signals</h2>
-        <span class="px-2.5 py-1 rounded text-xs font-bold bg-blue-500/20 text-blue-400">Price Levels</span>
+    <section>
+      <div class="flex items-center gap-3 mb-5">
+        <h2 class="text-lg font-bold tracking-tight">Daily Signals</h2>
+        <div class="accent-line flex-1 max-w-[80px]"></div>
       </div>
-      <p class="text-sm text-gray-400 mb-6">Gold · NAS100 · GER30 · BTCUSD · US30 — Direction · Entry · TP · Partial · SL · Score · Reason</p>
-      <div class="grid gap-4" id="daily-signals"></div>
+      <p class="text-sm text-muted mb-5">XAUUSD · NAS100 · GER30 · BTCUSD · US30</p>
+      <div class="space-y-3" id="daily-signals"></div>
     </section>
 
-    <!-- GAP TRADING -->
-    <section id="gap">
-      <div class="flex items-center gap-3 mb-6">
-        <h2 class="text-2xl font-bold">Gap Trading</h2>
-        <span class="px-2.5 py-1 rounded text-xs font-bold bg-purple-500/20 text-purple-400">Friday Close Strategy</span>
+    <section>
+      <div class="flex items-center gap-3 mb-5">
+        <h2 class="text-lg font-bold tracking-tight">Gap Trading</h2>
+        <div class="accent-line flex-1 max-w-[80px]"></div>
       </div>
-      <div class="bg-apex-900 border border-apex-700 rounded-2xl p-6">
-        <p class="text-sm text-gray-300 leading-relaxed mb-5">
-          Your proven method: Enter a few minutes before Friday market close. Hold over the weekend. 
-          When the market opens on Monday the gap often puts the position already in profit.
+      <div class="panel rounded-lg p-6">
+        <p class="text-sm text-muted leading-relaxed mb-5">
+          Enter in the final minutes before Friday close. Hold over the weekend. 
+          The Monday open gap frequently delivers immediate unrealised profit.
         </p>
         <div class="grid sm:grid-cols-2 gap-4">
-          <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
-            <div class="text-xs font-bold uppercase text-gray-500 mb-2">How to execute</div>
-            <ul class="text-sm text-gray-300 space-y-1.5">
-              <li>→ Watch Gold / indices 5–15 min before Friday close</li>
-              <li>→ Enter in the direction of the prevailing bias</li>
-              <li>→ Use normal SL (structure-based)</li>
-              <li>→ Let the weekend gap work for you</li>
+          <div>
+            <div class="text-[10px] uppercase text-muted mb-2">Execution</div>
+            <ul class="text-sm space-y-1.5 text-gray-300">
+              <li>Monitor Gold & indices 5–15 min before close</li>
+              <li>Align with the prevailing daily bias</li>
+              <li>Place structure-based stop</li>
+              <li>Let the weekend gap work</li>
             </ul>
           </div>
-          <div class="bg-apex-850 border border-apex-700 rounded-xl p-4">
-            <div class="text-xs font-bold uppercase text-gray-500 mb-2">Current Gap Bias</div>
-            <div class="text-lg font-bold text-emerald-400 mb-1" id="gap-bias">Monitoring</div>
-            <p class="text-sm text-gray-400" id="gap-note">Check again closer to Friday close for the final call.</p>
+          <div>
+            <div class="text-[10px] uppercase text-muted mb-2">Current Window</div>
+            <div class="font-semibold text-base mb-1" id="gap-bias">Inactive</div>
+            <p class="text-sm text-muted" id="gap-note">Activates on Friday close.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- CALENDAR -->
-    <section id="calendar">
-      <h2 class="text-2xl font-bold mb-6">Upcoming High-Impact Calendar</h2>
-      <div class="bg-apex-900 border border-apex-700 rounded-2xl overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="border-b border-apex-700 text-xs uppercase text-gray-500">
-                <th class="text-left px-5 py-3 font-medium">Date / Time</th>
-                <th class="text-left px-5 py-3 font-medium">Event</th>
-                <th class="text-left px-5 py-3 font-medium">Fakeout</th>
-                <th class="text-left px-5 py-3 font-medium">Position Plan</th>
-                <th class="text-left px-5 py-3 font-medium">Potential</th>
-              </tr>
-            </thead>
-            <tbody id="calendar-body" class="divide-y divide-apex-700/50"></tbody>
-          </table>
-        </div>
+    <section>
+      <div class="flex items-center gap-3 mb-5">
+        <h2 class="text-lg font-bold tracking-tight">Calendar</h2>
+        <div class="accent-line flex-1 max-w-[80px]"></div>
+      </div>
+      <div class="panel rounded-lg overflow-hidden">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-border text-[10px] uppercase text-muted">
+              <th class="text-left px-4 py-3 font-medium">Date / Time</th>
+              <th class="text-left px-4 py-3 font-medium">Event</th>
+              <th class="text-left px-4 py-3 font-medium">Fakeout</th>
+              <th class="text-left px-4 py-3 font-medium">Plan</th>
+              <th class="text-left px-4 py-3 font-medium">Potential</th>
+            </tr>
+          </thead>
+          <tbody id="calendar-body" class="divide-y divide-border"></tbody>
+        </table>
       </div>
     </section>
 
-    <!-- ABOUT -->
-    <section id="about" class="bg-apex-900 border border-apex-700 rounded-2xl p-6">
+    <footer class="pt-8 border-t border-border">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div class="text-sm text-gray-500 mb-1">Built by</div>
-          <div class="text-lg font-bold">Rinoko Blessing Makaringe</div>
-          <div class="text-sm text-gray-400">Founder of ApexEdge</div>
+          <div class="font-semibold">Rinoko Blessing Makaringe</div>
+          <div class="text-sm text-muted">Founder · ApexEdge</div>
         </div>
-        <div class="flex gap-3">
-          <a href="https://www.instagram.com/blessing_2reall" target="_blank" class="px-4 py-2 bg-apex-800 hover:bg-apex-700 border border-apex-600 rounded-lg text-sm transition">Instagram</a>
-          <a href="https://www.tiktok.com/@blessing_2reall" target="_blank" class="px-4 py-2 bg-apex-800 hover:bg-apex-700 border border-apex-600 rounded-lg text-sm transition">TikTok</a>
+        <div class="flex gap-4 text-sm">
+          <a href="https://www.instagram.com/blessing_2reall" target="_blank" class="text-muted hover:text-white transition">Instagram</a>
+          <a href="https://www.tiktok.com/@blessing_2reall" target="_blank" class="text-muted hover:text-white transition">TikTok</a>
         </div>
       </div>
-      <p class="text-xs text-gray-600 mt-5">© 2026 Rinoko Blessing Makaringe. Informational tool only. Not financial advice. Real AI layer is prepared but not yet connected to a live model.</p>
-    </section>
+      <p class="text-xs text-muted mt-6">© 2026 Rinoko Blessing Makaringe. All rights reserved. For informational purposes only. Not financial advice.</p>
+    </footer>
 
   </main>
 
