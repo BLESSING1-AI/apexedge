@@ -3,7 +3,8 @@
  * Built by Rinoko Blessing Makaringe
  *
  * Event Mode  → Fakeout risk decides position size (1 vs Full)
- * Daily Mode  → Structured signals in PRICE levels: Direction, TP, Partial, SL, Score, Reason
+ * Daily Mode  → Structured signals in PRICE levels
+ * Gap Mode    → Friday close → Monday open strategy
  *
  * API KEYS (replace text inside quotes only)
  */
@@ -14,7 +15,6 @@ const API_KEYS = {
 };
 
 // ===================== EVENT MODE =====================
-// Only upcoming events are kept. Past events are filtered out automatically.
 const ALL_EVENTS = [
   { date: "2026-09-16", time: "08:30", event: "Retail Sales", datetime: "2026-09-16T12:30:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "50–100 points on indices" },
   { date: "2026-09-16", time: "14:00", event: "FOMC Rate Decision", datetime: "2026-09-16T18:00:00Z", fakeout: "HIGH", plan: "1 position only", move: "Gold 300+ / Indices 100–200 pts" },
@@ -23,7 +23,6 @@ const ALL_EVENTS = [
   { date: "2026-09-30", time: "08:30", event: "GDP + PCE", datetime: "2026-09-30T12:30:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "50–120 points" }
 ];
 
-// Filter to only future events
 function getUpcomingEvents() {
   const now = Date.now();
   return ALL_EVENTS.filter(e => new Date(e.datetime).getTime() > now);
@@ -34,8 +33,7 @@ function getNextEvent() {
   return upcoming.length > 0 ? upcoming[0] : null;
 }
 
-// ===================== DAILY SIGNALS (in PRICE levels) =====================
-// Approximate reference prices as of mid-Sep 2026
+// ===================== DAILY SIGNALS (PRICE levels) =====================
 const DAILY_SIGNALS = [
   {
     symbol: "XAUUSD",
@@ -44,9 +42,9 @@ const DAILY_SIGNALS = [
     entry: "Near 4340 – 4355",
     tp: "TP1: 4420 | TP2: 4485 | TP3: 4560",
     partial: "Take 40% at 4420, 30% at 4485, runner to 4560",
-    sl: "4285 – 4295 (below structure)",
+    sl: "4285 – 4295 (≈60 points – structure based)",
     score: 76,
-    reason: "Gold holding constructive structure after recent pullback. Higher lows intact. Looking for continuation higher while above 4300 zone."
+    reason: "Gold holding constructive structure. Higher lows intact. 60-point SL under swing low is healthy risk on H1."
   },
   {
     symbol: "NAS100",
@@ -57,7 +55,7 @@ const DAILY_SIGNALS = [
     partial: "50% at TP1, move SL to break-even, runner to TP3",
     sl: "29680 – 29750",
     score: 71,
-    reason: "Extended into resistance. Short-term mean-reversion favoured after recent push higher."
+    reason: "Extended into resistance. Short-term mean-reversion favoured."
   },
   {
     symbol: "GER30",
@@ -68,7 +66,7 @@ const DAILY_SIGNALS = [
     partial: "Scale 40% at TP1, 30% at TP2",
     sl: "25280 – 25320",
     score: 68,
-    reason: "Higher timeframe bias still constructive. Prefer longs on pullback into demand."
+    reason: "Higher timeframe bias still constructive. Prefer longs on pullback."
   },
   {
     symbol: "BTCUSD",
@@ -79,7 +77,7 @@ const DAILY_SIGNALS = [
     partial: "Partials at each TP, leave small runner",
     sl: "75800 – 76100",
     score: 73,
-    reason: "Bullish momentum attempting to return. Clean hold above recent range supports upside."
+    reason: "Bullish momentum attempting to return. Clean hold above range supports upside."
   },
   {
     symbol: "US30",
@@ -126,7 +124,6 @@ function renderEventMode() {
     if (planTextEl) planTextEl.textContent = "Lower opposite-spike probability. You can be more aggressive with size if the direction confirms.";
   }
 
-  // Bias text for FOMC
   if (biasEl) {
     if (next.event.includes("FOMC")) {
       biasEl.innerHTML = `<div class="text-xl font-bold text-rose-400">WATCH GOLD & INDICES</div><div class="text-xs text-gray-400 mt-1">High volatility expected</div>`;
@@ -156,7 +153,6 @@ function renderDailySignals() {
             <span class="text-sm font-bold ${scoreColor}">${s.score}</span>
           </div>
         </div>
-
         <div class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-xs mb-4">
           <div>
             <span class="text-gray-500">Entry</span>
@@ -175,7 +171,6 @@ function renderDailySignals() {
             <div class="text-gray-200 mt-0.5">${s.partial}</div>
           </div>
         </div>
-
         <div class="border-t border-apex-700 pt-3">
           <div class="text-[11px] text-gray-500 uppercase mb-1">Reason</div>
           <p class="text-sm text-gray-300 leading-relaxed">${s.reason}</p>
@@ -188,22 +183,17 @@ function renderDailySignals() {
 function renderCalendar() {
   const body = document.getElementById("calendar-body");
   if (!body) return;
-
   const upcoming = getUpcomingEvents();
   if (upcoming.length === 0) {
     body.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-gray-500">No upcoming high-impact events</td></tr>`;
     return;
   }
-
   body.innerHTML = upcoming.map(e => {
     const fakeoutClass = e.fakeout === "HIGH" ? "text-amber-400" : "text-blue-400";
     const planClass = e.fakeout === "HIGH" ? "text-amber-400" : "text-emerald-400";
-
     return `
       <tr class="hover:bg-apex-850/40">
-        <td class="px-5 py-3.5 mono text-gray-300 whitespace-nowrap">
-          ${e.date}<br><span class="text-xs text-gray-500">${e.time} ET</span>
-        </td>
+        <td class="px-5 py-3.5 mono text-gray-300 whitespace-nowrap">${e.date}<br><span class="text-xs text-gray-500">${e.time} ET</span></td>
         <td class="px-5 py-3.5 font-medium">${e.event}</td>
         <td class="px-5 py-3.5 font-semibold ${fakeoutClass}">${e.fakeout}</td>
         <td class="px-5 py-3.5 font-semibold ${planClass}">${e.plan}</td>
@@ -211,6 +201,31 @@ function renderCalendar() {
       </tr>
     `;
   }).join("");
+}
+
+function updateActionAlert() {
+  const alertEl = document.getElementById("action-alert");
+  const detailEl = document.getElementById("action-detail");
+  const gapBias = document.getElementById("gap-bias");
+  const gapNote = document.getElementById("gap-note");
+
+  const day = new Date().getDay();
+  if (day === 5) {
+    if (alertEl) alertEl.textContent = "FRIDAY CLOSE — Gap opportunity window";
+    if (detailEl) detailEl.textContent = "Watch Gold & indices in the final 15 minutes before close";
+    if (gapBias) gapBias.textContent = "Active Window";
+    if (gapNote) gapNote.textContent = "Enter in the direction of the current daily bias a few minutes before close.";
+  } else if (day === 0 || day === 6) {
+    if (alertEl) alertEl.textContent = "Weekend — Positions held over gap";
+    if (detailEl) detailEl.textContent = "Market closed. Gap will be revealed at Monday open";
+    if (gapBias) gapBias.textContent = "Waiting for Monday open";
+    if (gapNote) gapNote.textContent = "If you entered Friday, the gap is now working.";
+  } else {
+    if (alertEl) alertEl.textContent = "Monitoring — No urgent entry right now";
+    if (detailEl) detailEl.textContent = "Check Daily Signals and wait for Event Mode setups";
+    if (gapBias) gapBias.textContent = "Inactive (not Friday)";
+    if (gapNote) gapNote.textContent = "Gap strategy activates on Friday close.";
+  }
 }
 
 function updateCountdown() {
@@ -226,7 +241,6 @@ function updateCountdown() {
   if (diff <= 0) {
     el.textContent = "RELEASED";
     el.classList.add("text-apex-accent");
-    // Refresh everything so the passed event disappears
     renderEventMode();
     renderCalendar();
     return;
@@ -246,8 +260,10 @@ document.addEventListener("DOMContentLoaded", () => {
   renderEventMode();
   renderDailySignals();
   renderCalendar();
+  updateActionAlert();
   updateCountdown();
   updateClock();
   setInterval(updateCountdown, 1000);
   setInterval(updateClock, 1000);
+  setInterval(updateActionAlert, 60000);
 });
