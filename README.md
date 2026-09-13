@@ -2,37 +2,47 @@
 
 **Built by:** Rinoko Blessing Makaringe
 
-## Two Modes
+## Features
 
-### 1. Event Mode (High-Impact News)
-- Fakeout Risk decides position size
-- **HIGH fakeout** → Start with **1 position only**
-- **LOW fakeout** → Full size allowed
+- **Event Mode** – High-impact news with Fakeout Risk → 1 position only vs Full size
+- **Daily Signals** – Gold, NAS100, GER30, BTCUSD, US30 in real price levels
+- **Gap Trading** – Friday close strategy (your proven method)
+- **Action Alert** – Top banner that changes on Friday / weekend
+- **Auto-remove past events**
+- **AI ready** – Gemini + Groq + OpenRouter free models
+- **Telegram ready** – Instant alerts
 
-### 2. Daily Signals Mode
-Instruments: **XAUUSD, NAS100, GER30, BTCUSD, US30**
+---
 
-Signal format:
-- Direction (Buy/Sell)
-- TP levels
-- Partial plan
-- Stop Loss
-- Score (0-100)
-- Reason
+## How to add your API keys
 
-## How to use
-Open `index.html` in any browser or view the live site once GitHub Pages is enabled.
+1. Go to Vercel → your project → **Settings → Environment Variables**
+2. Add these:
 
-## Future AI
-There is a placeholder for a real AI key in `app.js`:
-```js
-AI_LAYER: "YOUR_AI_API_KEY_HERE"
-```
+| Variable | Where to get it |
+|----------|-----------------|
+| `GROQ_API_KEY` | https://console.groq.com (free) |
+| `GEMINI_API_KEY` | https://aistudio.google.com (free) |
+| `OPENROUTER_API_KEY` | https://openrouter.ai (free models) |
+| `AI_PROVIDER` | `groq` or `gemini` or `openrouter` |
+| `TELEGRAM_BOT_TOKEN` | Create bot with @BotFather on Telegram |
+| `TELEGRAM_CHAT_ID` | Your chat / channel ID |
 
-When real AI is connected it will generate the Daily Signals instead of the current example set.
+3. After saving → **Redeploy**
+
+---
+
+## API Endpoints already in the repo
+
+- `POST /api/ai` – AI analysis (Gemini / Groq / OpenRouter)
+- `POST /api/telegram` – Send Telegram alert
+
+---
 
 ## Socials
+
 - Instagram: https://www.instagram.com/blessing_2reall
 - TikTok: https://www.tiktok.com/@blessing_2reall
 
 © 2026 Rinoko Blessing Makaringe. All rights reserved.
+Informational tool only. Not financial advice.
