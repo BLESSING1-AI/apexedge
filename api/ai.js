@@ -58,7 +58,7 @@ module.exports = async function handler(req, res) {
       if (!userText) return res.status(400).json({ error: "Missing prompt or task" });
     }
 
-    const model = "gemini-2.0-flash";
+    const model = "gemini-3.6-flash";
     const url =
       "https://generativelanguage.googleapis.com/v1beta/models/" +
       model +
