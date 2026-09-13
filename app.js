@@ -87,12 +87,12 @@ function renderEventMode() {
   }
 
   document.getElementById("event-title").textContent = next.event;
-  document.getElementById("event-time").textContent = `${next.date} · ${next.time} ET`;
+  document.getElementById("event-time").textContent = next.date + " · " + next.time + " ET";
   document.getElementById("event-fakeout").textContent = next.fakeout;
   document.getElementById("event-move").textContent = next.move;
 
   if (next.fakeout === "HIGH") {
-    document.getElementById("event-plan").innerHTML = `Start with <span class="text-accent">1 position only</span>`;
+    document.getElementById("event-plan").innerHTML = 'Start with <span class="text-accent">1 position only</span>';
     document.getElementById("event-plan-text").textContent = "High probability of opposite spike. Place one position at the start. Add size only after the extreme is rejected and direction confirms.";
   } else {
     document.getElementById("event-plan").textContent = "Controlled / Full size allowed";
@@ -100,8 +100,8 @@ function renderEventMode() {
   }
 
   const biasEl = document.getElementById("event-bias");
-  if (next.event.includes("FOMC")) {
-    biasEl.innerHTML = `<span class="sell">WATCH GOLD & INDICES</span>`;
+  if (next.event.indexOf("FOMC") !== -1) {
+    biasEl.innerHTML = '<span class="sell">WATCH GOLD & INDICES</span>';
   } else {
     biasEl.textContent = "PREPARE";
   }
@@ -109,59 +109,57 @@ function renderEventMode() {
 
 function renderDailySignals() {
   const container = document.getElementById("daily-signals");
-  container.innerHTML = DAILY_SIGNALS.map(s => {
-    const dirClass = s.direction === "BUY" ? "buy" : "sell";
-    return `
-      <div class="panel rounded-lg p-5">
-        <div class="flex items-start justify-between mb-4">
-          <div>
-            <div class="font-bold">${s.symbol}</div>
-            <div class="text-xs text-muted">${s.name}</div>
-          </div>
-          <div class="flex items-center gap-3">
-            <span class="text-sm font-semibold ${dirClass}">${s.direction}</span>
-            <span class="text-sm mono text-muted">${s.score}</span>
-          </div>
-        </div>
-        <div class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm mb-4">
-          <div><span class="text-muted text-xs">Entry</span><div class="mono">${s.entry}</div></div>
-          <div><span class="text-muted text-xs">Stop</span><div class="mono">${s.sl}</div></div>
-          <div class="sm:col-span-2"><span class="text-muted text-xs">Targets</span><div class="mono">${s.tp}</div></div>
-          <div class="sm:col-span-2"><span class="text-muted text-xs">Partial</span><div>${s.partial}</div></div>
-        </div>
-        <div class="border-t border-border pt-3">
-          <div class="text-[10px] uppercase text-muted mb-1">Reason</div>
-          <p class="text-sm text-muted leading-relaxed">${s.reason}</p>
-        </div>
-      </div>
-    `;
+  container.innerHTML = DAILY_SIGNALS.map(function (s) {
+    var dirClass = s.direction === "BUY" ? "buy" : "sell";
+    return (
+      '<div class="panel rounded-lg p-5">' +
+        '<div class="flex items-start justify-between mb-4">' +
+          "<div><div class=\"font-bold\">" + s.symbol + "</div><div class=\"text-xs text-muted\">" + s.name + "</div></div>" +
+          '<div class="flex items-center gap-3">' +
+            '<span class="text-sm font-semibold ' + dirClass + '">' + s.direction + "</span>" +
+            '<span class="text-sm mono text-muted">' + s.score + "</span>" +
+          "</div></div>" +
+        '<div class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm mb-4">' +
+          "<div><span class=\"text-muted text-xs\">Entry</span><div class=\"mono\">" + s.entry + "</div></div>" +
+          "<div><span class=\"text-muted text-xs\">Stop</span><div class=\"mono\">" + s.sl + "</div></div>" +
+          "<div class=\"sm:col-span-2\"><span class=\"text-muted text-xs\">Targets</span><div class=\"mono\">" + s.tp + "</div></div>" +
+          "<div class=\"sm:col-span-2\"><span class=\"text-muted text-xs\">Partial</span><div>" + s.partial + "</div></div>" +
+        "</div>" +
+        '<div class="border-t border-border pt-3">' +
+          '<div class="text-[10px] uppercase text-muted mb-1">Reason</div>' +
+          '<p class="text-sm text-muted leading-relaxed">' + s.reason + "</p>" +
+        "</div></div>"
+    );
   }).join("");
 }
 
 function renderCalendar() {
-  const body = document.getElementById("calendar-body");
-  const upcoming = getUpcomingEvents();
+  var body = document.getElementById("calendar-body");
+  var upcoming = getUpcomingEvents();
   if (upcoming.length === 0) {
-    body.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-muted">No upcoming events</td></tr>`;
+    body.innerHTML = '<tr><td colspan="5" class="px-4 py-6 text-center text-muted">No upcoming events</td></tr>';
     return;
   }
-  body.innerHTML = upcoming.map(e => `
-    <tr class="hover:bg-white/[0.02]">
-      <td class="px-4 py-3 mono text-muted whitespace-nowrap">${e.date}<br><span class="text-xs">${e.time} ET</span></td>
-      <td class="px-4 py-3 font-medium">${e.event}</td>
-      <td class="px-4 py-3 ${e.fakeout === "HIGH" ? "high" : "text-blue-400"}">${e.fakeout}</td>
-      <td class="px-4 py-3">${e.plan}</td>
-      <td class="px-4 py-3 text-accent text-xs">${e.move}</td>
-    </tr>
-  `).join("");
+  body.innerHTML = upcoming.map(function (e) {
+    var fc = e.fakeout === "HIGH" ? "high" : "text-blue-400";
+    return (
+      '<tr class="hover:bg-white/[0.02]">' +
+        '<td class="px-4 py-3 mono text-muted whitespace-nowrap">' + e.date + "<br><span class=\"text-xs\">" + e.time + " ET</span></td>" +
+        '<td class="px-4 py-3 font-medium">' + e.event + "</td>" +
+        '<td class="px-4 py-3 ' + fc + '">' + e.fakeout + "</td>" +
+        '<td class="px-4 py-3">' + e.plan + "</td>" +
+        '<td class="px-4 py-3 text-accent text-xs">' + e.move + "</td>" +
+      "</tr>"
+    );
+  }).join("");
 }
 
 function updateActionAlert() {
-  const day = new Date().getDay();
-  const alertEl = document.getElementById("action-alert");
-  const detailEl = document.getElementById("action-detail");
-  const gapBias = document.getElementById("gap-bias");
-  const gapNote = document.getElementById("gap-note");
+  var day = new Date().getDay();
+  var alertEl = document.getElementById("action-alert");
+  var detailEl = document.getElementById("action-detail");
+  var gapBias = document.getElementById("gap-bias");
+  var gapNote = document.getElementById("gap-note");
 
   if (day === 5) {
     alertEl.textContent = "Friday Close — Gap window open";
@@ -182,33 +180,36 @@ function updateActionAlert() {
 }
 
 function updateCountdown() {
-  const el = document.getElementById("countdown");
-  const next = getNextEvent();
+  var el = document.getElementById("countdown");
+  var next = getNextEvent();
   if (!next) { el.textContent = "—"; return; }
-  const diff = new Date(next.datetime).getTime() - Date.now();
+  var diff = new Date(next.datetime).getTime() - Date.now();
   if (diff <= 0) {
     el.textContent = "RELEASED";
     renderEventMode();
     renderCalendar();
     return;
   }
-  const h = Math.floor(diff / 3600000);
-  const m = Math.floor((diff % 3600000) / 60000);
-  const s = Math.floor((diff % 60000) / 1000);
-  el.textContent = `${String(h).padStart(2,"0")}h ${String(m).padStart(2,"0")}m ${String(s).padStart(2,"0")}s`;
+  var h = Math.floor(diff / 3600000);
+  var m = Math.floor((diff % 3600000) / 60000);
+  var s = Math.floor((diff % 60000) / 1000);
+  el.textContent =
+    (h < 10 ? "0" : "") + h + "h " +
+    (m < 10 ? "0" : "") + m + "m " +
+    (s < 10 ? "0" : "") + s + "s";
 }
 
 function updateClock() {
-  const el = document.getElementById("live-clock");
+  var el = document.getElementById("live-clock");
   if (el) el.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false }) + " SAST";
 }
 
 async function runGeminiEventAnalysis() {
-  const resultEl = document.getElementById("ai-event-result");
-  const btn = document.getElementById("btn-ai-event");
+  var resultEl = document.getElementById("ai-event-result");
+  var btn = document.getElementById("btn-ai-event");
   if (!resultEl) return;
 
-  const next = getNextEvent();
+  var next = getNextEvent();
   if (!next) {
     resultEl.textContent = "No upcoming high-impact event to analyse.";
     return;
@@ -218,7 +219,8 @@ async function runGeminiEventAnalysis() {
   if (btn) btn.disabled = true;
 
   try {
-    const r = await fetch("/api/ai", {
+    var apiUrl = window.location.origin + "/api/ai";
+    var r = await fetch(apiUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -226,20 +228,29 @@ async function runGeminiEventAnalysis() {
         context: { event: next.event, time: next.date + " " + next.time + " ET" }
       })
     });
-    const data = await r.json();
-    if (!r.ok) {
-      resultEl.textContent = data.message || data.error || "Gemini failed. Check GEMINI_API_KEY on Vercel.";
+
+    var text = await r.text();
+    var data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (parseErr) {
+      resultEl.textContent = "Server returned non-JSON (" + r.status + "). Check API deploy / GEMINI_API_KEY.";
       return;
     }
-    resultEl.textContent = data.reply || "No response.";
+
+    if (!r.ok) {
+      resultEl.textContent = (data && (data.message || data.error)) || ("Gemini failed (" + r.status + "). Check GEMINI_API_KEY on Vercel.");
+      return;
+    }
+    resultEl.textContent = (data && data.reply) || "No response.";
   } catch (e) {
-    resultEl.textContent = "Request failed: " + (e.message || "network error");
+    resultEl.textContent = "Request failed: " + (e && e.message ? e.message : "network error");
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", function () {
   renderEventMode();
   renderDailySignals();
   renderCalendar();
@@ -249,5 +260,6 @@ document.addEventListener("DOMContentLoaded", () => {
   setInterval(updateCountdown, 1000);
   setInterval(updateClock, 1000);
   setInterval(updateActionAlert, 60000);
-  document.getElementById("btn-ai-event")?.addEventListener("click", runGeminiEventAnalysis);
+  var btn = document.getElementById("btn-ai-event");
+  if (btn) btn.addEventListener("click", runGeminiEventAnalysis);
 });
