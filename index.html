@@ -29,6 +29,13 @@
     .buy { color: #22c55e; }
     .sell { color: #ef4444; }
     .high { color: #f59e0b; }
+    .ai-box {
+      max-height: 280px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.55;
+    }
   </style>
 </head>
 <body class="min-h-screen antialiased">
@@ -101,11 +108,11 @@
         </div>
 
         <div class="mt-4 border border-border rounded-md p-4 bg-black/30">
-          <div class="flex items-center justify-between gap-2 mb-2">
-            <div class="text-[10px] uppercase tracking-wider text-muted">Gemini Analysis</div>
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="text-[10px] uppercase tracking-wider text-muted">Event Gemini (news only)</div>
             <button id="btn-ai-event" class="px-3 py-1 text-xs font-medium border border-border rounded hover:bg-white/5 transition">Analyse Event</button>
           </div>
-          <pre id="ai-event-result" class="text-sm text-muted whitespace-pre-wrap font-sans min-h-[1.5rem]">Press Analyse Event to run Gemini on the next high-impact release.</pre>
+          <pre id="ai-event-result" class="ai-box text-sm text-gray-300 font-sans">Press Analyse Event for news-event intelligence only.</pre>
         </div>
       </div>
 
@@ -136,7 +143,7 @@
         <h2 class="text-lg font-bold tracking-tight">Daily Signals</h2>
         <div class="accent-line flex-1 max-w-[80px]"></div>
       </div>
-      <p class="text-sm text-muted mb-5">XAUUSD · NAS100 · GER30 · BTCUSD · US30</p>
+      <p class="text-sm text-muted mb-5">Day-trading setups · XAUUSD · NAS100 · GER30 · BTCUSD · US30</p>
       <div class="space-y-3" id="daily-signals"></div>
     </section>
 
