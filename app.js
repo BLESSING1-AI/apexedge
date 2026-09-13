@@ -1,26 +1,14 @@
 /**
  * ApexEdge Decision System
  * Built by Rinoko Blessing Makaringe
- *
- * Event Mode  → Fakeout risk decides position size (1 vs Full)
- * Daily Mode  → Structured signals in PRICE levels
- * Gap Mode    → Friday close → Monday open strategy
- *
- * API KEYS (replace text inside quotes only)
  */
-const API_KEYS = {
-  ECONOMIC_CALENDAR: "YOUR_ECONOMIC_CALENDAR_API_KEY_HERE",
-  PRICE_DATA: "YOUR_PRICE_DATA_API_KEY_HERE",
-  AI_LAYER: "YOUR_AI_API_KEY_HERE"          // Real AI connection point
-};
 
-// ===================== EVENT MODE =====================
 const ALL_EVENTS = [
-  { date: "2026-09-16", time: "08:30", event: "Retail Sales", datetime: "2026-09-16T12:30:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "50–100 points on indices" },
-  { date: "2026-09-16", time: "14:00", event: "FOMC Rate Decision", datetime: "2026-09-16T18:00:00Z", fakeout: "HIGH", plan: "1 position only", move: "Gold 300+ / Indices 100–200 pts" },
+  { date: "2026-09-16", time: "08:30", event: "Retail Sales", datetime: "2026-09-16T12:30:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "50–100 pts" },
+  { date: "2026-09-16", time: "14:00", event: "FOMC Rate Decision", datetime: "2026-09-16T18:00:00Z", fakeout: "HIGH", plan: "1 position only", move: "Gold 300+ / Indices 100–200" },
   { date: "2026-09-16", time: "14:30", event: "FOMC Press Conference", datetime: "2026-09-16T18:30:00Z", fakeout: "HIGH", plan: "1 position only", move: "Volatile continuation" },
-  { date: "2026-09-17", time: "07:00", event: "BoE Rate Decision", datetime: "2026-09-17T11:00:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "60–120 pips GBP pairs" },
-  { date: "2026-09-30", time: "08:30", event: "GDP + PCE", datetime: "2026-09-30T12:30:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "50–120 points" }
+  { date: "2026-09-17", time: "07:00", event: "BoE Rate Decision", datetime: "2026-09-17T11:00:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "60–120 pips GBP" },
+  { date: "2026-09-30", time: "08:30", event: "GDP + PCE", datetime: "2026-09-30T12:30:00Z", fakeout: "MEDIUM", plan: "Controlled size", move: "50–120 pts" }
 ];
 
 function getUpcomingEvents() {
@@ -33,147 +21,117 @@ function getNextEvent() {
   return upcoming.length > 0 ? upcoming[0] : null;
 }
 
-// ===================== DAILY SIGNALS (PRICE levels) =====================
 const DAILY_SIGNALS = [
   {
     symbol: "XAUUSD",
     name: "Gold",
     direction: "BUY",
-    entry: "Near 4340 – 4355",
-    tp: "TP1: 4420 | TP2: 4485 | TP3: 4560",
-    partial: "Take 40% at 4420, 30% at 4485, runner to 4560",
-    sl: "4285 – 4295 (≈60 points – structure based)",
+    entry: "4340 – 4355",
+    tp: "4420 · 4485 · 4560",
+    partial: "40% @ 4420 · 30% @ 4485 · runner",
+    sl: "4285 – 4295",
     score: 76,
-    reason: "Gold holding constructive structure. Higher lows intact. 60-point SL under swing low is healthy risk on H1."
+    reason: "Constructive structure. Higher lows intact. Risk under swing low is appropriate."
   },
   {
     symbol: "NAS100",
     name: "Nasdaq 100",
     direction: "SELL",
-    entry: "Rejection from 29450 – 29550 zone",
-    tp: "TP1: 29180 | TP2: 28920 | TP3: 28600",
-    partial: "50% at TP1, move SL to break-even, runner to TP3",
+    entry: "29450 – 29550 rejection",
+    tp: "29180 · 28920 · 28600",
+    partial: "50% @ TP1 · trail remainder",
     sl: "29680 – 29750",
     score: 71,
-    reason: "Extended into resistance. Short-term mean-reversion favoured."
+    reason: "Extended into resistance. Mean-reversion favoured short-term."
   },
   {
     symbol: "GER30",
-    name: "DAX / GER30",
+    name: "DAX",
     direction: "BUY",
-    entry: "Pullback into 25400 – 25480 support",
-    tp: "TP1: 25720 | TP2: 25900 | TP3: 26150",
-    partial: "Scale 40% at TP1, 30% at TP2",
+    entry: "25400 – 25480 support",
+    tp: "25720 · 25900 · 26150",
+    partial: "Scale 40% / 30%",
     sl: "25280 – 25320",
     score: 68,
-    reason: "Higher timeframe bias still constructive. Prefer longs on pullback."
+    reason: "Higher-timeframe bias remains constructive. Prefer longs on pullback."
   },
   {
     symbol: "BTCUSD",
     name: "Bitcoin",
     direction: "BUY",
-    entry: "Above 77200 – 77500 breakout hold",
-    tp: "TP1: 79200 | TP2: 81500 | TP3: 84500",
-    partial: "Partials at each TP, leave small runner",
+    entry: "Above 77200 – 77500 hold",
+    tp: "79200 · 81500 · 84500",
+    partial: "Partials at each level",
     sl: "75800 – 76100",
     score: 73,
-    reason: "Bullish momentum attempting to return. Clean hold above range supports upside."
+    reason: "Momentum attempting to return. Clean hold above range supports upside."
   },
   {
     symbol: "US30",
     name: "Dow Jones",
     direction: "SELL",
-    entry: "Rejection of 52800 – 52950",
-    tp: "TP1: 52350 | TP2: 52000 | TP3: 51550",
-    partial: "50% at TP1, trail the rest",
+    entry: "52800 – 52950 rejection",
+    tp: "52350 · 52000 · 51550",
+    partial: "50% @ TP1 · trail",
     sl: "53100 – 53200",
     score: 66,
-    reason: "Overextended into resistance. Short-term pullback setup favoured."
+    reason: "Overextended into resistance. Short-term pullback setup."
   }
 ];
 
-// ===================== RENDER =====================
 function renderEventMode() {
   const next = getNextEvent();
-  const titleEl = document.getElementById("event-title");
-  const timeEl = document.getElementById("event-time");
-  const biasEl = document.getElementById("event-bias");
-  const fakeoutEl = document.getElementById("event-fakeout");
-  const planEl = document.getElementById("event-plan");
-  const planTextEl = document.getElementById("event-plan-text");
-  const moveEl = document.getElementById("event-move");
-
   if (!next) {
-    if (titleEl) titleEl.textContent = "No upcoming high-impact events";
+    document.getElementById("event-title").textContent = "No upcoming high-impact events";
     return;
   }
 
-  if (titleEl) titleEl.textContent = next.event;
-  if (timeEl) timeEl.textContent = `${next.date} · ${next.time} ET`;
-  if (fakeoutEl) {
-    fakeoutEl.textContent = next.fakeout;
-    fakeoutEl.className = next.fakeout === "HIGH" ? "text-xl font-bold text-amber-400" : "text-xl font-bold text-blue-400";
-  }
-  if (moveEl) moveEl.textContent = next.move;
+  document.getElementById("event-title").textContent = next.event;
+  document.getElementById("event-time").textContent = `${next.date} · ${next.time} ET`;
+  document.getElementById("event-fakeout").textContent = next.fakeout;
+  document.getElementById("event-move").textContent = next.move;
 
   if (next.fakeout === "HIGH") {
-    if (planEl) planEl.innerHTML = `Start with <span class="text-apex-accent">1 position only</span>`;
-    if (planTextEl) planTextEl.textContent = "High chance of opposite spike first. Place only one position at the start. When price rejects the extreme and turns in the real direction, add more positions of your choice.";
+    document.getElementById("event-plan").innerHTML = `Start with <span class="text-accent">1 position only</span>`;
+    document.getElementById("event-plan-text").textContent = "High probability of opposite spike. Place one position at the start. Add size only after the extreme is rejected and direction confirms.";
   } else {
-    if (planEl) planEl.innerHTML = `Controlled / Full size allowed`;
-    if (planTextEl) planTextEl.textContent = "Lower opposite-spike probability. You can be more aggressive with size if the direction confirms.";
+    document.getElementById("event-plan").textContent = "Controlled / Full size allowed";
+    document.getElementById("event-plan-text").textContent = "Lower opposite-spike probability. Size can be increased if direction confirms cleanly.";
   }
 
-  if (biasEl) {
-    if (next.event.includes("FOMC")) {
-      biasEl.innerHTML = `<div class="text-xl font-bold text-rose-400">WATCH GOLD & INDICES</div><div class="text-xs text-gray-400 mt-1">High volatility expected</div>`;
-    } else {
-      biasEl.innerHTML = `<div class="text-xl font-bold text-gray-300">PREPARE</div><div class="text-xs text-gray-400 mt-1">Await actual number</div>`;
-    }
+  const biasEl = document.getElementById("event-bias");
+  if (next.event.includes("FOMC")) {
+    biasEl.innerHTML = `<span class="sell">WATCH GOLD & INDICES</span>`;
+  } else {
+    biasEl.textContent = "PREPARE";
   }
 }
 
 function renderDailySignals() {
   const container = document.getElementById("daily-signals");
-  if (!container) return;
-
   container.innerHTML = DAILY_SIGNALS.map(s => {
-    const dirClass = s.direction === "BUY" ? "badge-buy" : "badge-sell";
-    const scoreColor = s.score >= 75 ? "text-emerald-400" : s.score >= 65 ? "text-amber-400" : "text-gray-400";
-
+    const dirClass = s.direction === "BUY" ? "buy" : "sell";
     return `
-      <div class="bg-apex-900 border border-apex-700 rounded-xl p-5 card">
+      <div class="panel rounded-lg p-5">
         <div class="flex items-start justify-between mb-4">
           <div>
-            <div class="font-bold text-lg">${s.symbol}</div>
-            <div class="text-xs text-gray-500">${s.name}</div>
+            <div class="font-bold">${s.symbol}</div>
+            <div class="text-xs text-muted">${s.name}</div>
           </div>
-          <div class="flex items-center gap-2">
-            <span class="px-2.5 py-1 rounded text-xs font-bold ${dirClass}">${s.direction}</span>
-            <span class="text-sm font-bold ${scoreColor}">${s.score}</span>
-          </div>
-        </div>
-        <div class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-xs mb-4">
-          <div>
-            <span class="text-gray-500">Entry</span>
-            <div class="text-gray-200 mt-0.5 mono">${s.entry}</div>
-          </div>
-          <div>
-            <span class="text-gray-500">Stop Loss</span>
-            <div class="text-gray-200 mt-0.5 mono">${s.sl}</div>
-          </div>
-          <div class="sm:col-span-2">
-            <span class="text-gray-500">Take Profit</span>
-            <div class="text-gray-200 mt-0.5 mono">${s.tp}</div>
-          </div>
-          <div class="sm:col-span-2">
-            <span class="text-gray-500">Partial Plan</span>
-            <div class="text-gray-200 mt-0.5">${s.partial}</div>
+          <div class="flex items-center gap-3">
+            <span class="text-sm font-semibold ${dirClass}">${s.direction}</span>
+            <span class="text-sm mono text-muted">${s.score}</span>
           </div>
         </div>
-        <div class="border-t border-apex-700 pt-3">
-          <div class="text-[11px] text-gray-500 uppercase mb-1">Reason</div>
-          <p class="text-sm text-gray-300 leading-relaxed">${s.reason}</p>
+        <div class="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm mb-4">
+          <div><span class="text-muted text-xs">Entry</span><div class="mono">${s.entry}</div></div>
+          <div><span class="text-muted text-xs">Stop</span><div class="mono">${s.sl}</div></div>
+          <div class="sm:col-span-2"><span class="text-muted text-xs">Targets</span><div class="mono">${s.tp}</div></div>
+          <div class="sm:col-span-2"><span class="text-muted text-xs">Partial</span><div>${s.partial}</div></div>
+        </div>
+        <div class="border-t border-border pt-3">
+          <div class="text-[10px] uppercase text-muted mb-1">Reason</div>
+          <p class="text-sm text-muted leading-relaxed">${s.reason}</p>
         </div>
       </div>
     `;
@@ -182,65 +140,54 @@ function renderDailySignals() {
 
 function renderCalendar() {
   const body = document.getElementById("calendar-body");
-  if (!body) return;
   const upcoming = getUpcomingEvents();
   if (upcoming.length === 0) {
-    body.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-gray-500">No upcoming high-impact events</td></tr>`;
+    body.innerHTML = `<tr><td colspan="5" class="px-4 py-6 text-center text-muted">No upcoming events</td></tr>`;
     return;
   }
-  body.innerHTML = upcoming.map(e => {
-    const fakeoutClass = e.fakeout === "HIGH" ? "text-amber-400" : "text-blue-400";
-    const planClass = e.fakeout === "HIGH" ? "text-amber-400" : "text-emerald-400";
-    return `
-      <tr class="hover:bg-apex-850/40">
-        <td class="px-5 py-3.5 mono text-gray-300 whitespace-nowrap">${e.date}<br><span class="text-xs text-gray-500">${e.time} ET</span></td>
-        <td class="px-5 py-3.5 font-medium">${e.event}</td>
-        <td class="px-5 py-3.5 font-semibold ${fakeoutClass}">${e.fakeout}</td>
-        <td class="px-5 py-3.5 font-semibold ${planClass}">${e.plan}</td>
-        <td class="px-5 py-3.5 text-apex-accent text-xs">${e.move}</td>
-      </tr>
-    `;
-  }).join("");
+  body.innerHTML = upcoming.map(e => `
+    <tr class="hover:bg-white/[0.02]">
+      <td class="px-4 py-3 mono text-muted whitespace-nowrap">${e.date}<br><span class="text-xs">${e.time} ET</span></td>
+      <td class="px-4 py-3 font-medium">${e.event}</td>
+      <td class="px-4 py-3 ${e.fakeout === "HIGH" ? "high" : "text-blue-400"}">${e.fakeout}</td>
+      <td class="px-4 py-3">${e.plan}</td>
+      <td class="px-4 py-3 text-accent text-xs">${e.move}</td>
+    </tr>
+  `).join("");
 }
 
 function updateActionAlert() {
+  const day = new Date().getDay();
   const alertEl = document.getElementById("action-alert");
   const detailEl = document.getElementById("action-detail");
   const gapBias = document.getElementById("gap-bias");
   const gapNote = document.getElementById("gap-note");
 
-  const day = new Date().getDay();
   if (day === 5) {
-    if (alertEl) alertEl.textContent = "FRIDAY CLOSE — Gap opportunity window";
-    if (detailEl) detailEl.textContent = "Watch Gold & indices in the final 15 minutes before close";
-    if (gapBias) gapBias.textContent = "Active Window";
-    if (gapNote) gapNote.textContent = "Enter in the direction of the current daily bias a few minutes before close.";
+    alertEl.textContent = "Friday Close — Gap window open";
+    detailEl.textContent = "Watch Gold & indices in the final 15 minutes";
+    gapBias.textContent = "Active";
+    gapNote.textContent = "Enter with the daily bias before the close.";
   } else if (day === 0 || day === 6) {
-    if (alertEl) alertEl.textContent = "Weekend — Positions held over gap";
-    if (detailEl) detailEl.textContent = "Market closed. Gap will be revealed at Monday open";
-    if (gapBias) gapBias.textContent = "Waiting for Monday open";
-    if (gapNote) gapNote.textContent = "If you entered Friday, the gap is now working.";
+    alertEl.textContent = "Weekend — Gap positions held";
+    detailEl.textContent = "Market closed. Gap resolves at Monday open";
+    gapBias.textContent = "Waiting for Monday";
+    gapNote.textContent = "Positions entered Friday are working the gap.";
   } else {
-    if (alertEl) alertEl.textContent = "Monitoring — No urgent entry right now";
-    if (detailEl) detailEl.textContent = "Check Daily Signals and wait for Event Mode setups";
-    if (gapBias) gapBias.textContent = "Inactive (not Friday)";
-    if (gapNote) gapNote.textContent = "Gap strategy activates on Friday close.";
+    alertEl.textContent = "Monitoring markets";
+    detailEl.textContent = "No urgent action required";
+    gapBias.textContent = "Inactive";
+    gapNote.textContent = "Activates on Friday close.";
   }
 }
 
 function updateCountdown() {
   const el = document.getElementById("countdown");
-  if (!el) return;
   const next = getNextEvent();
-  if (!next) {
-    el.textContent = "—";
-    return;
-  }
-  const target = new Date(next.datetime).getTime();
-  const diff = target - Date.now();
+  if (!next) { el.textContent = "—"; return; }
+  const diff = new Date(next.datetime).getTime() - Date.now();
   if (diff <= 0) {
     el.textContent = "RELEASED";
-    el.classList.add("text-apex-accent");
     renderEventMode();
     renderCalendar();
     return;
