@@ -1,15 +1,11 @@
 /**
- * ApexEdge AI — Gemini only
- * task=event_analysis  → news events only
- * task=signal_reason   → day-trading setups only
- * Env: GEMINI_API_KEY
+ * ApexEdge AI — Gemini
+ * Tasks: event_playbook | nas_open | gap_friday | event_analysis | signal_reason
  */
-
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
@@ -34,39 +30,62 @@ module.exports = async function handler(req, res) {
     let system = "";
     let userText = "";
 
-    if (task === "event_analysis") {
+    if (task === "event_playbook" || task === "event_analysis") {
       system =
-        "You are ApexEdge Event Intelligence. You only analyse high-impact economic news for traders. " +
-        "Style: high fakeout = start with 1 position; low/medium = size allowed. " +
-        "Always complete every line. No markdown. No blank lines in the structure.";
+        "You are ApexEdge Event Playbook for a trader who catches big news moves. " +
+        "Style: FAKEOUT HIGH = start with 1 position only 30-60s before release; add after confirm. " +
+        "FAKEOUT LOW/MEDIUM = can size up if direction clean. " +
+        "After release: if move matches bias HOLD or partials; if wrong way wait exhaust then reverse. No markdown.";
       userText =
-        "EVENT ONLY analysis.\n" +
+        "Build the trade playbook for this event.\n" +
         "Event: " + (context.event || "Unknown") + "\n" +
         "Time: " + (context.time || "Unknown") + "\n" +
-        "Markets: XAUUSD, NAS100, GER30, US30, BTCUSD\n\n" +
-        "Fill every line completely:\n" +
-        "BIAS: (what happens to Gold and USD if print is strong vs weak)\n" +
-        "FAKEOUT: HIGH or MEDIUM or LOW\n" +
-        "PLAN: (exact position sizing plan for the release)\n" +
-        "MOVE: (realistic point/pip ranges for Gold and indices)\n" +
-        "REASON: (3 short sentences)";
-    } else if (task === "signal_reason") {
-      system =
-        "You are ApexEdge Day-Trading Intelligence. You only analyse intraday setups (not news events). " +
-        "Focus on structure, entry quality, invalidation, and session risk. No markdown.";
-      userText =
-        "DAY-TRADING setup only (not a news event).\n" +
-        "Symbol: " + (context.symbol || "") + "\n" +
-        "Direction: " + (context.direction || "") + "\n" +
-        "Entry: " + (context.entry || "") + "\n" +
-        "SL: " + (context.sl || "") + "\n" +
-        "Score: " + (context.score || "") + "\n\n" +
+        "Listed fakeout: " + (context.fakeout || "n/a") + "\n" +
+        "Markets: XAUUSD, NAS100, US30, GER30\n\n" +
         "Fill every line:\n" +
-        "ACTION: BUY or SELL or WAIT\n" +
-        "QUALITY: high / medium / low\n" +
-        "INVALIDATION: (price level or condition)\n" +
-        "REASON: (2-4 sentences on structure and timing)\n" +
-        "RISK NOTE: (session, spread, or fakeout caution)";
+        "DIRECTION_IF_STRONG: (e.g. strong data -> SELL Gold / BUY USD)\n" +
+        "DIRECTION_IF_WEAK: (opposite)\n" +
+        "FAKEOUT: HIGH or MEDIUM or LOW\n" +
+        "ENTRY: when to enter (seconds before / wait)\n" +
+        "SIZE: 1 position only OR controlled/full\n" +
+        "AFTER_MATCH: HOLD or PARTIALS guidance if market goes with bias\n" +
+        "AFTER_FAKE: what to do if first spike is opposite\n" +
+        "MOVE: realistic Gold + indices range\n" +
+        "REASON: 2-3 short sentences";
+    } else if (task === "nas_open") {
+      system =
+        "You are ApexEdge NAS100 15:30 SAST (US cash open) coach. " +
+        "Always treat open as HIGH fakeout. Start 1 position. No markdown.";
+      userText =
+        "US cash open playbook.\n" +
+        "Time: " + (context.time || "15:30 SAST") + "\n" +
+        "Phase: " + (context.phase || "unknown") + "\n" +
+        "Live: " + (context.live || "n/a") + "\n\n" +
+        "Fill every line:\n" +
+        "DIRECTION: BUY or SELL or WAIT (based on live momentum + typical open behaviour)\n" +
+        "SIZE: 1 position only at open\n" +
+        "WHEN: pre-open / first minutes / after fakeout\n" +
+        "AFTER: when to add or reverse\n" +
+        "INVALIDATION: what kills the idea\n" +
+        "REASON: 2-3 sentences";
+    } else if (task === "gap_friday") {
+      system =
+        "You are ApexEdge Friday gap coach. Trader enters near Friday close, holds weekend, aims for Monday gap. No markdown.";
+      userText =
+        "Friday gap direction.\n" +
+        "Gold live: " + (context.gold || "n/a") + "\n" +
+        "NAS live: " + (context.nas || "n/a") + "\n" +
+        "US30 live: " + (context.us30 || "n/a") + "\n\n" +
+        "Fill every line:\n" +
+        "GOLD_DIR: BUY or SELL or SKIP\n" +
+        "NAS_DIR: BUY or SELL or SKIP\n" +
+        "US30_DIR: BUY or SELL or SKIP\n" +
+        "SIZE: 1 or controlled\n" +
+        "ENTRY: how close to Friday close\n" +
+        "REASON: 2-3 sentences on weekend bias";
+    } else if (task === "signal_reason") {
+      system = "ApexEdge day bias helper. Honest. No markdown.";
+      userText = prompt || JSON.stringify(context);
     } else {
       system = "You are ApexEdge Micro Intelligence. Be concise.";
       userText = prompt || context.prompt || "";
@@ -85,7 +104,7 @@ module.exports = async function handler(req, res) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: system + "\n\n" + userText }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 800 }
+        generationConfig: { temperature: 0.2, maxOutputTokens: 900 }
       })
     });
 
@@ -96,15 +115,8 @@ module.exports = async function handler(req, res) {
     }
 
     let reply = "";
-    try {
-      reply = data.candidates[0].content.parts[0].text || "";
-    } catch (e) {
-      reply = "";
-    }
-
-    if (!reply) {
-      return res.status(500).json({ error: "Empty response from Gemini", message: "Empty response from Gemini" });
-    }
+    try { reply = data.candidates[0].content.parts[0].text || ""; } catch (e) { reply = ""; }
+    if (!reply) return res.status(500).json({ error: "Empty response from Gemini", message: "Empty response from Gemini" });
 
     return res.status(200).json({ ok: true, provider: "gemini", task: task || "prompt", reply: reply });
   } catch (err) {
