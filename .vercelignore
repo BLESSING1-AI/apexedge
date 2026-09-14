@@ -1,5 +1,8 @@
 mt5-gateway
+api/mt5
+api/trademux
 *.py
 __pycache__
 .env
 .env.*
+.git
