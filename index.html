@@ -26,11 +26,12 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 <div class="text-[11px] mono text-muted" id="live-clock"></div>
 </div>
-<nav class="max-w-5xl mx-auto px-2 flex gap-0 overflow-x-auto text-xs border-t border-border/50" id="main-nav">
+<nav class="max-w-5xl mx-auto px-2 flex gap-0 overflow-x-auto text-xs border-t border-border/50">
 <button type="button" data-view="command" class="tab-btn active shrink-0 px-3 py-2.5 text-muted">Command</button>
 <button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
 <button type="button" data-view="open1530" class="tab-btn shrink-0 px-3 py-2.5 text-muted">15:30 NAS</button>
 <button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
+<button type="button" data-view="trade" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Trade</button>
 <button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
 <button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
 <button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
@@ -56,7 +57,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Confidence</div><div class="text-sm font-semibold mono" id="cc-confidence">—</div></div>
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Setup score</div><div class="text-sm font-semibold mono" id="cc-score">—</div></div>
 </div>
-<p class="text-sm text-gray-300 leading-relaxed" id="cc-why">—</p>
+<p class="text-sm text-gray-300" id="cc-why">—</p>
 </div>
 </div>
 <div id="view-events" class="view space-y-5">
@@ -76,12 +77,12 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <p class="text-sm text-muted" id="event-plan-text">—</p>
 </div>
 <div class="border border-border rounded-md p-3 bg-black/30 mb-4">
-<div class="text-[10px] uppercase text-muted font-semibold mb-1">Post-event: pullback / reverse</div>
-<p class="text-sm text-gray-300" id="event-post">After spike: exhaust then pullback or reverse. Match event bias to HOLD/partials.</p>
+<div class="text-[10px] uppercase text-muted font-semibold mb-1">Post-event</div>
+<p class="text-sm text-gray-300" id="event-post">After spike: exhaust then pullback or reverse.</p>
 </div>
 <div class="border border-border rounded-md p-3 bg-black/30">
 <div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Event playbook</div><button id="btn-ai-event" class="px-3 py-1 text-xs border border-border rounded">Analyse Event</button></div>
-<pre id="ai-event-result" class="ai-box text-sm text-gray-300">Direction if strong/weak · size · after match / after fake.</pre>
+<pre id="ai-event-result" class="ai-box text-sm text-gray-300">Direction · size · after match / fake.</pre>
 </div>
 </div>
 <div class="panel rounded-lg overflow-hidden">
@@ -91,34 +92,58 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 <div id="view-open1530" class="view space-y-5">
 <div class="panel rounded-lg p-5">
-<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">Daily window · South Africa</div>
-<h1 class="text-2xl font-bold mb-1">NAS100 · 15:30 SAST</h1>
-<p class="text-sm text-muted mb-4">US cash open (09:30 ET). Treat like high-impact news.</p>
+<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">Daily window · SAST</div>
+<h1 class="text-2xl font-bold mb-1">NAS100 · 15:30</h1>
+<p class="text-sm text-muted mb-4">US cash open. Treat like high-impact news.</p>
 <div class="grid grid-cols-2 gap-2 mb-4">
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Window status</div><div class="font-semibold text-sm" id="nas-status">—</div></div>
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Status</div><div class="font-semibold text-sm" id="nas-status">—</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Countdown</div><div class="font-semibold text-sm mono" id="nas-countdown">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout risk</div><div class="font-semibold text-sm high">HIGH</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Typical move</div><div class="font-semibold text-sm text-accent">80–200+ pts</div></div>
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout</div><div class="font-semibold text-sm high">HIGH</div></div>
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Move</div><div class="font-semibold text-sm text-accent">80–200+ pts</div></div>
 </div>
 <div class="bg-black/50 rounded p-3 border border-border mb-3"><div class="text-[9px] uppercase text-muted">Live NAS bias</div><div class="text-sm font-semibold" id="nas-live-bias">Loading…</div><p class="text-xs text-muted mt-1" id="nas-plan">—</p></div>
-<div class="border border-accent/30 rounded-md p-3 bg-accent/5 mb-3">
-<div class="text-[10px] uppercase text-accent font-semibold mb-1">How you trade it</div>
-<ul class="text-sm text-gray-300 space-y-1">
-<li>Run Analyse 15:30 for DIRECTION before the open</li>
-<li>Start with 1 position only (fakeout HIGH)</li>
-<li>Add only after opposite spike exhausts</li>
-<li>Post-open: pullback / reverse only</li>
-</ul>
-</div>
 <div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gemini · 15:30 NAS</div><button id="btn-ai-nas" class="px-3 py-1 text-xs border border-border rounded">Analyse 15:30</button></div>
-<pre id="ai-nas-result" class="ai-box text-sm text-gray-300">DIRECTION · SIZE 1 · WHEN · AFTER · INVALIDATION</pre>
+<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gemini 15:30</div><button id="btn-ai-nas" class="px-3 py-1 text-xs border border-border rounded">Analyse 15:30</button></div>
+<pre id="ai-nas-result" class="ai-box text-sm text-gray-300">DIRECTION · SIZE 1 · WHEN · AFTER</pre>
 </div>
 </div>
 </div>
 <div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Live 15m momentum (updates). Big moves = Events / 15:30 / Gap.</p>
+<p class="text-sm text-muted">Live 15m momentum. Big moves = Events / 15:30 / Gap.</p>
 <div class="space-y-3" id="daily-signals"></div>
+</div>
+<div id="view-trade" class="view space-y-4">
+<div class="panel rounded-lg p-5">
+<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-1">TradeMux</div>
+<h2 class="text-xl font-bold mb-1">Execute & manage</h2>
+<p class="text-sm text-muted mb-4">MT4/MT5 + OANDA via <a href="https://console.trademux.io/" target="_blank" class="text-accent underline">TradeMux</a>. API key on server only.</p>
+<div class="grid grid-cols-2 gap-2 mb-4">
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Connection</div><div class="text-sm font-semibold" id="tm-status">Checking…</div></div>
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Account</div><div class="text-sm font-semibold mono" id="tm-account">—</div></div>
+</div>
+<button type="button" id="btn-tm-refresh" class="px-3 py-1.5 text-xs border border-border rounded mb-3">Refresh status</button>
+<p class="text-xs text-muted" id="tm-hint">1) Key at console.trademux.io 2) Vercel TRADE_MUX_API_KEY 3) Link MT EA or OANDA in console.</p>
+</div>
+<div class="panel rounded-lg p-5">
+<h3 class="font-semibold mb-3">Market order</h3>
+<p class="text-xs text-muted mb-3">Confirm required. Max 10 lots.</p>
+<div class="grid sm:grid-cols-2 gap-2 mb-3">
+<select id="tm-symbol" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>XAUUSD</option><option>NAS100</option><option>US30</option><option>GER30</option><option>BTCUSD</option><option>EURUSD</option></select>
+<select id="tm-side" class="bg-black border border-border rounded px-3 py-2 text-sm"><option value="buy">BUY</option><option value="sell">SELL</option></select>
+<input id="tm-volume" type="number" step="0.01" value="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="Lots">
+<input id="tm-sl" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="SL optional">
+<input id="tm-tp" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="TP optional">
+</div>
+<label class="flex items-center gap-2 text-sm mb-3"><input type="checkbox" id="tm-confirm"> I confirm this order</label>
+<button type="button" id="btn-tm-order" class="px-4 py-2 text-sm font-semibold bg-accent text-white rounded">Send order</button>
+<pre id="tm-order-result" class="ai-box text-sm text-gray-300 mt-3">Order result here.</pre>
+</div>
+<div class="panel rounded-lg p-5">
+<div class="flex justify-between items-center mb-3"><h3 class="font-semibold">Positions</h3><button type="button" id="btn-tm-positions" class="px-3 py-1 text-xs border border-border rounded">Refresh</button></div>
+<div id="tm-positions" class="text-sm text-muted">—</div>
+<button type="button" id="btn-tm-kill" class="mt-4 px-4 py-2 text-sm font-semibold border border-red-700 text-red-400 rounded">Kill switch (close all)</button>
+<pre id="tm-kill-result" class="ai-box text-sm text-gray-300 mt-2"></pre>
+</div>
 </div>
 <div id="view-risk" class="view">
 <div class="panel rounded-lg p-5">
@@ -133,33 +158,27 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <button id="btn-calc-risk" class="px-4 py-2 text-sm font-semibold bg-accent text-white rounded mb-4">Calculate</button>
 <div class="grid grid-cols-2 gap-2 text-sm">
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Risk (R)</div><div class="font-semibold mono" id="out-risk-amt">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Reward est.</div><div class="font-semibold mono" id="out-reward">—</div></div>
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Reward</div><div class="font-semibold mono" id="out-reward">—</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">R:R</div><div class="font-semibold mono" id="out-rr">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">SL distance</div><div class="font-semibold mono" id="out-dist">—</div></div>
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">SL dist</div><div class="font-semibold mono" id="out-dist">—</div></div>
 </div>
 </div>
 </div>
 <div id="view-gap" class="view">
 <div class="panel rounded-lg p-5">
 <h2 class="font-bold mb-2">Gap Trading</h2>
-<p class="text-sm text-muted mb-4">Friday close → weekend → Monday gap. Analyse Gap for direction first.</p>
+<p class="text-sm text-muted mb-4">Friday close → Monday gap. Analyse first.</p>
 <div class="font-semibold mb-1" id="gap-bias">Inactive</div>
-<p class="text-sm text-muted mb-4" id="gap-note">Activates on Friday close.</p>
-<ul class="text-sm text-gray-300 space-y-1 mb-4">
-<li>5–15 min before close</li>
-<li>Run Analyse Gap for GOLD / NAS / US30 direction</li>
-<li>1 position if unsure</li>
-<li>Hold weekend</li>
-</ul>
+<p class="text-sm text-muted mb-4" id="gap-note">Activates Friday close.</p>
 <div class="border border-border rounded-md p-3 bg-black/30">
 <div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gap Gemini</div><button id="btn-ai-gap" class="px-3 py-1 text-xs border border-border rounded">Analyse Gap</button></div>
-<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · NAS_DIR · US30_DIR · SIZE · ENTRY</pre>
+<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · NAS_DIR · US30_DIR</pre>
 </div>
 </div>
 </div>
 <div id="view-journal" class="view space-y-4">
 <div class="panel rounded-lg p-4">
-<p class="text-xs text-muted mb-3">Manual log · this device only</p>
+<p class="text-xs text-muted mb-3">Manual log</p>
 <div class="grid sm:grid-cols-2 gap-2 mb-3">
 <input id="j-symbol" placeholder="Symbol" class="bg-black border border-border rounded px-3 py-2 text-sm">
 <select id="j-dir" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>BUY</option><option>SELL</option></select>
@@ -181,7 +200,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <footer class="max-w-5xl mx-auto px-4 py-6 border-t border-border text-xs text-muted">
 <div class="font-semibold text-gray-300">Rinoko Blessing Makaringe</div>
 <div class="mt-1 flex gap-3"><a href="https://www.instagram.com/blessing_2reall" target="_blank" class="hover:text-white">Instagram</a><a href="https://www.tiktok.com/@blessing_2reall" target="_blank" class="hover:text-white">TikTok</a></div>
-<p class="mt-3">© 2026 · Informational only · Not financial advice</p>
+<p class="mt-3">© 2026 · Not financial advice</p>
 </footer>
 <script src="app.js"></script>
 </body>
