@@ -6,13 +6,18 @@ from __future__ import annotations
 
 import os
 import time
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-load_dotenv()
+# Always load .env from THIS folder (not wherever you ran the command from)
+_BASE = Path(__file__).resolve().parent
+_ENV_PATH = _BASE / ".env"
+load_dotenv(_ENV_PATH)
+load_dotenv()  # also allow system env
 
 try:
     import MetaTrader5 as mt5
@@ -28,7 +33,6 @@ ALLOWED = [
     if o.strip()
 ]
 
-# ApexEdge symbol -> common XM / broker symbol names (first match wins)
 SYMBOL_CANDIDATES = {
     "XAUUSD": ["GOLD", "XAUUSD", "GOLD.s", "XAUUSDm", "GOLD24-7"],
     "NAS100": ["US100Cash", "NAS100", "US100", "USTECm", "NAS100.s"],
@@ -37,7 +41,7 @@ SYMBOL_CANDIDATES = {
     "BTCUSD": ["BTCUSD", "BTCUSDm", "Bitcoin", "BTCUSD.s"],
 }
 
-app = FastAPI(title="ApexEdge MT5 Gateway", version="1.0.0")
+app = FastAPI(title="ApexEdge MT5 Gateway", version="1.0.1")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED if ALLOWED != ["*"] else ["*"],
@@ -54,14 +58,18 @@ def require_key(
     authorization: Optional[str] = Header(None),
     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
 ):
-    if not GATEWAY_KEY:
-        raise HTTPException(500, "MT5_GATEWAY_KEY not set in .env")
+    key = (os.getenv("MT5_GATEWAY_KEY") or GATEWAY_KEY or "").strip()
+    if not key:
+        raise HTTPException(
+            500,
+            "MT5_GATEWAY_KEY not set. Create file mt5-gateway/.env with line: MT5_GATEWAY_KEY=your_key then restart run_gateway.bat",
+        )
     token = None
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization[7:].strip()
     elif x_api_key:
         token = x_api_key.strip()
-    if token != GATEWAY_KEY:
+    if token != key:
         raise HTTPException(401, "Invalid or missing API key")
 
 
@@ -77,7 +85,6 @@ def init_mt5() -> bool:
     password = (os.getenv("MT5_PASSWORD") or "").strip()
     server = (os.getenv("MT5_SERVER") or "").strip()
 
-    # Prefer attaching to already-running terminal (no password in env needed)
     ok = mt5.initialize(path) if path else mt5.initialize()
     if not ok:
         return False
@@ -87,11 +94,8 @@ def init_mt5() -> bool:
             login_i = int(login)
         except ValueError:
             login_i = login  # type: ignore
-        if not mt5.login(login_i, password=password, server=server):
-            # still try to use whatever session is open
-            pass
+        mt5.login(login_i, password=password, server=server)
 
-    # Resolve broker symbol names
     _symbol_map = {}
     for our, candidates in SYMBOL_CANDIDATES.items():
         for name in candidates:
@@ -110,8 +114,11 @@ def tick_to_quote(our: str, broker_sym: str) -> Dict[str, Any]:
     if tick is None:
         return {"ok": False, "error": "no tick", "source": "mt5", "feed": broker_sym}
 
-    # mid price
-    price = (float(tick.bid) + float(tick.ask)) / 2.0 if tick.bid and tick.ask else float(tick.last or tick.bid or tick.ask)
+    price = (
+        (float(tick.bid) + float(tick.ask)) / 2.0
+        if tick.bid and tick.ask
+        else float(tick.last or tick.bid or tick.ask)
+    )
     prev = None
     pct = 0.0
     change = 0.0
@@ -148,13 +155,22 @@ def tick_to_quote(our: str, broker_sym: str) -> Dict[str, Any]:
 
 @app.on_event("startup")
 def on_startup():
+    key = (os.getenv("MT5_GATEWAY_KEY") or "").strip()
+    print("=== ApexEdge MT5 Gateway ===")
+    print("Folder:", _BASE)
+    print(".env path:", _ENV_PATH, "exists:", _ENV_PATH.is_file())
+    print("MT5_GATEWAY_KEY set:", bool(key), "(len=%d)" % len(key) if key else "")
+    if not key:
+        print("WARNING: Create .env in this folder with: MT5_GATEWAY_KEY=your_key")
     init_mt5()
+    print("MT5 ready:", _mt5_ready, "symbols:", _symbol_map)
 
 
 @app.get("/health")
 def health():
     connected = False
     account = None
+    key_ok = bool((os.getenv("MT5_GATEWAY_KEY") or GATEWAY_KEY or "").strip())
     if mt5 is not None:
         if not _mt5_ready:
             init_mt5()
@@ -172,6 +188,9 @@ def health():
     return {
         "ok": True,
         "mt5_connected": connected,
+        "key_configured": key_ok,
+        "env_file": str(_ENV_PATH),
+        "env_file_exists": _ENV_PATH.is_file(),
         "symbols_mapped": _symbol_map,
         "account": account,
         "ts": time.time(),
@@ -180,7 +199,6 @@ def health():
 
 @app.get("/quotes")
 def quotes(_: None = Depends(require_key)):
-    """Live quotes for ApexEdge (XAUUSD, NAS100, US30, GER30, BTCUSD)."""
     if mt5 is None:
         raise HTTPException(503, "MetaTrader5 package not installed")
     if not _mt5_ready and not init_mt5():
@@ -190,7 +208,6 @@ def quotes(_: None = Depends(require_key)):
     for our in SYMBOL_CANDIDATES:
         broker = _symbol_map.get(our)
         if not broker:
-            # try resolve again
             for name in SYMBOL_CANDIDATES[our]:
                 if mt5.symbol_info(name) is not None:
                     mt5.symbol_select(name, True)
@@ -202,7 +219,12 @@ def quotes(_: None = Depends(require_key)):
             continue
         out[our] = tick_to_quote(our, broker)
 
-    return {"ok": True, "provider": "mt5", "quotes": out, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    return {
+        "ok": True,
+        "provider": "mt5",
+        "quotes": out,
+        "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
 
 
 if __name__ == "__main__":
