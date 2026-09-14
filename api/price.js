@@ -1,82 +1,66 @@
 /**
- * ApexEdge - Secure Price Proxy
- * Batches multiple symbols into ONE Twelve Data call to stay under free-tier limit (8 credits/min)
+ * Live quotes via Yahoo chart (no key required server-side)
  */
-
-export default async function handler(req, res) {
-  if (req.method !== 'GET') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
-
-  // Accept single symbol or comma-separated list
-  const raw = (req.query.symbol || 'XAU/USD').toString();
-  const requested = raw.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+module.exports = async function handler(req, res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  if (req.method === "OPTIONS") return res.status(200).end();
+  if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   const map = {
-    'XAUUSD': 'XAU/USD',
-    'XAU/USD': 'XAU/USD',
-    'EURUSD': 'EUR/USD',
-    'EUR/USD': 'EUR/USD',
-    'GBPUSD': 'GBP/USD',
-    'GBP/USD': 'GBP/USD',
-    'USDJPY': 'USD/JPY',
-    'USD/JPY': 'USD/JPY',
-    'NAS100': 'QQQ',   // ETF proxy (NDX often unavailable on free tier)
-    'NDX': 'QQQ',
-    'QQQ': 'QQQ',
-    'DXY': 'UUP'       // USD index ETF proxy
+    XAUUSD: "GC=F",
+    NAS100: "NQ=F",
+    US30: "YM=F",
+    GER30: "^GDAXI",
+    BTCUSD: "BTC-USD"
   };
-
-  const tdSymbols = [...new Set(requested.map(s => map[s] || map[s.replace('/', '')] || s))];
-  // Cap at 4 symbols per request to stay safe on free tier
-  const batch = tdSymbols.slice(0, 4).join(',');
-
-  const API_KEY = process.env.TWELVE_DATA_KEY || 'b5d30d0a077e47d09a5f1c85aa04ad4c';
 
   try {
-    const url = `https://api.twelvedata.com/quote?symbol=${encodeURIComponent(batch)}&apikey=${API_KEY}`;
-    const response = await fetch(url);
-    const data = await response.json();
-
-    if (data.status === 'error' || data.code === 429 || data.code) {
-      return res.status(data.code === 429 ? 429 : 400).json({
-        error: data.message || 'Failed to fetch price',
-        code: data.code
-      });
-    }
-
-    // Twelve Data returns object keyed by symbol when multiple, or flat object for one
-    const results = {};
-    if (data.symbol) {
-      // single symbol response
-      results[data.symbol] = normalize(data);
-    } else {
-      for (const [sym, quote] of Object.entries(data)) {
-        if (quote && (quote.close || quote.price)) {
-          results[sym] = normalize(quote, sym);
+    const out = {};
+    const symbols = Object.keys(map);
+    await Promise.all(symbols.map(async (sym) => {
+      const y = map[sym];
+      const url = "https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(y) + "?interval=15m&range=2d";
+      try {
+        const r = await fetch(url, { headers: { "User-Agent": "ApexEdge/1.0" } });
+        const data = await r.json();
+        const result = data.chart && data.chart.result && data.chart.result[0];
+        if (!result) {
+          out[sym] = { ok: false, error: "no data" };
+          return;
         }
+        const meta = result.meta || {};
+        const quotes = (result.indicators && result.indicators.quote && result.indicators.quote[0]) || {};
+        const closes = (quotes.close || []).filter(function (c) { return c != null; });
+        const price = meta.regularMarketPrice || closes[closes.length - 1];
+        const prev = closes.length > 8 ? closes[closes.length - 9] : closes[0];
+        const change = price && prev ? price - prev : 0;
+        const pct = prev ? (change / prev) * 100 : 0;
+        let up = 0, down = 0;
+        for (var i = Math.max(1, closes.length - 8); i < closes.length; i++) {
+          if (closes[i] > closes[i - 1]) up++;
+          else if (closes[i] < closes[i - 1]) down++;
+        }
+        var bias = "NEUTRAL";
+        if (up >= 5 && change > 0) bias = "BUY";
+        else if (down >= 5 && change < 0) bias = "SELL";
+        else if (change > 0 && up > down) bias = "BUY bias";
+        else if (change < 0 && down > up) bias = "SELL bias";
+        out[sym] = {
+          ok: true,
+          price: price,
+          change: change,
+          pct: pct,
+          bias: bias,
+          bars: closes.length,
+          source: "yahoo"
+        };
+      } catch (e) {
+        out[sym] = { ok: false, error: e.message || "fetch failed" };
       }
-    }
-
-    res.setHeader('Cache-Control', 's-maxage=20, stale-while-revalidate=40');
-    return res.status(200).json({ quotes: results, updatedAt: new Date().toISOString() });
+    }));
+    return res.status(200).json({ ok: true, at: new Date().toISOString(), quotes: out });
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ ok: false, error: err.message });
   }
-}
-
-function normalize(q, symbol) {
-  return {
-    symbol: symbol || q.symbol,
-    price: q.close || q.price,
-    change: q.change,
-    percent_change: q.percent_change,
-    high: q.high,
-    low: q.low,
-    open: q.open,
-    previous_close: q.previous_close,
-    is_market_open: q.is_market_open,
-    datetime: q.datetime
-  };
-}
+};
