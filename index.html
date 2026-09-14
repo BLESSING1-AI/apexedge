@@ -28,11 +28,12 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 <nav class="max-w-5xl mx-auto px-2 flex gap-0 overflow-x-auto text-xs border-t border-border/50">
 <button type="button" data-view="command" class="tab-btn active shrink-0 px-3 py-2.5 text-muted">Command</button>
+<button type="button" data-view="quotes" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Quotes</button>
+<button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
 <button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
 <button type="button" data-view="open1530" class="tab-btn shrink-0 px-3 py-2.5 text-muted">15:30 NAS</button>
-<button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
-<button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
 <button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
+<button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
 <button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
 </nav>
 </header>
@@ -58,6 +59,23 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 <p class="text-sm text-gray-300" id="cc-why">—</p>
 </div>
+</div>
+<div id="view-quotes" class="view space-y-3">
+<p class="text-xs text-muted">Live reference prices · refreshes ~20s · use your broker for exact entry</p>
+<div class="panel rounded-lg overflow-hidden">
+<div class="grid grid-cols-12 gap-1 px-3 py-2 text-[10px] uppercase text-muted border-b border-border">
+<div class="col-span-4">Symbol</div>
+<div class="col-span-3 text-right">Price</div>
+<div class="col-span-3 text-right">Change %</div>
+<div class="col-span-2 text-right">Chg</div>
+</div>
+<div id="quotes-list" class="divide-y divide-border"></div>
+</div>
+<p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
+</div>
+<div id="view-signals" class="view space-y-4">
+<p class="text-sm text-muted">Day bias from live momentum. Big moves → Events / 15:30 / Gap.</p>
+<div class="space-y-3" id="daily-signals"></div>
 </div>
 <div id="view-events" class="view space-y-5">
 <div class="panel rounded-lg p-5">
@@ -107,9 +125,17 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 </div>
 </div>
-<div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Live price + daily % (refreshes ~20s). Big moves = Events / 15:30 / Gap.</p>
-<div class="space-y-3" id="daily-signals"></div>
+<div id="view-gap" class="view">
+<div class="panel rounded-lg p-5">
+<h2 class="font-bold mb-2">Gap Trading</h2>
+<p class="text-sm text-muted mb-4">Friday close → Monday gap. Analyse first.</p>
+<div class="font-semibold mb-1" id="gap-bias">Inactive</div>
+<p class="text-sm text-muted mb-4" id="gap-note">Activates Friday close.</p>
+<div class="border border-border rounded-md p-3 bg-black/30">
+<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gap Gemini</div><button id="btn-ai-gap" class="px-3 py-1 text-xs border border-border rounded">Analyse Gap</button></div>
+<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · NAS_DIR · US30_DIR</pre>
+</div>
+</div>
 </div>
 <div id="view-risk" class="view">
 <div class="panel rounded-lg p-5">
@@ -130,21 +156,9 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 </div>
 </div>
-<div id="view-gap" class="view">
-<div class="panel rounded-lg p-5">
-<h2 class="font-bold mb-2">Gap Trading</h2>
-<p class="text-sm text-muted mb-4">Friday close → Monday gap. Analyse first.</p>
-<div class="font-semibold mb-1" id="gap-bias">Inactive</div>
-<p class="text-sm text-muted mb-4" id="gap-note">Activates Friday close.</p>
-<div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gap Gemini</div><button id="btn-ai-gap" class="px-3 py-1 text-xs border border-border rounded">Analyse Gap</button></div>
-<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · NAS_DIR · US30_DIR</pre>
-</div>
-</div>
-</div>
 <div id="view-journal" class="view space-y-4">
 <div class="panel rounded-lg p-4">
-<p class="text-xs text-muted mb-3">Manual log · tap Del to remove an entry</p>
+<p class="text-xs text-muted mb-3">Manual log · Del removes entry</p>
 <div class="grid sm:grid-cols-2 gap-2 mb-3">
 <input id="j-symbol" placeholder="Symbol" class="bg-black border border-border rounded px-3 py-2 text-sm">
 <select id="j-dir" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>BUY</option><option>SELL</option></select>
