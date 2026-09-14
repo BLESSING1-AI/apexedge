@@ -1,0 +1,9 @@
+{
+  "name": "apexedge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ApexEdge Micro Intelligence",
+  "engines": {
+    "node": ">=18"
+  }
+}

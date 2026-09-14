@@ -1,10 +1,3 @@
 {
-  "version": 2,
-  "rewrites": [
-    { "source": "/api/price", "destination": "/api/price.js" },
-    { "source": "/api/ai", "destination": "/api/ai.js" },
-    { "source": "/api/calendar", "destination": "/api/calendar.js" },
-    { "source": "/api/telegram", "destination": "/api/telegram.js" },
-    { "source": "/(.*)", "destination": "/$1" }
-  ]
+  "version": 2
 }

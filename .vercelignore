@@ -1,0 +1,5 @@
+mt5-gateway
+*.py
+__pycache__
+.env
+.env.*
