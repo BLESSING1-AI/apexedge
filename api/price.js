@@ -1,24 +1,28 @@
 /**
- * Live quotes
- * 1) Twelve Data if TWELVE_DATA_API_KEY is set (better gold/forex levels)
- * 2) Yahoo fallback (no key)
+ * Live quotes cascade (best → fallback):
+ * 1) Local XM / MT5 gateway (MT5_GATEWAY_URL + MT5_GATEWAY_KEY) when PC is on
+ * 2) Twelve Data (TWELVE_DATA_API_KEY) — preferred public feed
+ * 3) Yahoo Finance (no key)
  *
- * Free Twelve Data: ~8 credits/min, 800/day — we batch quotes.
- * Vercel env: TWELVE_DATA_API_KEY
+ * Vercel env:
+ *   TWELVE_DATA_API_KEY
+ *   MT5_GATEWAY_URL   e.g. https://your-vps-or-tunnel.example.com
+ *   MT5_GATEWAY_KEY   shared secret for the gateway
  */
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-// Our symbol -> Twelve Data symbol
+const SYMBOLS = ["XAUUSD", "NAS100", "US30", "GER30", "BTCUSD"];
+
+// Twelve Data symbols (free tier covers forex/crypto well; indices may 404)
 const TWELVE_MAP = {
   XAUUSD: "XAU/USD",
   NAS100: "NDX",
   US30: "DJI",
-  GER30: "DAX",
+  GER30: "GDAXI",
   BTCUSD: "BTC/USD"
 };
 
-// Our symbol -> Yahoo symbol (fallback)
 const YAHOO_MAP = {
   XAUUSD: "GC=F",
   NAS100: "^NDX",
@@ -74,53 +78,77 @@ async function fetchYahoo(ySym) {
   };
 }
 
-async function fetchTwelveBatch(apiKey) {
-  const symbols = Object.values(TWELVE_MAP).join(",");
+async function fetchTwelveOne(apiKey, our, tdSym) {
   const url =
     "https://api.twelvedata.com/quote?symbol=" +
-    encodeURIComponent(symbols) +
+    encodeURIComponent(tdSym) +
     "&apikey=" +
     encodeURIComponent(apiKey);
   const r = await fetch(url, { headers: { Accept: "application/json" } });
   const data = await r.json();
-  if (!r.ok || (data && data.status === "error")) {
-    throw new Error((data && data.message) || "Twelve Data error");
+  if (!r.ok || (data && data.status === "error") || data.code) {
+    throw new Error((data && data.message) || "Twelve error");
   }
-  // Response is either a single object or a map symbol -> quote
-  const byTd = {};
-  if (data && data.symbol) {
-    byTd[data.symbol] = data;
-  } else if (data && typeof data === "object") {
-    Object.keys(data).forEach(function (k) {
-      byTd[k] = data[k];
-    });
-  }
+  const price = parseFloat(data.close != null ? data.close : data.price);
+  if (isNaN(price)) throw new Error("bad price");
+  // Reject obviously wrong index prints (e.g. DAX returning ~45)
+  if (our === "GER30" && price < 5000) throw new Error("invalid DAX level");
+  if (our === "NAS100" && price < 5000) throw new Error("invalid NDX level");
+  if (our === "US30" && price < 10000) throw new Error("invalid DJI level");
+  if (our === "XAUUSD" && (price < 1000 || price > 10000)) throw new Error("invalid gold");
+  const prev = parseFloat(data.previous_close);
+  const pct =
+    data.percent_change != null
+      ? parseFloat(data.percent_change)
+      : prev
+        ? ((price - prev) / prev) * 100
+        : 0;
+  const change = data.change != null ? parseFloat(data.change) : price - prev;
+  return {
+    ok: true,
+    price: price,
+    prevClose: prev,
+    change: change,
+    pct: pct,
+    bias: biasFromPct(pct),
+    feed: tdSym,
+    source: "twelvedata"
+  };
+}
+
+/** Optional: quotes from local MT5 gateway (XM on your PC). */
+async function fetchMt5Gateway(baseUrl, key) {
+  const url = baseUrl.replace(/\/+$/, "") + "/quotes";
+  const r = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      "X-API-Key": key,
+      Authorization: "Bearer " + key
+    },
+    signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
+  });
+  if (!r.ok) throw new Error("MT5 gateway HTTP " + r.status);
+  const data = await r.json();
+  const raw = data.quotes || data;
   const out = {};
-  Object.keys(TWELVE_MAP).forEach(function (our) {
-    const tdSym = TWELVE_MAP[our];
-    const q = byTd[tdSym] || byTd[tdSym.replace("/", "")] || null;
-    if (!q || q.status === "error" || q.code) {
-      out[our] = { ok: false, error: (q && q.message) || "no quote", source: "twelvedata" };
+  SYMBOLS.forEach(function (sym) {
+    const q = raw[sym] || raw[sym.replace("USD", "")] || null;
+    if (!q) {
+      out[sym] = { ok: false, error: "missing", source: "mt5" };
       return;
     }
-    const price = parseFloat(q.close != null ? q.close : q.price);
-    const prev = parseFloat(q.previous_close);
-    const pct =
-      q.percent_change != null
-        ? parseFloat(q.percent_change)
-        : prev
-          ? ((price - prev) / prev) * 100
-          : 0;
-    const change = q.change != null ? parseFloat(q.change) : price - prev;
-    out[our] = {
+    const price = parseFloat(q.price != null ? q.price : q.bid != null ? q.bid : q.last);
+    const pct = q.pct != null ? parseFloat(q.pct) : q.percent_change != null ? parseFloat(q.percent_change) : 0;
+    const change = q.change != null ? parseFloat(q.change) : 0;
+    out[sym] = {
       ok: !isNaN(price),
       price: price,
-      prevClose: prev,
+      prevClose: q.prevClose != null ? parseFloat(q.prevClose) : null,
       change: change,
       pct: pct,
       bias: biasFromPct(pct),
-      feed: tdSym,
-      source: "twelvedata"
+      feed: "MT5",
+      source: "mt5"
     };
   });
   return out;
@@ -129,46 +157,85 @@ async function fetchTwelveBatch(apiKey) {
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Cache-Control", "s-maxage=20, stale-while-revalidate=40");
+  res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=30");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   const twelveKey = (process.env.TWELVE_DATA_API_KEY || process.env.TWELVEDATA_API_KEY || "").trim();
+  const mt5Url = (process.env.MT5_GATEWAY_URL || "").trim();
+  const mt5Key = (process.env.MT5_GATEWAY_KEY || "").trim();
 
   try {
-    if (twelveKey) {
+    // 1) MT5 gateway (your XM terminal) when online
+    if (mt5Url && mt5Key) {
       try {
-        const quotes = await fetchTwelveBatch(twelveKey);
-        // If too many failures, fall through to Yahoo for missing ones
-        const missing = Object.keys(TWELVE_MAP).filter(function (s) {
-          return !quotes[s] || !quotes[s].ok;
-        });
-        if (missing.length) {
-          await Promise.all(
-            missing.map(async function (sym) {
-              try {
-                quotes[sym] = await fetchYahoo(YAHOO_MAP[sym]);
-              } catch (e) {
-                quotes[sym] = { ok: false, error: e.message || "fetch failed" };
-              }
-            })
-          );
+        const quotes = await fetchMt5Gateway(mt5Url, mt5Key);
+        const okCount = SYMBOLS.filter(function (s) {
+          return quotes[s] && quotes[s].ok;
+        }).length;
+        if (okCount >= 2) {
+          // fill gaps with Twelve / Yahoo below
+          const missing = SYMBOLS.filter(function (s) {
+            return !quotes[s] || !quotes[s].ok;
+          });
+          if (missing.length && twelveKey) {
+            await Promise.all(
+              missing.map(async function (sym) {
+                try {
+                  quotes[sym] = await fetchTwelveOne(twelveKey, sym, TWELVE_MAP[sym]);
+                } catch (e) {
+                  try {
+                    quotes[sym] = await fetchYahoo(YAHOO_MAP[sym]);
+                  } catch (e2) {
+                    quotes[sym] = { ok: false, error: e2.message };
+                  }
+                }
+              })
+            );
+          }
+          return res.status(200).json({
+            ok: true,
+            at: new Date().toISOString(),
+            provider: "mt5",
+            quotes: quotes
+          });
         }
-        return res.status(200).json({
-          ok: true,
-          at: new Date().toISOString(),
-          provider: "twelvedata",
-          quotes: quotes
-        });
       } catch (e) {
-        // fall back to full Yahoo
-        console.warn("Twelve Data failed, Yahoo fallback:", e.message);
+        console.warn("MT5 gateway offline:", e.message);
       }
     }
 
+    // 2) Twelve Data preferred (per-symbol so one fail does not drop all)
+    if (twelveKey) {
+      const quotes = {};
+      await Promise.all(
+        SYMBOLS.map(async function (sym) {
+          try {
+            quotes[sym] = await fetchTwelveOne(twelveKey, sym, TWELVE_MAP[sym]);
+          } catch (e) {
+            try {
+              quotes[sym] = await fetchYahoo(YAHOO_MAP[sym]);
+            } catch (e2) {
+              quotes[sym] = { ok: false, error: e2.message || "fetch failed" };
+            }
+          }
+        })
+      );
+      const tdOk = SYMBOLS.filter(function (s) {
+        return quotes[s] && quotes[s].source === "twelvedata";
+      }).length;
+      return res.status(200).json({
+        ok: true,
+        at: new Date().toISOString(),
+        provider: tdOk ? "twelvedata" : "yahoo",
+        quotes: quotes
+      });
+    }
+
+    // 3) Yahoo only
     const out = {};
     await Promise.all(
-      Object.keys(YAHOO_MAP).map(async function (sym) {
+      SYMBOLS.map(async function (sym) {
         try {
           out[sym] = await fetchYahoo(YAHOO_MAP[sym]);
         } catch (e) {
