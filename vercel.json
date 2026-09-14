@@ -1,14 +1,10 @@
 {
   "version": 2,
-  "builds": [
-    { "src": "api/**/*.js", "use": "@vercel/node" },
-    { "src": "*.html", "use": "@vercel/static" },
-    { "src": "app.js", "use": "@vercel/static" },
-    { "src": "README.md", "use": "@vercel/static" }
-  ],
-  "routes": [
-    { "src": "/api/trademux/(.*)", "dest": "/api/trademux/$1.js" },
-    { "src": "/api/(.*)", "dest": "/api/$1.js" },
-    { "src": "/(.*)", "dest": "/$1" }
+  "rewrites": [
+    { "source": "/api/price", "destination": "/api/price.js" },
+    { "source": "/api/ai", "destination": "/api/ai.js" },
+    { "source": "/api/calendar", "destination": "/api/calendar.js" },
+    { "source": "/api/telegram", "destination": "/api/telegram.js" },
+    { "source": "/(.*)", "destination": "/$1" }
   ]
 }
