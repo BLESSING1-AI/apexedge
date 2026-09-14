@@ -77,11 +77,11 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 <div class="border border-border rounded-md p-3 bg-black/30 mb-4">
 <div class="text-[10px] uppercase text-muted font-semibold mb-1">Post-event: pullback / reverse</div>
-<p class="text-sm text-gray-300" id="event-post">After the spike: wait for the first aggressive move to exhaust. Trade the pullback into structure or the reverse if the initial direction fails. Do not chase the first 1–2 minutes.</p>
+<p class="text-sm text-gray-300" id="event-post">After spike: exhaust then pullback or reverse. Match event bias to HOLD/partials.</p>
 </div>
 <div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Event Gemini</div><button id="btn-ai-event" class="px-3 py-1 text-xs border border-border rounded">Analyse Event</button></div>
-<pre id="ai-event-result" class="ai-box text-sm text-gray-300">News-event analysis only.</pre>
+<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Event playbook</div><button id="btn-ai-event" class="px-3 py-1 text-xs border border-border rounded">Analyse Event</button></div>
+<pre id="ai-event-result" class="ai-box text-sm text-gray-300">Direction if strong/weak · size · after match / after fake.</pre>
 </div>
 </div>
 <div class="panel rounded-lg overflow-hidden">
@@ -93,30 +93,31 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="panel rounded-lg p-5">
 <div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">Daily window · South Africa</div>
 <h1 class="text-2xl font-bold mb-1">NAS100 · 15:30 SAST</h1>
-<p class="text-sm text-muted mb-4">US cash equity open (09:30 ET). NAS100 often expands hard in the first 15–45 minutes.</p>
+<p class="text-sm text-muted mb-4">US cash open (09:30 ET). Treat like high-impact news.</p>
 <div class="grid grid-cols-2 gap-2 mb-4">
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Window status</div><div class="font-semibold text-sm" id="nas-status">—</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Countdown</div><div class="font-semibold text-sm mono" id="nas-countdown">—</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout risk</div><div class="font-semibold text-sm high">HIGH</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Typical move</div><div class="font-semibold text-sm text-accent">80–200+ pts</div></div>
 </div>
+<div class="bg-black/50 rounded p-3 border border-border mb-3"><div class="text-[9px] uppercase text-muted">Live NAS bias</div><div class="text-sm font-semibold" id="nas-live-bias">Loading…</div><p class="text-xs text-muted mt-1" id="nas-plan">—</p></div>
 <div class="border border-accent/30 rounded-md p-3 bg-accent/5 mb-3">
 <div class="text-[10px] uppercase text-accent font-semibold mb-1">How you trade it</div>
 <ul class="text-sm text-gray-300 space-y-1">
-<li>Treat like a high-impact event — first spike often fakes</li>
-<li>Start with 1 position only near the open</li>
-<li>Wait for opposite spike to exhaust, then add with the real direction</li>
-<li>After the open drive: trade pullback / reverse into the first impulse</li>
+<li>Run Analyse 15:30 for DIRECTION before the open</li>
+<li>Start with 1 position only (fakeout HIGH)</li>
+<li>Add only after opposite spike exhausts</li>
+<li>Post-open: pullback / reverse only</li>
 </ul>
 </div>
 <div class="border border-border rounded-md p-3 bg-black/30">
 <div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gemini · 15:30 NAS</div><button id="btn-ai-nas" class="px-3 py-1 text-xs border border-border rounded">Analyse 15:30</button></div>
-<pre id="ai-nas-result" class="ai-box text-sm text-gray-300">Analyses the daily NAS100 open window only.</pre>
+<pre id="ai-nas-result" class="ai-box text-sm text-gray-300">DIRECTION · SIZE 1 · WHEN · AFTER · INVALIDATION</pre>
 </div>
 </div>
 </div>
 <div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Day-trading setups · not news events</p>
+<p class="text-sm text-muted">Live 15m momentum (updates). Big moves = Events / 15:30 / Gap.</p>
 <div class="space-y-3" id="daily-signals"></div>
 </div>
 <div id="view-risk" class="view">
@@ -136,16 +137,24 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">R:R</div><div class="font-semibold mono" id="out-rr">—</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">SL distance</div><div class="font-semibold mono" id="out-dist">—</div></div>
 </div>
-<p class="text-xs text-muted mt-3">Lot size depends on broker specs. ZAR risk and R:R only.</p>
 </div>
 </div>
 <div id="view-gap" class="view">
 <div class="panel rounded-lg p-5">
 <h2 class="font-bold mb-2">Gap Trading</h2>
-<p class="text-sm text-muted mb-4">Friday close → weekend hold → Monday gap.</p>
+<p class="text-sm text-muted mb-4">Friday close → weekend → Monday gap. Analyse Gap for direction first.</p>
 <div class="font-semibold mb-1" id="gap-bias">Inactive</div>
 <p class="text-sm text-muted mb-4" id="gap-note">Activates on Friday close.</p>
-<ul class="text-sm text-gray-300 space-y-1"><li>Monitor Gold & indices 5–15 min before close</li><li>Align with daily bias</li><li>Structure-based stop</li><li>Let the weekend gap work</li></ul>
+<ul class="text-sm text-gray-300 space-y-1 mb-4">
+<li>5–15 min before close</li>
+<li>Run Analyse Gap for GOLD / NAS / US30 direction</li>
+<li>1 position if unsure</li>
+<li>Hold weekend</li>
+</ul>
+<div class="border border-border rounded-md p-3 bg-black/30">
+<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gap Gemini</div><button id="btn-ai-gap" class="px-3 py-1 text-xs border border-border rounded">Analyse Gap</button></div>
+<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · NAS_DIR · US30_DIR · SIZE · ENTRY</pre>
+</div>
 </div>
 </div>
 <div id="view-journal" class="view space-y-4">
