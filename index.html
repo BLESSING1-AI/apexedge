@@ -31,7 +31,6 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
 <button type="button" data-view="open1530" class="tab-btn shrink-0 px-3 py-2.5 text-muted">15:30 NAS</button>
 <button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
-<button type="button" data-view="trade" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Trade</button>
 <button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
 <button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
 <button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
@@ -101,7 +100,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout</div><div class="font-semibold text-sm high">HIGH</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Move</div><div class="font-semibold text-sm text-accent">80–200+ pts</div></div>
 </div>
-<div class="bg-black/50 rounded p-3 border border-border mb-3"><div class="text-[9px] uppercase text-muted">Live NAS bias</div><div class="text-sm font-semibold" id="nas-live-bias">Loading…</div><p class="text-xs text-muted mt-1" id="nas-plan">—</p></div>
+<div class="bg-black/50 rounded p-3 border border-border mb-3"><div class="text-[9px] uppercase text-muted">Live NAS</div><div class="text-sm font-semibold" id="nas-live-bias">Loading…</div><p class="text-xs text-muted mt-1" id="nas-plan">—</p></div>
 <div class="border border-border rounded-md p-3 bg-black/30">
 <div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gemini 15:30</div><button id="btn-ai-nas" class="px-3 py-1 text-xs border border-border rounded">Analyse 15:30</button></div>
 <pre id="ai-nas-result" class="ai-box text-sm text-gray-300">DIRECTION · SIZE 1 · WHEN · AFTER</pre>
@@ -109,41 +108,8 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 </div>
 <div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Live 15m momentum. Big moves = Events / 15:30 / Gap.</p>
+<p class="text-sm text-muted">Live price + daily % (refreshes ~20s). Big moves = Events / 15:30 / Gap.</p>
 <div class="space-y-3" id="daily-signals"></div>
-</div>
-<div id="view-trade" class="view space-y-4">
-<div class="panel rounded-lg p-5">
-<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-1">TradeMux</div>
-<h2 class="text-xl font-bold mb-1">Execute & manage</h2>
-<p class="text-sm text-muted mb-4">MT4/MT5 + OANDA via <a href="https://console.trademux.io/" target="_blank" class="text-accent underline">TradeMux</a>. API key on server only.</p>
-<div class="grid grid-cols-2 gap-2 mb-4">
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Connection</div><div class="text-sm font-semibold" id="tm-status">Checking…</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Account</div><div class="text-sm font-semibold mono" id="tm-account">—</div></div>
-</div>
-<button type="button" id="btn-tm-refresh" class="px-3 py-1.5 text-xs border border-border rounded mb-3">Refresh status</button>
-<p class="text-xs text-muted" id="tm-hint">1) Key at console.trademux.io 2) Vercel TRADE_MUX_API_KEY 3) Link MT EA or OANDA in console.</p>
-</div>
-<div class="panel rounded-lg p-5">
-<h3 class="font-semibold mb-3">Market order</h3>
-<p class="text-xs text-muted mb-3">Confirm required. Max 10 lots.</p>
-<div class="grid sm:grid-cols-2 gap-2 mb-3">
-<select id="tm-symbol" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>XAUUSD</option><option>NAS100</option><option>US30</option><option>GER30</option><option>BTCUSD</option><option>EURUSD</option></select>
-<select id="tm-side" class="bg-black border border-border rounded px-3 py-2 text-sm"><option value="buy">BUY</option><option value="sell">SELL</option></select>
-<input id="tm-volume" type="number" step="0.01" value="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="Lots">
-<input id="tm-sl" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="SL optional">
-<input id="tm-tp" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="TP optional">
-</div>
-<label class="flex items-center gap-2 text-sm mb-3"><input type="checkbox" id="tm-confirm"> I confirm this order</label>
-<button type="button" id="btn-tm-order" class="px-4 py-2 text-sm font-semibold bg-accent text-white rounded">Send order</button>
-<pre id="tm-order-result" class="ai-box text-sm text-gray-300 mt-3">Order result here.</pre>
-</div>
-<div class="panel rounded-lg p-5">
-<div class="flex justify-between items-center mb-3"><h3 class="font-semibold">Positions</h3><button type="button" id="btn-tm-positions" class="px-3 py-1 text-xs border border-border rounded">Refresh</button></div>
-<div id="tm-positions" class="text-sm text-muted">—</div>
-<button type="button" id="btn-tm-kill" class="mt-4 px-4 py-2 text-sm font-semibold border border-red-700 text-red-400 rounded">Kill switch (close all)</button>
-<pre id="tm-kill-result" class="ai-box text-sm text-gray-300 mt-2"></pre>
-</div>
 </div>
 <div id="view-risk" class="view">
 <div class="panel rounded-lg p-5">
@@ -178,7 +144,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 <div id="view-journal" class="view space-y-4">
 <div class="panel rounded-lg p-4">
-<p class="text-xs text-muted mb-3">Manual log</p>
+<p class="text-xs text-muted mb-3">Manual log · tap Del to remove an entry</p>
 <div class="grid sm:grid-cols-2 gap-2 mb-3">
 <input id="j-symbol" placeholder="Symbol" class="bg-black border border-border rounded px-3 py-2 text-sm">
 <select id="j-dir" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>BUY</option><option>SELL</option></select>
