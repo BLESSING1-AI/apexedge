@@ -113,7 +113,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="text-[10px] uppercase text-muted">Gemini full analysis · scroll for more</div>
 <button type="button" id="btn-ai-gold" class="px-3 py-1 text-xs border border-border rounded shrink-0">Explain with Gemini</button>
 </div>
-<pre id="ai-gold-result" class="ai-box-gold text-gray-300">Tap Explain after Scan. Full structure write-up: HTF, AOI, entry plan, SL/TP logic, invalidation, summary. Scroll inside this box to read everything.</pre>
+<pre id="ai-gold-result" class="ai-box-gold text-gray-300">Tap Explain after Scan. Full structure write-up. Scroll to read everything.</pre>
 </div>
 <p class="text-[10px] text-muted mt-2">Confirm every level on XM MT5. Key: GEMINI_API_KEY_GOLD</p>
 </div>
@@ -180,23 +180,38 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 </div>
 <div id="view-journal" class="view space-y-4">
-<div class="panel rounded-lg p-4">
-<p class="text-xs text-muted mb-3">Manual log · Del removes entry</p>
-<div class="grid sm:grid-cols-2 gap-2 mb-3">
-<input id="j-symbol" placeholder="Symbol" class="bg-black border border-border rounded px-3 py-2 text-sm">
-<select id="j-dir" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>BUY</option><option>SELL</option></select>
-<input id="j-result" placeholder="Result (R)" type="number" class="bg-black border border-border rounded px-3 py-2 text-sm">
-<input id="j-reason" placeholder="Reason" class="bg-black border border-border rounded px-3 py-2 text-sm">
+<div class="panel rounded-lg p-4 border border-accent/20">
+<div class="flex flex-wrap justify-between gap-2 mb-3">
+<div>
+<div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Trade journal</div>
+<div class="font-bold text-lg">Auto + manual</div>
+<p class="text-xs text-muted mt-1">Locked signals that hit TP or SL are logged automatically.</p>
 </div>
-<button id="btn-journal-add" class="px-4 py-2 text-sm border border-border rounded">Add entry</button>
+<button type="button" id="btn-journal-clear" class="text-[10px] uppercase text-muted border border-border rounded px-2 py-1 h-fit">Clear all</button>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4 text-sm">
+<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Trades</div><div class="font-semibold mono" id="j-count">0</div></div>
+<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">TP wins</div><div class="font-semibold mono buy" id="j-wins">0 🔥</div></div>
+<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">SL losses</div><div class="font-semibold mono sell" id="j-loss">0 😪</div></div>
+<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Win rate</div><div class="font-semibold mono" id="j-wr">—</div></div>
+<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Net pts</div><div class="font-semibold mono" id="j-net">0</div></div>
+</div>
+<p class="text-[10px] text-muted mb-3">🔥 TP HIT = we killed it · 😪 SL HIT = it killed us</p>
+<div class="grid sm:grid-cols-2 gap-2 mb-3">
+<input id="j-symbol" placeholder="Symbol (e.g. XAUUSD)" class="bg-black border border-border rounded px-3 py-2 text-sm">
+<select id="j-dir" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>BUY</option><option>SELL</option></select>
+<select id="j-outcome" class="bg-black border border-border rounded px-3 py-2 text-sm"><option value="TP">TP hit 🔥</option><option value="SL">SL hit 😪</option></select>
+<input id="j-result" placeholder="Pts result (optional)" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm">
+<input id="j-reason" placeholder="Note / reason" class="bg-black border border-border rounded px-3 py-2 text-sm sm:col-span-2">
+</div>
+<button id="btn-journal-add" class="px-4 py-2 text-sm font-semibold bg-accent text-white rounded">Add manual entry</button>
 </div>
 <div class="panel rounded-lg overflow-hidden">
-<div class="grid grid-cols-3 gap-2 p-3 border-b border-border text-sm">
-<div><span class="text-muted text-xs">Trades</span><div class="font-semibold mono" id="j-count">0</div></div>
-<div><span class="text-muted text-xs">Net (R)</span><div class="font-semibold mono" id="j-net">0</div></div>
-<div><span class="text-muted text-xs">Win rate</span><div class="font-semibold mono" id="j-wr">—</div></div>
+<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border flex justify-between">
+<span>History</span>
+<span class="normal-case text-muted">Newest first</span>
 </div>
-<div id="journal-list" class="divide-y divide-border text-sm max-h-72 overflow-y-auto"></div>
+<div id="journal-list" class="divide-y divide-border text-sm max-h-[28rem] overflow-y-auto"></div>
 </div>
 </div>
 </main>
@@ -207,5 +222,6 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </footer>
 <script src="app.js"></script>
 <script src="gold-robot.js"></script>
+<script src="journal.js"></script>
 </body>
 </html>
