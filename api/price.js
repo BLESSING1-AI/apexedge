@@ -1,28 +1,34 @@
 /**
- * Live quotes — only REAL instrument levels (no QQQ-as-NAS100).
- * 1) MT5 (exact XM prints)
- * 2) AllTick (GOLD / crypto when plan allows)
- * 3) Twelve Data (XAU/USD, BTC only on free tier)
+ * Live quotes:
+ * 1) Optional MT5 gateway (when online)
+ * 2) Twelve Data only (supports multiple keys)
  *
- * Indices without MT5 stay offline rather than showing wrong prices.
+ * AllTick removed.
+ *
+ * Vercel env:
+ *   TWELVE_DATA_API_KEY
+ *   TWELVE_DATA_API_KEY_2  (optional — friend key)
+ *   TWELVE_DATA_API_KEY_3  (optional)
+ *   MT5_GATEWAY_URL / MT5_GATEWAY_KEY (optional)
  */
 const SYMBOLS = ["XAUUSD", "NAS100", "US30", "GER30", "BTCUSD"];
 
 const TWELVE_MAP = {
   XAUUSD: "XAU/USD",
+  NAS100: "NDX",
+  US30: "DJI",
+  GER30: "GDAXI",
   BTCUSD: "BTC/USD"
-  // Indices intentionally NOT mapped on free Twelve — wrong or paid-only
 };
 
-const ALLTICK_CODES = {
-  XAUUSD: ["GOLD", "XAUUSD"],
-  BTCUSD: ["BTCUSDT", "BTCUSD"],
-  NAS100: ["NAS100", "US100", "USTEC"],
-  US30: ["US30", "DJ30", "DJIA"],
-  GER30: ["GER40", "DE40", "GER30"]
-};
+function biasFromPct(pct) {
+  if (pct <= -0.35) return "SELL";
+  if (pct >= 0.35) return "BUY";
+  if (pct < -0.1) return "SELL bias";
+  if (pct > 0.1) return "BUY bias";
+  return "NEUTRAL";
+}
 
-/** Reject prints that cannot be that instrument (stops QQQ ~500 as NAS100). */
 function plausible(our, price) {
   if (price == null || isNaN(price)) return false;
   if (our === "XAUUSD") return price >= 1500 && price <= 8000;
@@ -33,12 +39,20 @@ function plausible(our, price) {
   return true;
 }
 
-function biasFromPct(pct) {
-  if (pct <= -0.35) return "SELL";
-  if (pct >= 0.35) return "BUY";
-  if (pct < -0.1) return "SELL bias";
-  if (pct > 0.1) return "BUY bias";
-  return "NEUTRAL";
+function collectTwelveKeys() {
+  var keys = [];
+  var names = [
+    "TWELVE_DATA_API_KEY",
+    "TWELVEDATA_API_KEY",
+    "TWELVE_DATA_API_KEY_2",
+    "TWELVE_DATA_API_KEY_3",
+    "TWELVE_DATA_API_KEY_4"
+  ];
+  for (var i = 0; i < names.length; i++) {
+    var v = (process.env[names[i]] || "").trim();
+    if (v && keys.indexOf(v) === -1) keys.push(v);
+  }
+  return keys;
 }
 
 async function fetchTwelveOne(apiKey, our, tdSym) {
@@ -81,87 +95,17 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
   };
 }
 
-async function fetchAllTick(apiKey) {
-  const codes = [];
-  Object.keys(ALLTICK_CODES).forEach(function (our) {
-    ALLTICK_CODES[our].forEach(function (code) {
-      if (codes.indexOf(code) === -1) codes.push(code);
-    });
-  });
-
-  const query = {
-    trace: "apexedge-" + Date.now(),
-    data: {
-      symbol_list: codes.map(function (c) {
-        return { code: c };
-      })
+/** Try each key until one works for this symbol. */
+async function fetchTwelveWithKeys(keys, our, tdSym) {
+  var lastErr = "no key";
+  for (var i = 0; i < keys.length; i++) {
+    try {
+      return await fetchTwelveOne(keys[i], our, tdSym);
+    } catch (e) {
+      lastErr = e.message || String(e);
     }
-  };
-  const q = encodeURIComponent(JSON.stringify(query));
-  const url =
-    "https://quote.alltick.co/quote-b-api/trade-tick?token=" +
-    encodeURIComponent(apiKey) +
-    "&query=" +
-    q;
-
-  const r = await fetch(url, { headers: { Accept: "application/json" } });
-  const data = await r.json();
-  if (r.status === 429) throw new Error("AllTick rate limit");
-  if (!r.ok || (data && data.ret && data.ret !== 200)) {
-    throw new Error(
-      (data && (data.msg || data.message)) || "AllTick HTTP " + r.status
-    );
   }
-
-  const ticks = (data.data && data.data.tick_list) || [];
-  const byCode = {};
-  ticks.forEach(function (t) {
-    if (t && t.code) byCode[t.code] = t;
-  });
-
-  const out = {};
-  SYMBOLS.forEach(function (our) {
-    var tick = null;
-    var used = null;
-    var candidates = ALLTICK_CODES[our] || [];
-    for (var i = 0; i < candidates.length; i++) {
-      if (byCode[candidates[i]]) {
-        tick = byCode[candidates[i]];
-        used = candidates[i];
-        break;
-      }
-    }
-    if (!tick || tick.price == null) {
-      out[our] = {
-        ok: false,
-        error: "not on AllTick plan",
-        source: "alltick"
-      };
-      return;
-    }
-    var price = parseFloat(tick.price);
-    if (!plausible(our, price)) {
-      out[our] = {
-        ok: false,
-        error: "rejected wrong level",
-        source: "alltick",
-        feed: used
-      };
-      return;
-    }
-    out[our] = {
-      ok: true,
-      price: price,
-      prevClose: null,
-      change: 0,
-      pct: 0,
-      bias: "NEUTRAL",
-      feed: used,
-      source: "alltick",
-      time: tick.tick_time || null
-    };
-  });
-  return out;
+  throw new Error(lastErr);
 }
 
 async function fetchMt5Gateway(baseUrl, key) {
@@ -223,24 +167,16 @@ async function fetchMt5Gateway(baseUrl, key) {
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Cache-Control", "s-maxage=10, stale-while-revalidate=20");
+  res.setHeader("Cache-Control", "s-maxage=20, stale-while-revalidate=40");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
-  const twelveKey = (
-    process.env.TWELVE_DATA_API_KEY ||
-    process.env.TWELVEDATA_API_KEY ||
-    ""
-  ).trim();
-  const alltickKey = (
-    process.env.ALLTICK_API_KEY ||
-    process.env.ALLTICK_TOKEN ||
-    ""
-  ).trim();
+  const keys = collectTwelveKeys();
   const mt5Url = (process.env.MT5_GATEWAY_URL || "").trim();
   const mt5Key = (process.env.MT5_GATEWAY_KEY || "").trim();
 
   try {
+    // Optional MT5 when PC/VPS online
     if (mt5Url && mt5Key) {
       try {
         const quotes = await fetchMt5Gateway(mt5Url, mt5Key);
@@ -260,51 +196,33 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    var quotes = {};
-    var provider = "none";
-    if (alltickKey) {
-      try {
-        quotes = await fetchAllTick(alltickKey);
-        provider = "alltick";
-      } catch (e) {
-        console.warn("AllTick failed:", e.message);
-        quotes = {};
-      }
-    }
-
-    // Twelve only for symbols that free tier can price correctly (gold/btc)
-    if (twelveKey) {
-      const fillable = ["XAUUSD", "BTCUSD"].filter(function (s) {
-        return !quotes[s] || !quotes[s].ok;
+    if (!keys.length) {
+      return res.status(500).json({
+        ok: false,
+        error: "Set TWELVE_DATA_API_KEY on Vercel",
+        provider: "none"
       });
-      for (var i = 0; i < fillable.length; i++) {
-        var sym = fillable[i];
-        try {
-          quotes[sym] = await fetchTwelveOne(twelveKey, sym, TWELVE_MAP[sym]);
-        } catch (e) {
-          quotes[sym] = {
-            ok: false,
-            error: e.message || "fetch failed",
-            source: "twelvedata"
-          };
-        }
-      }
-      if (fillable.length) {
-        if (provider === "none") provider = "twelvedata";
-        else if (provider === "alltick") provider = "alltick+twelve";
-      }
     }
 
-    // Honest offline message for indices without MT5
-    ["NAS100", "US30", "GER30"].forEach(function (s) {
-      if (!quotes[s] || !quotes[s].ok) {
-        quotes[s] = {
+    // Sequential — free tier rate limits
+    const quotes = {};
+    for (var i = 0; i < SYMBOLS.length; i++) {
+      var sym = SYMBOLS[i];
+      var tdSym = TWELVE_MAP[sym];
+      if (!tdSym) {
+        quotes[sym] = { ok: false, error: "no map", source: "twelvedata" };
+        continue;
+      }
+      try {
+        quotes[sym] = await fetchTwelveWithKeys(keys, sym, tdSym);
+      } catch (e) {
+        quotes[sym] = {
           ok: false,
-          error: "Cash index needs MT5 gateway (public free APIs wrong/paid)",
-          source: "none"
+          error: e.message || "fetch failed",
+          source: "twelvedata"
         };
       }
-    });
+    }
 
     const okCount = SYMBOLS.filter(function (s) {
       return quotes[s] && quotes[s].ok;
@@ -313,8 +231,9 @@ module.exports = async function handler(req, res) {
     if (!okCount) {
       return res.status(502).json({
         ok: false,
-        error: "No valid quotes. Check API keys or start MT5 gateway.",
-        provider: provider,
+        error:
+          "Twelve returned no valid quotes. Check keys / plan (indices may need paid).",
+        provider: "twelvedata",
         quotes: quotes
       });
     }
@@ -322,7 +241,7 @@ module.exports = async function handler(req, res) {
     return res.status(200).json({
       ok: true,
       at: new Date().toISOString(),
-      provider: provider,
+      provider: "twelvedata",
       quotes: quotes
     });
   } catch (err) {
