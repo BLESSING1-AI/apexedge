@@ -2,7 +2,7 @@
  * ApexEdge Gold (XAU/USD) robot strategy
  * 4H AOI → 1H refine → 15M confirm → 5M retest entry
  * Primary window: 03:00 SAST
- * Requires TWELVE_DATA_API_KEY (+ optional _2,_3)
+ * SL placed beyond broken level + buffer (not tight fixed 3.5)
  */
 function collectKeys() {
   var keys = [];
@@ -29,7 +29,6 @@ async function fetchSeries(key, interval, outputsize) {
     throw new Error(data.message || "Twelve time_series error");
   }
   var values = data.values || [];
-  // Twelve returns newest first — reverse to oldest→newest
   values = values.slice().reverse();
   return values.map(function (v) {
     return {
@@ -86,15 +85,19 @@ function clusterLevels(prices, tol) {
   for (var i = 1; i < sorted.length; i++) {
     if (Math.abs(sorted[i] - cur[cur.length - 1]) <= tol) cur.push(sorted[i]);
     else {
-      clusters.push(cur.reduce(function (s, x) {
-        return s + x;
-      }, 0) / cur.length);
+      clusters.push(
+        cur.reduce(function (s, x) {
+          return s + x;
+        }, 0) / cur.length
+      );
       cur = [sorted[i]];
     }
   }
-  clusters.push(cur.reduce(function (s, x) {
-    return s + x;
-  }, 0) / cur.length);
+  clusters.push(
+    cur.reduce(function (s, x) {
+      return s + x;
+    }, 0) / cur.length
+  );
   return clusters;
 }
 
@@ -124,14 +127,12 @@ function nearestLevels(price, levels, n) {
     .slice(0, n);
 }
 
-/** Detect breakout + retest on lower TF bars relative to a level */
 function detectBreakRetest(bars, level, tol) {
   if (!bars || bars.length < 8) return null;
   var brokenDown = false;
   var brokenUp = false;
   var breakIdx = -1;
   for (var i = 3; i < bars.length - 2; i++) {
-    // close through level
     if (!brokenDown && !brokenUp) {
       if (bars[i].c < level - tol && bars[i - 1].c >= level - tol) {
         brokenDown = true;
@@ -144,11 +145,9 @@ function detectBreakRetest(bars, level, tol) {
   }
   if (breakIdx < 0) return { state: "NO_BREAK", level: level };
 
-  // after break, look for retest (wick/close back to level then reject)
   for (var j = breakIdx + 1; j < bars.length; j++) {
     var b = bars[j];
     if (brokenDown) {
-      // retest from below: high touches level, close stays below
       if (b.h >= level - tol && b.c < level) {
         var hold = j === bars.length - 1 || bars[bars.length - 1].c < level;
         return {
@@ -182,7 +181,6 @@ function detectBreakRetest(bars, level, tol) {
 }
 
 function sastHour() {
-  // SAST = UTC+2
   var d = new Date();
   return (d.getUTCHours() + 2) % 24;
 }
@@ -190,30 +188,49 @@ function sastHour() {
 function primaryWindowStatus() {
   var h = sastHour();
   var m = new Date().getUTCMinutes();
-  // primary scan window around 03:00 SAST (02:30–06:00)
   if (h === 3 || (h === 2 && m >= 30) || (h >= 3 && h < 6)) {
     return { active: true, label: "PRIMARY WINDOW (03:00 SAST focus)", hour: h };
   }
-  return { active: false, label: "Outside primary 03:00 SAST window — analysis still runs", hour: h };
+  return {
+    active: false,
+    label: "Outside primary 03:00 SAST window — analysis still runs",
+    hour: h
+  };
 }
 
-function buildTradeLevels(dir, entry) {
-  var dist = 3.5;
-  var tpMult = 2.8;
-  var partMult = 1.3;
+/**
+ * Structure-aware levels for Gold.
+ * SL sits beyond the broken level + buffer so normal noise does not stop you out.
+ * Min risk ~12 pts, max ~28 pts on XAU.
+ */
+function buildTradeLevels(dir, entry, brokenLevel) {
+  var buffer = 8;
+  var minRisk = 12;
+  var maxRisk = 28;
+  var sl;
   if (dir === "BUY") {
+    // SL under broken resistance
+    sl = (brokenLevel != null ? brokenLevel : entry) - buffer;
+    if (entry - sl < minRisk) sl = entry - minRisk;
+    if (entry - sl > maxRisk) sl = entry - maxRisk;
+    var risk = entry - sl;
     return {
       entry: entry,
-      sl: entry - dist,
-      partial: entry + dist * partMult,
-      tp: entry + dist * tpMult
+      sl: Math.round(sl * 100) / 100,
+      partial: Math.round((entry + risk * 1.5) * 100) / 100,
+      tp: Math.round((entry + risk * 2.5) * 100) / 100
     };
   }
+  // SELL — SL above broken support
+  sl = (brokenLevel != null ? brokenLevel : entry) + buffer;
+  if (sl - entry < minRisk) sl = entry + minRisk;
+  if (sl - entry > maxRisk) sl = entry + maxRisk;
+  var riskS = sl - entry;
   return {
     entry: entry,
-    sl: entry + dist,
-    partial: entry - dist * partMult,
-    tp: entry - dist * tpMult
+    sl: Math.round(sl * 100) / 100,
+    partial: Math.round((entry - riskS * 1.5) * 100) / 100,
+    tp: Math.round((entry - riskS * 2.5) * 100) / 100
   };
 }
 
@@ -233,7 +250,6 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    // Sequential to respect free-tier credits
     var h4 = await fetchSeriesAnyKey(keys, "4h", 40);
     var h1 = await fetchSeriesAnyKey(keys, "1h", 50);
     var m15 = await fetchSeriesAnyKey(keys, "15min", 40);
@@ -246,36 +262,38 @@ module.exports = async function handler(req, res) {
     var price = m5.length ? m5[m5.length - 1].c : h1[h1.length - 1].c;
     var sw4 = swingPoints(h4, 2, 2);
     var sw1 = swingPoints(h1, 2, 2);
-    var tol = 1.2; // gold dollars clustering
+    var tol = 1.2;
 
     var levels4 = clusterLevels(
-      sw4.highs.map(function (x) {
-        return x.price;
-      }).concat(
-        sw4.lows.map(function (x) {
+      sw4.highs
+        .map(function (x) {
           return x.price;
         })
-      ),
+        .concat(
+          sw4.lows.map(function (x) {
+            return x.price;
+          })
+        ),
       tol * 2
     );
     var levels1 = clusterLevels(
-      sw1.highs.map(function (x) {
-        return x.price;
-      }).concat(
-        sw1.lows.map(function (x) {
+      sw1.highs
+        .map(function (x) {
           return x.price;
         })
-      ),
+        .concat(
+          sw1.lows.map(function (x) {
+            return x.price;
+          })
+        ),
       tol
     );
 
-    // Prioritize levels near both TFs
     var merged = clusterLevels(levels4.concat(levels1), tol * 1.5);
     var near = nearestLevels(price, merged, 6);
     var bias4 = structureBias(sw4);
     var bias1 = structureBias(sw1);
 
-    // Test nearest 3 levels for break+retest on 15m then 5m
     var setups = [];
     for (var i = 0; i < Math.min(3, near.length); i++) {
       var lv = near[i].level;
@@ -284,7 +302,6 @@ module.exports = async function handler(req, res) {
       setups.push({ level: lv, m15: r15, m5: r5 });
     }
 
-    // Prefer 5M retest hold confirmed after 15M break context
     var signal = null;
     for (var s = 0; s < setups.length; s++) {
       var st = setups[s];
@@ -292,12 +309,11 @@ module.exports = async function handler(req, res) {
       var m15s = st.m15 && st.m15.state;
       if (m5s === "SELL_RETEST_HOLD" || m5s === "BUY_RETEST_HOLD") {
         var dir = st.m5.dir;
-        // HTF alignment soft filter
         var aligned =
           dir === "SELL"
             ? bias4 === "BEARISH" || bias1 === "BEARISH" || bias4 === "CHOCH_DOWN"
             : bias4 === "BULLISH" || bias1 === "BULLISH" || bias4 === "CHOCH_UP";
-        var levels = buildTradeLevels(dir, price);
+        var levels = buildTradeLevels(dir, price, st.level);
         signal = {
           valid: true,
           dir: dir,
@@ -313,7 +329,7 @@ module.exports = async function handler(req, res) {
             dir +
             " after break of " +
             st.level.toFixed(2) +
-            " + 5M retest hold. 4H " +
+            " + 5M retest hold. SL beyond level. 4H " +
             bias4 +
             " / 1H " +
             bias1 +
@@ -364,7 +380,10 @@ module.exports = async function handler(req, res) {
         swings4h: { highs: sw4.highs.slice(-4), lows: sw4.lows.slice(-4) },
         swings1h: { highs: sw1.highs.slice(-4), lows: sw1.lows.slice(-4) },
         areasOfInterest: near.map(function (n) {
-          return { level: Math.round(n.level * 100) / 100, dist: Math.round(n.dist * 100) / 100 };
+          return {
+            level: Math.round(n.level * 100) / 100,
+            dist: Math.round(n.dist * 100) / 100
+          };
         })
       },
       setups: setups.map(function (x) {
