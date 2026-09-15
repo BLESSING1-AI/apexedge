@@ -1,23 +1,11 @@
 /**
- * Live quotes:
- * 1) Optional MT5 gateway (when online)
- * 2) Twelve Data only (supports multiple keys)
- *
- * AllTick removed.
- *
- * Vercel env:
- *   TWELVE_DATA_API_KEY
- *   TWELVE_DATA_API_KEY_2  (optional — friend key)
- *   TWELVE_DATA_API_KEY_3  (optional)
- *   MT5_GATEWAY_URL / MT5_GATEWAY_KEY (optional)
+ * Live quotes — XAUUSD + BTCUSD only (working Twelve free symbols).
+ * Optional MT5 when online.
  */
-const SYMBOLS = ["XAUUSD", "NAS100", "US30", "GER30", "BTCUSD"];
+const SYMBOLS = ["XAUUSD", "BTCUSD"];
 
 const TWELVE_MAP = {
   XAUUSD: "XAU/USD",
-  NAS100: "NDX",
-  US30: "DJI",
-  GER30: "GDAXI",
   BTCUSD: "BTC/USD"
 };
 
@@ -33,9 +21,6 @@ function plausible(our, price) {
   if (price == null || isNaN(price)) return false;
   if (our === "XAUUSD") return price >= 1500 && price <= 8000;
   if (our === "BTCUSD") return price >= 10000 && price <= 500000;
-  if (our === "NAS100") return price >= 8000 && price <= 60000;
-  if (our === "US30") return price >= 15000 && price <= 80000;
-  if (our === "GER30") return price >= 8000 && price <= 50000;
   return true;
 }
 
@@ -95,7 +80,6 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
   };
 }
 
-/** Try each key until one works for this symbol. */
 async function fetchTwelveWithKeys(keys, our, tdSym) {
   var lastErr = "no key";
   for (var i = 0; i < keys.length; i++) {
@@ -176,14 +160,13 @@ module.exports = async function handler(req, res) {
   const mt5Key = (process.env.MT5_GATEWAY_KEY || "").trim();
 
   try {
-    // Optional MT5 when PC/VPS online
     if (mt5Url && mt5Key) {
       try {
         const quotes = await fetchMt5Gateway(mt5Url, mt5Key);
         const okCount = SYMBOLS.filter(function (s) {
           return quotes[s] && quotes[s].ok;
         }).length;
-        if (okCount >= 2) {
+        if (okCount >= 1) {
           return res.status(200).json({
             ok: true,
             at: new Date().toISOString(),
@@ -204,17 +187,11 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    // Sequential — free tier rate limits
     const quotes = {};
     for (var i = 0; i < SYMBOLS.length; i++) {
       var sym = SYMBOLS[i];
-      var tdSym = TWELVE_MAP[sym];
-      if (!tdSym) {
-        quotes[sym] = { ok: false, error: "no map", source: "twelvedata" };
-        continue;
-      }
       try {
-        quotes[sym] = await fetchTwelveWithKeys(keys, sym, tdSym);
+        quotes[sym] = await fetchTwelveWithKeys(keys, sym, TWELVE_MAP[sym]);
       } catch (e) {
         quotes[sym] = {
           ok: false,
@@ -231,8 +208,7 @@ module.exports = async function handler(req, res) {
     if (!okCount) {
       return res.status(502).json({
         ok: false,
-        error:
-          "Twelve returned no valid quotes. Check keys / plan (indices may need paid).",
+        error: "Twelve returned no valid quotes. Check API key.",
         provider: "twelvedata",
         quotes: quotes
       });
