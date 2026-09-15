@@ -74,7 +74,38 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
 </div>
 <div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Day bias from live momentum. Big moves → Events / 15:30 / Gap.</p>
+<div class="panel rounded-lg p-4 border border-accent/40">
+<div class="flex flex-wrap justify-between gap-2 mb-3">
+<div>
+<div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Gold robot</div>
+<div class="font-bold text-lg">XAUUSD · 4H→1H→15M→5M</div>
+<p class="text-xs text-muted mt-1">PA + Breakout & Retest · primary 03:00 SAST</p>
+</div>
+<button type="button" id="btn-gold-scan" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded h-fit">Scan now</button>
+</div>
+<div class="grid grid-cols-2 gap-2 mb-3 text-sm">
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Window</div><div class="font-semibold" id="gold-window">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Phase</div><div class="font-semibold" id="gold-phase">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">4H structure</div><div class="font-semibold" id="gold-bias4">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">1H structure</div><div class="font-semibold" id="gold-bias1">—</div></div>
+</div>
+<div class="mb-3"><div class="text-[9px] text-muted uppercase mb-1">Areas of interest</div><div class="text-xs mono text-gray-300" id="gold-aoi">—</div></div>
+<div id="gold-signal-box" class="rounded-md border border-border p-3 bg-black/40">
+<div class="flex justify-between items-start mb-2">
+<div class="text-lg font-bold" id="gold-dir">WATCH</div>
+<div class="text-xs text-muted mono" id="gold-score">—</div>
+</div>
+<p class="text-sm text-gray-300 mb-3" id="gold-reason">Run Scan for live 4H/1H/15M/5M analysis.</p>
+<div class="grid grid-cols-2 gap-2 text-sm mono" id="gold-levels">
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Entry @</div><div id="gold-entry">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">TP @</div><div id="gold-tp">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Partial @</div><div id="gold-partial">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">SL @</div><div id="gold-sl">—</div></div>
+</div>
+</div>
+<p class="text-[10px] text-muted mt-2">Needs Twelve Data OHLC credits. Confirm every entry on XM MT5.</p>
+</div>
+<p class="text-sm text-muted">Other symbols: day momentum bias only (not the Gold robot rules).</p>
 <div class="space-y-3" id="daily-signals"></div>
 </div>
 <div id="view-events" class="view space-y-5">
