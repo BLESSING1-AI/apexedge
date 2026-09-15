@@ -1,8 +1,6 @@
 /**
- * ApexEdge Gold (XAU/USD) robot strategy
- * 4H AOI → 1H refine → 15M confirm → 5M retest entry
- * Primary window: 03:00 SAST
- * SL placed beyond broken level + buffer (not tight fixed 3.5)
+ * ApexEdge Gold robot — 4H→1H→15M→5M breakout + retest
+ * SL / TP / Partial from STRUCTURE only (not fixed pip widths)
  */
 function collectKeys() {
   var keys = [];
@@ -28,8 +26,7 @@ async function fetchSeries(key, interval, outputsize) {
   if (data.status === "error" || data.code) {
     throw new Error(data.message || "Twelve time_series error");
   }
-  var values = data.values || [];
-  values = values.slice().reverse();
+  var values = (data.values || []).slice().reverse();
   return values.map(function (v) {
     return {
       t: v.datetime,
@@ -181,8 +178,7 @@ function detectBreakRetest(bars, level, tol) {
 }
 
 function sastHour() {
-  var d = new Date();
-  return (d.getUTCHours() + 2) % 24;
+  return (new Date().getUTCHours() + 2) % 24;
 }
 
 function primaryWindowStatus() {
@@ -198,39 +194,144 @@ function primaryWindowStatus() {
   };
 }
 
-/**
- * Structure-aware levels for Gold.
- * SL sits beyond the broken level + buffer so normal noise does not stop you out.
- * Min risk ~12 pts, max ~28 pts on XAU.
- */
-function buildTradeLevels(dir, entry, brokenLevel) {
-  var buffer = 8;
-  var minRisk = 12;
-  var maxRisk = 28;
-  var sl;
-  if (dir === "BUY") {
-    // SL under broken resistance
-    sl = (brokenLevel != null ? brokenLevel : entry) - buffer;
-    if (entry - sl < minRisk) sl = entry - minRisk;
-    if (entry - sl > maxRisk) sl = entry - maxRisk;
-    var risk = entry - sl;
-    return {
-      entry: entry,
-      sl: Math.round(sl * 100) / 100,
-      partial: Math.round((entry + risk * 1.5) * 100) / 100,
-      tp: Math.round((entry + risk * 2.5) * 100) / 100
-    };
+function rnd(x) {
+  return Math.round(x * 100) / 100;
+}
+
+/** Recent swing extreme on 5M around retest (price action invalidation) */
+function retestSwingExtreme(m5, dir, retestIdx) {
+  if (!m5 || !m5.length) return null;
+  var from = Math.max(0, (retestIdx != null ? retestIdx : m5.length - 6) - 2);
+  var to = m5.length;
+  var lo = Infinity;
+  var hi = -Infinity;
+  for (var i = from; i < to; i++) {
+    if (m5[i].l < lo) lo = m5[i].l;
+    if (m5[i].h > hi) hi = m5[i].h;
   }
-  // SELL — SL above broken support
-  sl = (brokenLevel != null ? brokenLevel : entry) + buffer;
-  if (sl - entry < minRisk) sl = entry + minRisk;
-  if (sl - entry > maxRisk) sl = entry + maxRisk;
-  var riskS = sl - entry;
+  if (dir === "BUY") return isFinite(lo) ? lo : null;
+  return isFinite(hi) ? hi : null;
+}
+
+/** AOIs in trade direction sorted by distance from entry */
+function targetsInDirection(entry, dir, aoiLevels) {
+  var list = (aoiLevels || []).filter(function (lv) {
+    if (dir === "BUY") return lv > entry + 1;
+    return lv < entry - 1;
+  });
+  list.sort(function (a, b) {
+    return dir === "BUY" ? a - b : b - a;
+  });
+  return list;
+}
+
+/**
+ * Structure-based Entry / SL / Partial / TP
+ *
+ * BUY:
+ *   SL  = under retest swing low OR under broken level (whichever is safer invalidation)
+ *   Partial = first HTF AOI above
+ *   TP  = second HTF AOI above (or next 1H swing high)
+ * SELL: mirror
+ */
+function buildStructureLevels(opts) {
+  var dir = opts.dir;
+  var entry = opts.entry;
+  var brokenLevel = opts.brokenLevel;
+  var m5 = opts.m5;
+  var retestIdx = opts.retestIdx;
+  var aoiLevels = opts.aoiLevels || [];
+  var swings1h = opts.swings1h || { highs: [], lows: [] };
+
+  var spreadBuf = 2.5; // small buffer past structure for spread/wick
+  var swing = retestSwingExtreme(m5, dir, retestIdx);
+
+  var sl;
+  var slNote;
+
+  if (dir === "BUY") {
+    // Invalidation = below retest low and below broken resistance
+    var candidates = [];
+    if (swing != null) candidates.push(swing);
+    if (brokenLevel != null) candidates.push(brokenLevel);
+    if (!candidates.length) candidates.push(entry - 15);
+    sl = Math.min.apply(null, candidates) - spreadBuf;
+    // Never put SL above entry
+    if (sl >= entry) sl = entry - Math.max(10, Math.abs(entry - (brokenLevel || entry)) + spreadBuf);
+    slNote = "SL under retest/broken structure";
+  } else {
+    var cands = [];
+    if (swing != null) cands.push(swing);
+    if (brokenLevel != null) cands.push(brokenLevel);
+    if (!cands.length) cands.push(entry + 15);
+    sl = Math.max.apply(null, cands) + spreadBuf;
+    if (sl <= entry) sl = entry + Math.max(10, Math.abs((brokenLevel || entry) - entry) + spreadBuf);
+    slNote = "SL above retest/broken structure";
+  }
+
+  var targets = targetsInDirection(entry, dir, aoiLevels);
+
+  // Fallback targets from 1H swings if no AOI ahead
+  if (targets.length < 2) {
+    if (dir === "BUY") {
+      swings1h.highs.forEach(function (h) {
+        if (h.price > entry + 1) targets.push(h.price);
+      });
+      targets.sort(function (a, b) {
+        return a - b;
+      });
+    } else {
+      swings1h.lows.forEach(function (l) {
+        if (l.price < entry - 1) targets.push(l.price);
+      });
+      targets.sort(function (a, b) {
+        return b - a;
+      });
+    }
+  }
+
+  // Deduplicate close levels
+  var uniq = [];
+  targets.forEach(function (t) {
+    if (!uniq.length || Math.abs(t - uniq[uniq.length - 1]) > 3) uniq.push(t);
+  });
+  targets = uniq;
+
+  var partial;
+  var tp;
+  var tpNote;
+
+  if (targets.length >= 2) {
+    partial = targets[0];
+    tp = targets[1];
+    tpNote = "Partial @ first AOI, TP @ next AOI";
+  } else if (targets.length === 1) {
+    partial = targets[0];
+    // extension beyond first target ~ equal to risk
+    var risk = Math.abs(entry - sl);
+    tp = dir === "BUY" ? targets[0] + risk * 0.8 : targets[0] - risk * 0.8;
+    tpNote = "Partial @ AOI, TP extension past AOI";
+  } else {
+    // last resort: measured move from risk (still anchored to SL structure)
+    var r = Math.abs(entry - sl);
+    if (r < 8) r = 12;
+    partial = dir === "BUY" ? entry + r * 1.2 : entry - r * 1.2;
+    tp = dir === "BUY" ? entry + r * 2.2 : entry - r * 2.2;
+    tpNote = "No forward AOI — measured move from structure risk";
+  }
+
+  // Sanity: TP must be beyond partial in direction
+  if (dir === "BUY" && tp <= partial) tp = partial + Math.abs(entry - sl) * 0.5;
+  if (dir === "SELL" && tp >= partial) tp = partial - Math.abs(entry - sl) * 0.5;
+
   return {
-    entry: entry,
-    sl: Math.round(sl * 100) / 100,
-    partial: Math.round((entry - riskS * 1.5) * 100) / 100,
-    tp: Math.round((entry - riskS * 2.5) * 100) / 100
+    entry: rnd(entry),
+    sl: rnd(sl),
+    partial: rnd(partial),
+    tp: rnd(tp),
+    slNote: slNote,
+    tpNote: tpNote,
+    riskPts: rnd(Math.abs(entry - sl))
   };
 }
 
@@ -290,16 +391,21 @@ module.exports = async function handler(req, res) {
     );
 
     var merged = clusterLevels(levels4.concat(levels1), tol * 1.5);
-    var near = nearestLevels(price, merged, 6);
+    var near = nearestLevels(price, merged, 8);
+    var aoiFlat = near.map(function (n) {
+      return n.level;
+    });
     var bias4 = structureBias(sw4);
     var bias1 = structureBias(sw1);
 
     var setups = [];
     for (var i = 0; i < Math.min(3, near.length); i++) {
       var lv = near[i].level;
-      var r15 = detectBreakRetest(m15, lv, tol);
-      var r5 = detectBreakRetest(m5, lv, tol * 0.8);
-      setups.push({ level: lv, m15: r15, m5: r5 });
+      setups.push({
+        level: lv,
+        m15: detectBreakRetest(m15, lv, tol),
+        m5: detectBreakRetest(m5, lv, tol * 0.8)
+      });
     }
 
     var signal = null;
@@ -313,7 +419,17 @@ module.exports = async function handler(req, res) {
           dir === "SELL"
             ? bias4 === "BEARISH" || bias1 === "BEARISH" || bias4 === "CHOCH_DOWN"
             : bias4 === "BULLISH" || bias1 === "BULLISH" || bias4 === "CHOCH_UP";
-        var levels = buildTradeLevels(dir, price, st.level);
+
+        var levels = buildStructureLevels({
+          dir: dir,
+          entry: price,
+          brokenLevel: st.level,
+          m5: m5,
+          retestIdx: st.m5.retestIdx,
+          aoiLevels: aoiFlat,
+          swings1h: sw1
+        });
+
         signal = {
           valid: true,
           dir: dir,
@@ -323,17 +439,22 @@ module.exports = async function handler(req, res) {
           tp: levels.tp,
           partial: levels.partial,
           sl: levels.sl,
+          riskPts: levels.riskPts,
           htfAligned: aligned,
           score: aligned ? 78 : 62,
           reason:
             dir +
-            " after break of " +
+            " retest hold @ " +
             st.level.toFixed(2) +
-            " + 5M retest hold. SL beyond level. 4H " +
+            ". " +
+            levels.slNote +
+            ". " +
+            levels.tpNote +
+            ". 4H " +
             bias4 +
             " / 1H " +
             bias1 +
-            (m15s ? ". 15M: " + m15s : "")
+            (m15s ? ". 15M " + m15s : "")
         };
         break;
       }
@@ -350,7 +471,7 @@ module.exports = async function handler(req, res) {
           phase: "WAIT_RETEST",
           level: st.level,
           score: 45,
-          reason: "Break seen — waiting for 5M retest hold before entry"
+          reason: "Break of " + st.level.toFixed(2) + " — wait 5M retest hold before levels lock"
         };
       }
     }
@@ -361,19 +482,17 @@ module.exports = async function handler(req, res) {
         dir: null,
         phase: "SCAN",
         score: 30,
-        reason: "No breakout+retest at priority levels. Watching 4H/1H AOI."
+        reason: "No breakout+retest at priority AOI. Watching structure."
       };
     }
 
-    var window = primaryWindowStatus();
-
     return res.status(200).json({
       ok: true,
-      strategy: "Gold PA + Breakout & Retest + Structure (4H→1H→15M→5M)",
+      strategy: "Gold PA + Breakout & Retest (structure SL/TP)",
       market: "XAUUSD",
       at: new Date().toISOString(),
       price: price,
-      window: window,
+      window: primaryWindowStatus(),
       htf: {
         bias4h: bias4,
         bias1h: bias1,
