@@ -12,7 +12,8 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 .mono{font-family:'JetBrains Mono',monospace}
 .panel{background:#0c0c0e;border:1px solid #1a1a1e}
 .buy{color:#22c55e}.sell{color:#ef4444}.high{color:#f59e0b}.wait{color:#94a3b8}
-.ai-box{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;line-height:1.55}
+.ai-box{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;line-height:1.55;-webkit-overflow-scrolling:touch}
+.ai-box-gold{max-height:min(70vh,520px);min-height:220px;overflow-y:auto;overflow-x:hidden;white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:13px;-webkit-overflow-scrolling:touch;padding:8px 4px}
 .tab-btn.active{color:#fff;border-bottom:2px solid #dc2626}
 .view{display:none}.view.active{display:block}
 </style>
@@ -108,13 +109,13 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 </div>
 <div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2">
-<div class="text-[10px] uppercase text-muted">Gemini · plain English</div>
-<button type="button" id="btn-ai-gold" class="px-3 py-1 text-xs border border-border rounded">Explain with Gemini</button>
+<div class="flex justify-between items-center mb-2 gap-2">
+<div class="text-[10px] uppercase text-muted">Gemini full analysis · scroll for more</div>
+<button type="button" id="btn-ai-gold" class="px-3 py-1 text-xs border border-border rounded shrink-0">Explain with Gemini</button>
 </div>
-<pre id="ai-gold-result" class="ai-box text-sm text-gray-300">STATUS · DIRECTION · WHY · WHAT_TO_WATCH · SL/TP logic</pre>
+<pre id="ai-gold-result" class="ai-box-gold text-gray-300">Tap Explain after Scan. Full structure write-up: HTF, AOI, entry plan, SL/TP logic, invalidation, summary. Scroll inside this box to read everything.</pre>
 </div>
-<p class="text-[10px] text-muted mt-2">Confirm every level on XM MT5.</p>
+<p class="text-[10px] text-muted mt-2">Confirm every level on XM MT5. Key: GEMINI_API_KEY_GOLD</p>
 </div>
 </div>
 <div id="view-events" class="view space-y-5">
