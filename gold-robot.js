@@ -1,4 +1,8 @@
-/** Gold robot + force instruments to XAUUSD & BTCUSD only */
+/**
+ * Gold 03:00 robot — SEPARATE from day Signals.
+ * Never writes to lockedSignals (day momentum).
+ * Own storage: apexedge_gold_robot
+ */
 (function () {
   if (typeof INSTRUMENTS !== "undefined") {
     INSTRUMENTS = [
@@ -6,10 +10,17 @@
       { symbol: "BTCUSD", name: "Bitcoin" }
     ];
   }
+  // Strip index leftovers + any robot lock that polluted day signals
   if (typeof lockedSignals !== "undefined") {
     ["NAS100", "US30", "GER30"].forEach(function (s) {
       delete lockedSignals[s];
     });
+    if (
+      lockedSignals.XAUUSD &&
+      lockedSignals.XAUUSD.strategy === "gold-breakout-retest"
+    ) {
+      delete lockedSignals.XAUUSD;
+    }
     if (typeof saveLocks === "function") {
       try {
         saveLocks();
@@ -17,6 +28,27 @@
     }
   }
 })();
+
+function isPrimaryGoldWindow() {
+  // SAST = UTC+2 — primary ~02:30–06:00 SAST
+  var h = (new Date().getUTCHours() + 2) % 24;
+  var m = new Date().getUTCMinutes();
+  if (h === 2 && m >= 30) return true;
+  if (h >= 3 && h < 6) return true;
+  return false;
+}
+
+function saveRobotOnly(sig) {
+  try {
+    localStorage.setItem(
+      "apexedge_gold_robot",
+      JSON.stringify({
+        at: Date.now(),
+        signal: sig || null
+      })
+    );
+  } catch (e) {}
+}
 
 async function scanGoldRobot() {
   var btn = document.getElementById("btn-gold-scan");
@@ -29,22 +61,11 @@ async function scanGoldRobot() {
     var data = await r.json();
     if (!data.ok) throw new Error(data.error || "Scan failed");
     renderGoldRobot(data);
-    if (data.signal && data.signal.valid && data.signal.dir && data.signal.entry) {
-      if (typeof lockedSignals !== "undefined" && typeof saveLocks === "function") {
-        lockedSignals.XAUUSD = {
-          dir: data.signal.dir,
-          entry: data.signal.entry,
-          tp: data.signal.tp,
-          partial: data.signal.partial,
-          sl: data.signal.sl,
-          lockedAt: Date.now(),
-          status: "ACTIVE",
-          strategy: "gold-breakout-retest",
-          reason: data.signal.reason
-        };
-        saveLocks();
-        if (typeof renderDailySignals === "function") renderDailySignals();
-      }
+    // Store ONLY in robot storage — never lockedSignals / day Signals
+    if (data.signal && data.signal.valid) {
+      saveRobotOnly(data.signal);
+    } else {
+      saveRobotOnly(null);
     }
   } catch (e) {
     setTextSafe("gold-reason", e.message || "Scan error");
@@ -109,6 +130,12 @@ document.addEventListener("DOMContentLoaded", function () {
     ["NAS100", "US30", "GER30"].forEach(function (s) {
       delete lockedSignals[s];
     });
+    if (
+      lockedSignals.XAUUSD &&
+      lockedSignals.XAUUSD.strategy === "gold-breakout-retest"
+    ) {
+      delete lockedSignals.XAUUSD;
+    }
     if (typeof saveLocks === "function") {
       try {
         saveLocks();
@@ -118,7 +145,19 @@ document.addEventListener("DOMContentLoaded", function () {
   if (typeof renderInstrumentTabs === "function") renderInstrumentTabs();
   if (typeof renderQuotes === "function") renderQuotes();
   if (typeof renderDailySignals === "function") renderDailySignals();
+
   var btn = document.getElementById("btn-gold-scan");
   if (btn) btn.addEventListener("click", scanGoldRobot);
-  setTimeout(scanGoldRobot, 2500);
+
+  // Auto-scan ONLY inside primary 03:00 SAST window — never during the day
+  if (isPrimaryGoldWindow()) {
+    setTimeout(scanGoldRobot, 3000);
+  } else {
+    setTextSafe(
+      "gold-reason",
+      "Outside 03:00 SAST window. Day trading → use Signals tab (momentum). Tap Scan only if you want a manual robot check."
+    );
+    setTextSafe("gold-phase", "IDLE (day)");
+    setTextSafe("gold-window", "Use robot near 03:00 SAST");
+  }
 });
