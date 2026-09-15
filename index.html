@@ -83,7 +83,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div>
 <div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Gold robot · 03:00 SAST</div>
 <div class="font-bold text-lg">XAUUSD · 4H→1H→15M→5M</div>
-<p class="text-xs text-muted mt-1">Breakout & retest only. Does not touch day Signals.</p>
+<p class="text-xs text-muted mt-1">Idle during the day. Auto-scan only ~03:00 SAST.</p>
 </div>
 <button type="button" id="btn-gold-scan" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded h-fit">Scan now</button>
 </div>
@@ -94,12 +94,12 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">1H structure</div><div class="font-semibold" id="gold-bias1">—</div></div>
 </div>
 <div class="mb-3"><div class="text-[9px] text-muted uppercase mb-1">Areas of interest</div><div class="text-xs mono text-gray-300" id="gold-aoi">—</div></div>
-<div id="gold-signal-box" class="rounded-md border border-border p-3 bg-black/40">
+<div id="gold-signal-box" class="rounded-md border border-border p-3 bg-black/40 mb-3">
 <div class="flex justify-between items-start mb-2">
-<div class="text-lg font-bold" id="gold-dir">WATCH</div>
+<div class="text-lg font-bold" id="gold-dir">IDLE</div>
 <div class="text-xs text-muted mono" id="gold-score">—</div>
 </div>
-<p class="text-sm text-gray-300 mb-3" id="gold-reason">Primary window ~03:00 SAST. Day gold → Signals tab.</p>
+<p class="text-sm text-gray-300 mb-3" id="gold-reason">Outside 03:00 → use Signals for day Gold.</p>
 <div class="grid grid-cols-2 gap-2 text-sm mono">
 <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Entry @</div><div id="gold-entry">—</div></div>
 <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">TP @</div><div id="gold-tp">—</div></div>
@@ -107,7 +107,14 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">SL @</div><div id="gold-sl">—</div></div>
 </div>
 </div>
-<p class="text-[10px] text-muted mt-2">Structure SL/TP from AOI + retest. Confirm on XM MT5.</p>
+<div class="border border-border rounded-md p-3 bg-black/30">
+<div class="flex justify-between items-center mb-2">
+<div class="text-[10px] uppercase text-muted">Gemini · plain English</div>
+<button type="button" id="btn-ai-gold" class="px-3 py-1 text-xs border border-border rounded">Explain with Gemini</button>
+</div>
+<pre id="ai-gold-result" class="ai-box text-sm text-gray-300">STATUS · DIRECTION · WHY · WHAT_TO_WATCH · SL/TP logic</pre>
+</div>
+<p class="text-[10px] text-muted mt-2">Confirm every level on XM MT5.</p>
 </div>
 </div>
 <div id="view-events" class="view space-y-5">
