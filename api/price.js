@@ -1,27 +1,25 @@
 /**
  * Live quotes cascade:
- * 1) MT5 gateway (PC online)
- * 2) AllTick (ALLTICK_API_KEY)
- * 3) Twelve Data (TWELVE_DATA_API_KEY)
- * Yahoo removed.
+ * 1) MT5 gateway (PC online) — best, matches XM
+ * 2) AllTick (ALLTICK_API_KEY) — gold/crypto strong on free
+ * 3) Twelve Data (TWELVE_DATA_API_KEY) — fill gaps; free tier uses ETFs for indices
  *
- * Vercel env: ALLTICK_API_KEY, TWELVE_DATA_API_KEY, MT5_GATEWAY_URL, MT5_GATEWAY_KEY
- * AllTick free tier: ~1 trade-tick request / 10s — we batch + cache.
+ * Env: ALLTICK_API_KEY, TWELVE_DATA_API_KEY, MT5_GATEWAY_URL, MT5_GATEWAY_KEY
  */
 const SYMBOLS = ["XAUUSD", "NAS100", "US30", "GER30", "BTCUSD"];
 
+// Free Twelve often blocks NDX/DJI/GDAXI — use liquid ETFs for % bias (not cash index print)
 const TWELVE_MAP = {
   XAUUSD: "XAU/USD",
-  NAS100: "NDX",
-  US30: "DJI",
-  GER30: "GDAXI",
+  NAS100: "QQQ",
+  US30: "DIA",
+  GER30: "EWG",
   BTCUSD: "BTC/USD"
 };
 
-/** Our symbol -> AllTick product codes (forex/commodity API) */
 const ALLTICK_CODES = {
   XAUUSD: ["GOLD", "XAUUSD"],
-  BTCUSD: ["BTCUSD", "BTCUSDT"],
+  BTCUSD: ["BTCUSDT", "BTCUSD"],
   NAS100: ["NAS100", "US100", "USTEC"],
   US30: ["US30", "DJ30", "DJIA"],
   GER30: ["GER40", "DE40", "GER30"]
@@ -55,10 +53,8 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
   }
   const price = parseFloat(data.close != null ? data.close : data.price);
   if (isNaN(price)) throw new Error("bad price for " + tdSym);
-  if (our === "GER30" && price < 5000) throw new Error("invalid DAX level");
-  if (our === "NAS100" && price < 5000) throw new Error("invalid NDX level");
-  if (our === "US30" && price < 10000) throw new Error("invalid DJI level");
   if (our === "XAUUSD" && (price < 1000 || price > 10000)) throw new Error("invalid gold");
+  if (our === "BTCUSD" && price < 1000) throw new Error("invalid btc");
   const prev = parseFloat(data.previous_close);
   const pct =
     data.percent_change != null
@@ -75,29 +71,29 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
     pct: pct,
     bias: biasFromPct(pct),
     feed: tdSym,
-    source: "twelvedata"
+    source: "twelvedata",
+    note:
+      our === "NAS100" || our === "US30" || our === "GER30"
+        ? "ETF proxy for bias — use MT5 for cash index price"
+        : null
   };
 }
 
-/**
- * AllTick HTTP latest trade tick (batch).
- * https://quote.alltick.co/quote-b-api/trade-tick?token=...&query=...
- */
 async function fetchAllTick(apiKey) {
   const codes = [];
-  const codeToOur = {};
   Object.keys(ALLTICK_CODES).forEach(function (our) {
     ALLTICK_CODES[our].forEach(function (code) {
       if (codes.indexOf(code) === -1) codes.push(code);
-      if (!codeToOur[code]) codeToOur[code] = our;
     });
   });
 
   const query = {
     trace: "apexedge-" + Date.now(),
-    data: { symbol_list: codes.map(function (c) {
-      return { code: c };
-    }) }
+    data: {
+      symbol_list: codes.map(function (c) {
+        return { code: c };
+      })
+    }
   };
   const q = encodeURIComponent(JSON.stringify(query));
   const url =
@@ -108,7 +104,7 @@ async function fetchAllTick(apiKey) {
 
   const r = await fetch(url, { headers: { Accept: "application/json" } });
   const data = await r.json();
-  if (r.status === 429) throw new Error("AllTick rate limit");
+  if (r.status === 429) throw new Error("AllTick rate limit (wait ~10s)");
   if (!r.ok || (data && data.ret && data.ret !== 200)) {
     throw new Error(
       (data && (data.msg || data.message)) || "AllTick HTTP " + r.status
@@ -134,7 +130,7 @@ async function fetchAllTick(apiKey) {
       }
     }
     if (!tick || tick.price == null) {
-      out[our] = { ok: false, error: "no tick", source: "alltick" };
+      out[our] = { ok: false, error: "no tick on plan", source: "alltick" };
       return;
     }
     var price = parseFloat(tick.price);
@@ -205,21 +201,9 @@ async function fetchMt5Gateway(baseUrl, key) {
   }
 }
 
-function mergeQuotes(primary, fill) {
-  const out = Object.assign({}, primary);
-  SYMBOLS.forEach(function (s) {
-    if (!out[s] || !out[s].ok) {
-      if (fill[s] && fill[s].ok) out[s] = fill[s];
-      else if (!out[s]) out[s] = fill[s] || { ok: false, error: "no data" };
-    }
-  });
-  return out;
-}
-
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  // AllTick free: 1 req / 10s — cache helps
   res.setHeader("Cache-Control", "s-maxage=15, stale-while-revalidate=30");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
@@ -238,7 +222,6 @@ module.exports = async function handler(req, res) {
   const mt5Key = (process.env.MT5_GATEWAY_KEY || "").trim();
 
   try {
-    // 1) MT5
     if (mt5Url && mt5Key) {
       try {
         const quotes = await fetchMt5Gateway(mt5Url, mt5Key);
@@ -258,7 +241,6 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // 2) AllTick
     var quotes = {};
     var provider = "none";
     if (alltickKey) {
@@ -271,24 +253,23 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    // 3) Fill gaps with Twelve Data
     if (twelveKey) {
       const missing = SYMBOLS.filter(function (s) {
         return !quotes[s] || !quotes[s].ok;
       });
-      if (missing.length) {
-        for (var i = 0; i < missing.length; i++) {
-          var sym = missing[i];
-          try {
-            quotes[sym] = await fetchTwelveOne(twelveKey, sym, TWELVE_MAP[sym]);
-          } catch (e) {
-            quotes[sym] = {
-              ok: false,
-              error: e.message || "fetch failed",
-              source: "twelvedata"
-            };
-          }
+      for (var i = 0; i < missing.length; i++) {
+        var sym = missing[i];
+        try {
+          quotes[sym] = await fetchTwelveOne(twelveKey, sym, TWELVE_MAP[sym]);
+        } catch (e) {
+          quotes[sym] = {
+            ok: false,
+            error: e.message || "fetch failed",
+            source: "twelvedata"
+          };
         }
+      }
+      if (missing.length) {
         if (provider === "none") provider = "twelvedata";
         else if (provider === "alltick") provider = "alltick+twelve";
       }
@@ -302,7 +283,7 @@ module.exports = async function handler(req, res) {
       return res.status(502).json({
         ok: false,
         error:
-          "No live quotes. Set ALLTICK_API_KEY and/or TWELVE_DATA_API_KEY on Vercel.",
+          "No live quotes. Check ALLTICK_API_KEY / TWELVE_DATA_API_KEY on Vercel.",
         provider: provider,
         quotes: quotes
       });
