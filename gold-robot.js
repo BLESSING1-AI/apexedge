@@ -1,8 +1,10 @@
 /**
- * Gold 03:00 robot — SEPARATE from day Signals.
- * Never writes to lockedSignals (day momentum).
- * Own storage: apexedge_gold_robot
+ * Gold 03:00 robot — separate from day Signals.
+ * Outside ~03:00 SAST: IDLE until you press Scan (optional manual).
+ * Gemini explains structure in plain English.
  */
+var lastGoldScan = null;
+
 (function () {
   if (typeof INSTRUMENTS !== "undefined") {
     INSTRUMENTS = [
@@ -10,7 +12,6 @@
       { symbol: "BTCUSD", name: "Bitcoin" }
     ];
   }
-  // Strip index leftovers + any robot lock that polluted day signals
   if (typeof lockedSignals !== "undefined") {
     ["NAS100", "US30", "GER30"].forEach(function (s) {
       delete lockedSignals[s];
@@ -30,7 +31,6 @@
 })();
 
 function isPrimaryGoldWindow() {
-  // SAST = UTC+2 — primary ~02:30–06:00 SAST
   var h = (new Date().getUTCHours() + 2) % 24;
   var m = new Date().getUTCMinutes();
   if (h === 2 && m >= 30) return true;
@@ -42,15 +42,41 @@ function saveRobotOnly(sig) {
   try {
     localStorage.setItem(
       "apexedge_gold_robot",
-      JSON.stringify({
-        at: Date.now(),
-        signal: sig || null
-      })
+      JSON.stringify({ at: Date.now(), signal: sig || null })
     );
   } catch (e) {}
 }
 
-async function scanGoldRobot() {
+function setTextSafe(id, v) {
+  var el = document.getElementById(id);
+  if (el) el.textContent = v;
+}
+
+function showIdleDayState() {
+  setTextSafe("gold-window", "Outside 03:00 SAST — robot idle");
+  setTextSafe("gold-phase", "IDLE (day)");
+  setTextSafe("gold-bias4", "—");
+  setTextSafe("gold-bias1", "—");
+  setTextSafe("gold-aoi", "—");
+  setTextSafe("gold-dir", "IDLE");
+  var dirEl = document.getElementById("gold-dir");
+  if (dirEl) dirEl.className = "text-lg font-bold wait";
+  setTextSafe("gold-score", "—");
+  setTextSafe(
+    "gold-reason",
+    "This tab is for ~03:00 SAST breakout/retest only. Right now use Signals for day Gold. Scan is optional (manual check)."
+  );
+  setTextSafe("gold-entry", "—");
+  setTextSafe("gold-tp", "—");
+  setTextSafe("gold-partial", "—");
+  setTextSafe("gold-sl", "—");
+}
+
+async function scanGoldRobot(force) {
+  if (!force && !isPrimaryGoldWindow()) {
+    showIdleDayState();
+    return;
+  }
   var btn = document.getElementById("btn-gold-scan");
   if (btn) {
     btn.disabled = true;
@@ -60,13 +86,10 @@ async function scanGoldRobot() {
     var r = await fetch(window.location.origin + "/api/gold-strategy");
     var data = await r.json();
     if (!data.ok) throw new Error(data.error || "Scan failed");
+    lastGoldScan = data;
     renderGoldRobot(data);
-    // Store ONLY in robot storage — never lockedSignals / day Signals
-    if (data.signal && data.signal.valid) {
-      saveRobotOnly(data.signal);
-    } else {
-      saveRobotOnly(null);
-    }
+    if (data.signal && data.signal.valid) saveRobotOnly(data.signal);
+    else saveRobotOnly(null);
   } catch (e) {
     setTextSafe("gold-reason", e.message || "Scan error");
     setTextSafe("gold-dir", "ERROR");
@@ -76,11 +99,6 @@ async function scanGoldRobot() {
       btn.textContent = "Scan now";
     }
   }
-}
-
-function setTextSafe(id, v) {
-  var el = document.getElementById(id);
-  if (el) el.textContent = v;
 }
 
 function renderGoldRobot(data) {
@@ -119,6 +137,61 @@ function renderGoldRobot(data) {
   }
 }
 
+async function runGeminiGold() {
+  var out = document.getElementById("ai-gold-result");
+  var btn = document.getElementById("btn-ai-gold");
+  if (!out) return;
+  out.textContent = "Gemini…";
+  if (btn) btn.disabled = true;
+  try {
+    if (!lastGoldScan) {
+      await scanGoldRobot(true);
+    }
+    var d = lastGoldScan || {};
+    var sig = d.signal || {};
+    var htf = d.htf || {};
+    var aoi = (htf.areasOfInterest || [])
+      .map(function (a) {
+        return a.level;
+      })
+      .join(", ");
+    var r = await fetch(window.location.origin + "/api/ai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        task: "gold_robot",
+        context: {
+          window: (d.window && d.window.label) || (isPrimaryGoldWindow() ? "primary" : "day"),
+          price: d.price,
+          bias4h: htf.bias4h,
+          bias1h: htf.bias1h,
+          aoi: aoi,
+          phase: sig.phase,
+          signal: sig.valid ? sig.dir : "no valid setup",
+          reason: sig.reason,
+          entry: sig.entry,
+          tp: sig.tp,
+          partial: sig.partial,
+          sl: sig.sl
+        }
+      })
+    });
+    var text = await r.text();
+    var data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      throw new Error("AI non-JSON");
+    }
+    if (!r.ok) throw new Error((data && (data.message || data.error)) || "Gemini failed");
+    out.textContent = (data && data.reply) || "No reply";
+  } catch (e) {
+    out.textContent = e.message || "Gemini error";
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 document.addEventListener("DOMContentLoaded", function () {
   if (typeof INSTRUMENTS !== "undefined") {
     INSTRUMENTS = [
@@ -126,38 +199,26 @@ document.addEventListener("DOMContentLoaded", function () {
       { symbol: "BTCUSD", name: "Bitcoin" }
     ];
   }
-  if (typeof lockedSignals !== "undefined") {
-    ["NAS100", "US30", "GER30"].forEach(function (s) {
-      delete lockedSignals[s];
-    });
-    if (
-      lockedSignals.XAUUSD &&
-      lockedSignals.XAUUSD.strategy === "gold-breakout-retest"
-    ) {
-      delete lockedSignals.XAUUSD;
-    }
-    if (typeof saveLocks === "function") {
-      try {
-        saveLocks();
-      } catch (e) {}
-    }
-  }
   if (typeof renderInstrumentTabs === "function") renderInstrumentTabs();
   if (typeof renderQuotes === "function") renderQuotes();
   if (typeof renderDailySignals === "function") renderDailySignals();
 
   var btn = document.getElementById("btn-gold-scan");
-  if (btn) btn.addEventListener("click", scanGoldRobot);
+  if (btn) {
+    btn.addEventListener("click", function () {
+      // Manual scan always allowed (force), but user chooses when
+      scanGoldRobot(true);
+    });
+  }
+  var aiBtn = document.getElementById("btn-ai-gold");
+  if (aiBtn) aiBtn.addEventListener("click", runGeminiGold);
 
-  // Auto-scan ONLY inside primary 03:00 SAST window — never during the day
+  // Never auto-scan outside primary window
   if (isPrimaryGoldWindow()) {
-    setTimeout(scanGoldRobot, 3000);
+    setTimeout(function () {
+      scanGoldRobot(false);
+    }, 3000);
   } else {
-    setTextSafe(
-      "gold-reason",
-      "Outside 03:00 SAST window. Day trading → use Signals tab (momentum). Tap Scan only if you want a manual robot check."
-    );
-    setTextSafe("gold-phase", "IDLE (day)");
-    setTextSafe("gold-window", "Use robot near 03:00 SAST");
+    showIdleDayState();
   }
 });
