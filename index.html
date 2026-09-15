@@ -32,7 +32,6 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
 <button type="button" data-view="goldbot" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gold 03:00</button>
 <button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
-<button type="button" data-view="open1530" class="tab-btn shrink-0 px-3 py-2.5 text-muted">15:30 NAS</button>
 <button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
 <button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
 <button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
@@ -141,33 +140,15 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <table class="w-full text-sm"><tbody id="calendar-body" class="divide-y divide-border"></tbody></table>
 </div>
 </div>
-<div id="view-open1530" class="view space-y-5">
-<div class="panel rounded-lg p-5">
-<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">Daily window · SAST</div>
-<h1 class="text-2xl font-bold mb-1">NAS100 · 15:30</h1>
-<p class="text-sm text-muted mb-4">US cash open. Treat like high-impact news.</p>
-<div class="grid grid-cols-2 gap-2 mb-4">
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Status</div><div class="font-semibold text-sm" id="nas-status">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Countdown</div><div class="font-semibold text-sm mono" id="nas-countdown">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout</div><div class="font-semibold text-sm high">HIGH</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Move</div><div class="font-semibold text-sm text-accent">80–200+ pts</div></div>
-</div>
-<div class="bg-black/50 rounded p-3 border border-border mb-3"><div class="text-[9px] uppercase text-muted">Live NAS</div><div class="text-sm font-semibold" id="nas-live-bias">Loading…</div><p class="text-xs text-muted mt-1" id="nas-plan">—</p></div>
-<div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gemini 15:30</div><button id="btn-ai-nas" class="px-3 py-1 text-xs border border-border rounded">Analyse 15:30</button></div>
-<pre id="ai-nas-result" class="ai-box text-sm text-gray-300">DIRECTION · SIZE 1 · WHEN · AFTER</pre>
-</div>
-</div>
-</div>
 <div id="view-gap" class="view">
 <div class="panel rounded-lg p-5">
 <h2 class="font-bold mb-2">Gap Trading</h2>
-<p class="text-sm text-muted mb-4">Friday close → Monday gap.</p>
+<p class="text-sm text-muted mb-4">Friday close → Monday gap (Gold / BTC).</p>
 <div class="font-semibold mb-1" id="gap-bias">Inactive</div>
 <p class="text-sm text-muted mb-4" id="gap-note">Activates Friday close.</p>
 <div class="border border-border rounded-md p-3 bg-black/30">
 <div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gap Gemini</div><button id="btn-ai-gap" class="px-3 py-1 text-xs border border-border rounded">Analyse Gap</button></div>
-<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · NAS_DIR · US30_DIR</pre>
+<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · BTC_DIR</pre>
 </div>
 </div>
 </div>
