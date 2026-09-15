@@ -1,4 +1,23 @@
-/** Gold robot client — calls /api/gold-strategy */
+/** Gold robot + force instruments to XAUUSD & BTCUSD only */
+(function () {
+  if (typeof INSTRUMENTS !== "undefined") {
+    INSTRUMENTS = [
+      { symbol: "XAUUSD", name: "Gold" },
+      { symbol: "BTCUSD", name: "Bitcoin" }
+    ];
+  }
+  if (typeof lockedSignals !== "undefined") {
+    ["NAS100", "US30", "GER30"].forEach(function (s) {
+      delete lockedSignals[s];
+    });
+    if (typeof saveLocks === "function") {
+      try {
+        saveLocks();
+      } catch (e) {}
+    }
+  }
+})();
+
 async function scanGoldRobot() {
   var btn = document.getElementById("btn-gold-scan");
   if (btn) {
@@ -10,7 +29,6 @@ async function scanGoldRobot() {
     var data = await r.json();
     if (!data.ok) throw new Error(data.error || "Scan failed");
     renderGoldRobot(data);
-    // Lock gold signal when valid retest hold
     if (data.signal && data.signal.valid && data.signal.dir && data.signal.entry) {
       if (typeof lockedSignals !== "undefined" && typeof saveLocks === "function") {
         lockedSignals.XAUUSD = {
@@ -81,8 +99,26 @@ function renderGoldRobot(data) {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
+  if (typeof INSTRUMENTS !== "undefined") {
+    INSTRUMENTS = [
+      { symbol: "XAUUSD", name: "Gold" },
+      { symbol: "BTCUSD", name: "Bitcoin" }
+    ];
+  }
+  if (typeof lockedSignals !== "undefined") {
+    ["NAS100", "US30", "GER30"].forEach(function (s) {
+      delete lockedSignals[s];
+    });
+    if (typeof saveLocks === "function") {
+      try {
+        saveLocks();
+      } catch (e) {}
+    }
+  }
+  if (typeof renderInstrumentTabs === "function") renderInstrumentTabs();
+  if (typeof renderQuotes === "function") renderQuotes();
+  if (typeof renderDailySignals === "function") renderDailySignals();
   var btn = document.getElementById("btn-gold-scan");
   if (btn) btn.addEventListener("click", scanGoldRobot);
-  // Auto-scan once after load (uses Twelve credits)
   setTimeout(scanGoldRobot, 2500);
 });
