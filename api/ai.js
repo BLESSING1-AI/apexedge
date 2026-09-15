@@ -1,5 +1,6 @@
 /**
  * ApexEdge AI — Gemini
+ * Keys: GEMINI_API_KEY or GEMINI_API_KEY_GOLD
  * Tasks: event_playbook | gap_friday | gold_robot | signal_reason
  */
 module.exports = async function handler(req, res) {
@@ -9,11 +10,16 @@ module.exports = async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
-  const key = process.env.GEMINI_API_KEY;
-  if (!key || !String(key).trim()) {
+  const key = (
+    process.env.GEMINI_API_KEY_GOLD ||
+    process.env.GEMINI_API_KEY ||
+    ""
+  ).trim();
+  if (!key) {
     return res.status(500).json({
       error: "GEMINI_API_KEY not set",
-      message: "Add GEMINI_API_KEY in Vercel Environment Variables (Production), then Redeploy."
+      message:
+        "Add GEMINI_API_KEY_GOLD or GEMINI_API_KEY in Vercel Environment Variables, then Redeploy."
     });
   }
 
@@ -33,11 +39,12 @@ module.exports = async function handler(req, res) {
 
     let system = "";
     let userText = "";
+    let maxTokens = 900;
 
     if (task === "event_playbook" || task === "event_analysis") {
       system =
-        "You are ApexEdge Event Playbook. FAKEOUT HIGH = 1 position only 30-60s before. " +
-        "After: HOLD/partials if match; reverse if fake. No markdown.";
+        "You are ApexEdge Event Playbook. Serious, direct. FAKEOUT HIGH = 1 position only 30-60s before. " +
+        "After: HOLD/partials if match; reverse if fake. No fluff. No markdown.";
       userText =
         "Event: " +
         (context.event || "Unknown") +
@@ -45,61 +52,69 @@ module.exports = async function handler(req, res) {
         (context.time || "Unknown") +
         "\nFakeout: " +
         (context.fakeout || "n/a") +
-        "\nMarkets focus: XAUUSD, BTCUSD\n\n" +
+        "\nFocus: XAUUSD, BTCUSD\n\n" +
         "Fill:\nDIRECTION_IF_STRONG:\nDIRECTION_IF_WEAK:\nFAKEOUT:\nENTRY:\nSIZE:\nAFTER_MATCH:\nAFTER_FAKE:\nMOVE:\nREASON:";
     } else if (task === "gap_friday") {
       system =
-        "You are ApexEdge Friday gap coach for Gold and Bitcoin. No markdown.";
+        "You are ApexEdge Friday gap coach for Gold and Bitcoin. Serious analysis. No fluff. No markdown.";
       userText =
         "Gold: " +
         (context.gold || "n/a") +
         "\nBTC: " +
-        (context.btc || context.nas || "n/a") +
+        (context.btc || "n/a") +
         "\n\nFill:\nGOLD_DIR:\nBTC_DIR:\nSIZE:\nENTRY:\nREASON:";
     } else if (task === "gold_robot") {
+      maxTokens = 1600;
       system =
-        "You are ApexEdge Gold 03:00 SAST coach. Strategy: 4H AOI → 1H refine → 15M break → 5M retest hold. " +
-        "SL beyond structure; Partial first AOI; TP next AOI. Be plain and clear for beginners. No markdown tables.";
+        "You are a professional XAUUSD structure analyst for ApexEdge. " +
+        "Strategy fixed: 4H areas of interest → 1H refine → 15M break confirm → 5M retest hold. " +
+        "SL must respect structure (beyond retest/broken level). Partial = first opposing AOI. TP = next AOI. " +
+        "Be thorough and serious. Do not joke. Do not pad with empty motivation. " +
+        "Write clear full sentences a trader can act on. No markdown tables. Use the line labels given.";
       userText =
-        "Explain this Gold robot scan in simple language.\n" +
+        "Analyse this Gold robot scan in depth.\n\n" +
         "Window: " +
         (context.window || "n/a") +
-        "\nPrice: " +
+        "\nLive price: " +
         (context.price || "n/a") +
         "\n4H structure: " +
         (context.bias4h || "n/a") +
         "\n1H structure: " +
         (context.bias1h || "n/a") +
-        "\nAOIs: " +
+        "\nAreas of interest (AOI): " +
         (context.aoi || "n/a") +
-        "\nPhase: " +
+        "\nEngine phase: " +
         (context.phase || "n/a") +
-        "\nSignal: " +
+        "\nEngine signal: " +
         (context.signal || "n/a") +
-        "\nReason from engine: " +
+        "\nEngine reason: " +
         (context.reason || "n/a") +
-        "\nLevels: Entry " +
+        "\nEntry: " +
         (context.entry || "—") +
-        " TP " +
-        (context.tp || "—") +
-        " Partial " +
+        " | Partial: " +
         (context.partial || "—") +
-        " SL " +
+        " | TP: " +
+        (context.tp || "—") +
+        " | SL: " +
         (context.sl || "—") +
-        "\n\nFill every line:\n" +
-        "STATUS: TRADE or WAIT or IDLE (day — use Signals tab)\n" +
+        "\n\nRespond with ALL of these sections fully filled (several sentences each where needed):\n\n" +
+        "STATUS: TRADE or WAIT or IDLE_DAY\n" +
         "DIRECTION: BUY or SELL or NONE\n" +
-        "WHY: 2-3 short sentences in plain English\n" +
-        "WHAT_TO_WATCH: what must happen next on 15M/5M\n" +
-        "ENTRY: when / at what idea\n" +
-        "SL_LOGIC: where invalidation is\n" +
-        "TP_LOGIC: partial and full target idea\n" +
-        "RISK_NOTE: one caution line";
+        "HTF_READ: what 4H and 1H structure implies right now\n" +
+        "AOI_MAP: which levels matter above and below price and why\n" +
+        "SETUP_STATE: break / retest / no setup — what is missing if WAIT\n" +
+        "ENTRY_PLAN: exact conditions before entering (15M then 5M)\n" +
+        "SL_LOGIC: where invalidation sits and why it is structure-based\n" +
+        "PARTIAL_LOGIC: first target and why\n" +
+        "TP_LOGIC: final target and why\n" +
+        "INVALIDATION: what cancels the idea completely\n" +
+        "RISK: practical caution for this specific chart state\n" +
+        "SUMMARY: 3-5 sentences final call for the trader";
     } else if (task === "signal_reason") {
-      system = "ApexEdge day bias helper. Honest. No markdown.";
+      system = "ApexEdge day bias helper. Honest and direct. No fluff.";
       userText = prompt || JSON.stringify(context);
     } else {
-      system = "You are ApexEdge Micro Intelligence. Be concise.";
+      system = "You are ApexEdge Micro Intelligence. Be concise and serious.";
       userText = prompt || context.prompt || "";
       if (!userText) return res.status(400).json({ error: "Missing prompt or task" });
     }
@@ -109,14 +124,14 @@ module.exports = async function handler(req, res) {
       "https://generativelanguage.googleapis.com/v1beta/models/" +
       model +
       ":generateContent?key=" +
-      encodeURIComponent(String(key).trim());
+      encodeURIComponent(key);
 
     const r = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: system + "\n\n" + userText }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 900 }
+        generationConfig: { temperature: 0.15, maxOutputTokens: maxTokens }
       })
     });
 
