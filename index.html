@@ -30,6 +30,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <button type="button" data-view="command" class="tab-btn active shrink-0 px-3 py-2.5 text-muted">Command</button>
 <button type="button" data-view="quotes" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Quotes</button>
 <button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
+<button type="button" data-view="goldbot" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gold 03:00</button>
 <button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
 <button type="button" data-view="open1530" class="tab-btn shrink-0 px-3 py-2.5 text-muted">15:30 NAS</button>
 <button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
@@ -61,7 +62,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 </div>
 <div id="view-quotes" class="view space-y-3">
-<p class="text-xs text-muted">Live reference prices · refreshes ~20s · use your broker for exact entry</p>
+<p class="text-xs text-muted">Live reference · XAUUSD + BTCUSD · enter on your broker</p>
 <div class="panel rounded-lg overflow-hidden">
 <div class="grid grid-cols-12 gap-1 px-3 py-2 text-[10px] uppercase text-muted border-b border-border">
 <div class="col-span-4">Symbol</div>
@@ -74,12 +75,16 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
 </div>
 <div id="view-signals" class="view space-y-4">
+<p class="text-sm text-muted">Day trading bias (momentum). Gold here is independent of the 03:00 robot.</p>
+<div class="space-y-3" id="daily-signals"></div>
+</div>
+<div id="view-goldbot" class="view space-y-4">
 <div class="panel rounded-lg p-4 border border-accent/40">
 <div class="flex flex-wrap justify-between gap-2 mb-3">
 <div>
-<div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Gold robot</div>
+<div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Gold robot · 03:00 SAST</div>
 <div class="font-bold text-lg">XAUUSD · 4H→1H→15M→5M</div>
-<p class="text-xs text-muted mt-1">PA + Breakout & Retest · primary 03:00 SAST</p>
+<p class="text-xs text-muted mt-1">Breakout & retest only. Does not touch day Signals.</p>
 </div>
 <button type="button" id="btn-gold-scan" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded h-fit">Scan now</button>
 </div>
@@ -95,18 +100,16 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="text-lg font-bold" id="gold-dir">WATCH</div>
 <div class="text-xs text-muted mono" id="gold-score">—</div>
 </div>
-<p class="text-sm text-gray-300 mb-3" id="gold-reason">Run Scan for live 4H/1H/15M/5M analysis.</p>
-<div class="grid grid-cols-2 gap-2 text-sm mono" id="gold-levels">
+<p class="text-sm text-gray-300 mb-3" id="gold-reason">Primary window ~03:00 SAST. Day gold → Signals tab.</p>
+<div class="grid grid-cols-2 gap-2 text-sm mono">
 <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Entry @</div><div id="gold-entry">—</div></div>
 <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">TP @</div><div id="gold-tp">—</div></div>
 <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Partial @</div><div id="gold-partial">—</div></div>
 <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">SL @</div><div id="gold-sl">—</div></div>
 </div>
 </div>
-<p class="text-[10px] text-muted mt-2">Needs Twelve Data OHLC. Confirm every entry on XM MT5.</p>
+<p class="text-[10px] text-muted mt-2">Structure SL/TP from AOI + retest. Confirm on XM MT5.</p>
 </div>
-<p class="text-sm text-muted">Other symbols: day momentum bias only.</p>
-<div class="space-y-3" id="daily-signals"></div>
 </div>
 <div id="view-events" class="view space-y-5">
 <div class="panel rounded-lg p-5">
