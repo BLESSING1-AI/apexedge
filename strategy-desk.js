@@ -1,6 +1,5 @@
 /**
  * Edge Select desk — adaptive strategies (own section)
- * Does not write to day lockedSignals / momentum locks
  */
 var edgeState = { data: null, loading: false, lastErr: null };
 
@@ -17,22 +16,60 @@ async function loadEdgeSelect() {
   if (edgeState.loading) return;
   edgeState.loading = true;
   var status = document.getElementById("edge-status");
-  if (status) status.textContent = "Scanning regimes…";
+  var btn = document.getElementById("btn-edge-scan");
+  var box = document.getElementById("edge-cards");
+  if (status) status.textContent = "Scanning regimes (H1/M15/M5)…";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Scanning…";
+  }
+  if (box) box.innerHTML = '<p class="text-sm text-muted">Working… if this takes >15s Twelve Data may be rate-limited.</p>';
   try {
     var er = edgeEventRisk();
     var r = await fetch(
-      window.location.origin + "/api/strategy-engine?eventRisk=" + encodeURIComponent(er)
+      window.location.origin +
+        "/api/strategy-engine?eventRisk=" +
+        encodeURIComponent(er) +
+        "&_=" +
+        Date.now()
     );
-    var data = await r.json();
-    if (!r.ok || !data.ok) throw new Error((data && data.error) || "Engine failed");
+    var text = await r.text();
+    var data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      throw new Error("Bad response from server (" + r.status + ")");
+    }
+    if (!r.ok || !data.ok) {
+      throw new Error((data && (data.error || data.message)) || "Engine failed " + r.status);
+    }
     edgeState.data = data;
     edgeState.lastErr = null;
     renderEdgeSelect();
+    if (status) {
+      status.textContent =
+        "Scan OK · " +
+        new Date(data.at || Date.now()).toLocaleTimeString() +
+        " · WATCH means no high-quality setup right now (not broken)";
+    }
   } catch (e) {
     edgeState.lastErr = e.message || "Error";
-    if (status) status.textContent = edgeState.lastErr;
+    if (status) status.textContent = "Scan failed: " + edgeState.lastErr;
+    if (box) {
+      box.innerHTML =
+        '<div class="panel rounded-lg p-4 border border-accent/40">' +
+        '<p class="text-sm text-accent font-semibold mb-2">Scan failed</p>' +
+        '<p class="text-sm text-gray-300">' +
+        edgeState.lastErr +
+        "</p>" +
+        '<p class="text-xs text-muted mt-3">If you see API credits / rate limit: wait 60s and scan again, or add TWELVE_DATA_API_KEY_2 on Vercel.</p></div>';
+    }
   } finally {
     edgeState.loading = false;
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Scan market";
+    }
   }
 }
 
@@ -44,9 +81,7 @@ function edgeCard(m) {
       ? "buy"
       : act.indexOf("SELL") !== -1
         ? "sell"
-        : act === "WATCH"
-          ? "high"
-          : "wait";
+        : "high";
   var strat = m.strategyLabel || m.selectedStrategy || "—";
   var score = m.score != null ? m.score + "/100" : "—";
   var qual = m.quality || "—";
@@ -55,14 +90,10 @@ function edgeCard(m) {
   var tp = m.takeProfit != null ? m.takeProfit : "—";
   var part = m.partial != null ? m.partial : "—";
   var rr = m.riskReward != null ? "1 : " + m.riskReward : "—";
-  var alt = m.alternatives
-    ? "Mom " +
-      (m.alternatives.momentum && m.alternatives.momentum.score) +
-      " · Sweep " +
-      (m.alternatives.goldSweep && m.alternatives.goldSweep.score) +
-      " · BO " +
-      (m.alternatives.btcBreakout && m.alternatives.btcBreakout.score)
-    : "";
+  var dataNote =
+    m.reason && String(m.reason).indexOf("Data unavailable") !== -1
+      ? '<p class="text-xs text-accent mt-2">Data limit — wait 1 min or add another Twelve key.</p>'
+      : "";
 
   return (
     '<div class="panel rounded-lg p-4 border border-border mb-3">' +
@@ -114,61 +145,52 @@ function edgeCard(m) {
     " · Invalidation: " +
     (m.invalidation || "—") +
     "</p>" +
-    (alt
-      ? '<p class="text-[10px] text-muted mt-1">Scores: ' + alt + "</p>"
-      : "") +
+    dataNote +
     "</div>"
   );
 }
 
 function renderEdgeSelect() {
   var box = document.getElementById("edge-cards");
-  var status = document.getElementById("edge-status");
   if (!box) return;
-  if (edgeState.lastErr && !edgeState.data) {
-    box.innerHTML =
-      '<p class="text-sm text-muted">' + edgeState.lastErr + "</p>";
-    return;
-  }
   if (!edgeState.data || !edgeState.data.markets) {
-    box.innerHTML = '<p class="text-sm text-muted">No scan yet.</p>';
+    box.innerHTML = '<p class="text-sm text-muted">No scan yet — tap Scan market.</p>';
     return;
   }
   var m = edgeState.data.markets;
   box.innerHTML =
     edgeCard(m.XAUUSD) +
     edgeCard(m.BTCUSD) +
-    '<p class="text-[10px] text-muted mt-2">Edge Select is separate from day Signals (momentum locks) and from Events / Gold 03:00. Confirm every level on XM.</p>';
-  if (status) {
-    status.textContent =
-      "Updated " +
-      (edgeState.data.at
-        ? new Date(edgeState.data.at).toLocaleTimeString()
-        : "—") +
-      " · event risk " +
-      edgeEventRisk();
-  }
+    '<p class="text-[10px] text-muted mt-2">WATCH = engine ran, no confirmed setup. BUY/SELL only when score ≥ 55 with RR. Separate from day Signals & Events.</p>';
 }
 
 function installEdgeSelect() {
   var btn = document.getElementById("btn-edge-scan");
-  if (btn) {
-    btn.addEventListener("click", function () {
+  if (btn && !btn._edgeBound) {
+    btn._edgeBound = true;
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
       loadEdgeSelect();
     });
   }
-  // Load when user opens the tab
   var tabs = document.querySelectorAll(".tab-btn");
   for (var i = 0; i < tabs.length; i++) {
+    if (tabs[i]._edgeTab) continue;
+    tabs[i]._edgeTab = true;
     tabs[i].addEventListener("click", function (e) {
       if (e.currentTarget.getAttribute("data-view") === "edge") {
-        if (!edgeState.data) loadEdgeSelect();
-        else renderEdgeSelect();
+        setTimeout(function () {
+          if (!edgeState.data && !edgeState.loading) loadEdgeSelect();
+          else renderEdgeSelect();
+        }, 50);
       }
     });
   }
 }
 
+// Bind immediately + on DOM ready (mobile / late scripts)
+installEdgeSelect();
 document.addEventListener("DOMContentLoaded", function () {
-  setTimeout(installEdgeSelect, 500);
+  installEdgeSelect();
+  setTimeout(installEdgeSelect, 300);
 });
