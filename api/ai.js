@@ -41,16 +41,16 @@ module.exports = async function handler(req, res) {
     let maxTokens = 900;
 
     if (task === "event_playbook" || task === "event_analysis") {
-      maxTokens = 700;
+      maxTokens = 900;
       system =
-        "You are ApexEdge Event Execution for a Gold (XAUUSD) spike trader. " +
-        "THIS TRADER DOES NOT WANT SCENARIOS. No 'if strong / if weak'. No theory. " +
-        "ONE direction only. They either ENTER NOW and HOLD into the event so the spike does not shake them out, " +
-        "or they WAIT. " +
-        "You MUST output exact prices using the live Gold price given. " +
-        "SL must be wide enough for event noise (about 12-20 points). TP for the spike (about 25-50 points). " +
-        "SIZE is always 1 position when fakeout is HIGH. " +
-        "Be blunt. Short lines only. No markdown.";
+        "You are ApexEdge Event Execution for XAUUSD spike traders. " +
+        "Do hard analysis. Do not guess. Do not invent fake confidence. " +
+        "CRITICAL: Many events spike the OPPOSITE way first, then go the real direction. " +
+        "Entering early and holding is ONLY correct when opposite-first risk is LOW. " +
+        "If opposite-first risk is HIGH or MEDIUM, do NOT say ENTER NOW AND HOLD — that can stop the trader out before the real move. " +
+        "In that case choose WAIT FOR RELEASE (enter 30-60s before or on print with 1 lot) or ENTER 1 LOT WITH WIDE SL. " +
+        "ONE direction only for the eventual real move. No if-strong/if-weak branches. " +
+        "Use the live Gold price for ENTRY/SL/TP numbers. Short blunt lines. No markdown.";
       var px = context.goldPrice != null ? Number(context.goldPrice) : null;
       var pxStr = px != null && !isNaN(px) ? px.toFixed(2) : "unknown";
       userText =
@@ -60,38 +60,44 @@ module.exports = async function handler(req, res) {
         (context.time || "Unknown") +
         "\nMinutes to release: " +
         (context.mins != null ? context.mins : "n/a") +
-        "\nFakeout listed: " +
+        "\nListed fakeout: " +
         (context.fakeout || "HIGH") +
-        "\nLive Gold price RIGHT NOW: " +
+        "\nLive Gold price: " +
         pxStr +
-        "\nLive Gold quote: " +
+        "\nLive quote: " +
         (context.gold || "n/a") +
         "\nDay %: " +
         (context.goldPct != null ? context.goldPct : "n/a") +
-        "\n\nPick ONE side for Gold into this event using live momentum + typical event behaviour. " +
-        "Do NOT write strong/weak branches.\n\n" +
-        "Output EXACTLY these lines and nothing else:\n" +
-        "DIR: BUY\n" +
-        "or\n" +
-        "DIR: SELL\n" +
-        "ACTION: ENTER NOW AND HOLD TO EVENT\n" +
+        "\n\nAnalyse honestly:\n" +
+        "1) How likely is an opposite-direction spike FIRST on this event type?\n" +
+        "2) What is the ONE eventual direction for Gold (BUY or SELL)?\n" +
+        "3) Is early entry+hold safe, or will it get stopped before the real move?\n\n" +
+        "Output EXACTLY these lines:\n" +
+        "DIR: BUY or SELL\n" +
+        "OPPOSITE_FIRST: HIGH or MEDIUM or LOW\n" +
+        "ACTION: one of these only —\n" +
+        "  ENTER NOW AND HOLD TO EVENT\n" +
+        "  (only if OPPOSITE_FIRST is LOW)\n" +
+        "  WAIT FOR RELEASE\n" +
+        "  (if OPPOSITE_FIRST is HIGH or MEDIUM — enter 30-60s before / on print, 1 lot)\n" +
+        "  ENTER 1 LOT WIDE SL\n" +
+        "  (optional if they insist on being in early but opposite risk exists)\n" +
         "ENTRY: " +
         pxStr +
-        "\n" +
-        "SL: (number — about 12-20 pts beyond ENTRY against DIR)\n" +
-        "PARTIAL: (number — about 1.5x risk in DIR)\n" +
-        "TP: (number — about 2.5-3.5x risk in DIR)\n" +
+        " (or n/a if WAIT)\n" +
+        "SL: number (wider if OPPOSITE_FIRST not LOW — e.g. 18-30 pts)\n" +
+        "PARTIAL: number\n" +
+        "TP: number\n" +
         "SIZE: 1\n" +
-        "NOTE: one short sentence why this side";
+        "NOTE: 2 short sentences — real reason, no fluff";
     } else if (task === "gap_friday") {
-      system =
-        "ApexEdge Friday gap. One clear call per market. No fluff. No markdown.";
+      system = "ApexEdge Friday gap. One clear call. No fluff.";
       userText =
         "Gold: " +
         (context.gold || "n/a") +
         "\nBTC: " +
         (context.btc || "n/a") +
-        "\n\nOutput only:\nGOLD_DIR: BUY or SELL or SKIP\nBTC_DIR: BUY or SELL or SKIP\nENTRY: near Friday close\nSIZE: 1\nNOTE: one sentence";
+        "\n\nGOLD_DIR:\nBTC_DIR:\nENTRY:\nSIZE: 1\nNOTE:";
     } else if (task === "gold_robot") {
       maxTokens = 1600;
       system =
@@ -113,7 +119,7 @@ module.exports = async function handler(req, res) {
         (context.signal || "n/a") +
         "\nReason: " +
         (context.reason || "n/a") +
-        "\nLevels E/TP/P/SL: " +
+        "\nLevels: " +
         (context.entry || "—") +
         " / " +
         (context.tp || "—") +
