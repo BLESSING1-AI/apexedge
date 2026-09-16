@@ -1,7 +1,6 @@
 /**
  * ApexEdge AI — Gemini (models/gemini-3.6-flash)
  * Keys: GEMINI_API_KEY_GOLD or GEMINI_API_KEY
- * Tasks: event_playbook | gap_friday | gold_robot | signal_reason
  */
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -42,18 +41,44 @@ module.exports = async function handler(req, res) {
     let maxTokens = 900;
 
     if (task === "event_playbook" || task === "event_analysis") {
+      maxTokens = 1200;
       system =
-        "You are ApexEdge Event Playbook. Serious, direct. FAKEOUT HIGH = 1 position only 30-60s before. " +
-        "After: HOLD/partials if match; reverse if fake. No fluff. No markdown.";
+        "You are ApexEdge Event Execution coach. The trader catches big news spikes on Gold (XAUUSD). " +
+        "Be decisive and practical. FAKEOUT HIGH = start with ONE position only 30-60 seconds before release; add only after confirm. " +
+        "Always give a clear GOLD direction for the primary scenario. " +
+        "Use MARKET for last 30-60s; use LIMIT when still early. No fluff. No markdown.";
       userText =
         "Event: " +
         (context.event || "Unknown") +
         "\nTime: " +
         (context.time || "Unknown") +
-        "\nFakeout: " +
+        "\nMinutes to event: " +
+        (context.mins != null ? context.mins : "n/a") +
+        "\nFakeout risk: " +
         (context.fakeout || "n/a") +
-        "\nFocus: XAUUSD, BTCUSD\n\n" +
-        "Fill:\nDIRECTION_IF_STRONG:\nDIRECTION_IF_WEAK:\nFAKEOUT:\nENTRY:\nSIZE:\nAFTER_MATCH:\nAFTER_FAKE:\nMOVE:\nREASON:";
+        "\nExpected move note: " +
+        (context.move || "n/a") +
+        "\nLive Gold: " +
+        (context.gold || "n/a") +
+        "\nGold price: " +
+        (context.goldPrice != null ? context.goldPrice : "n/a") +
+        "\nGold day %: " +
+        (context.goldPct != null ? context.goldPct : "n/a") +
+        "\n\nFill EVERY line:\n" +
+        "GOLD_DIR: BUY or SELL (primary lean for this event)\n" +
+        "PRIMARY_ACTION: BUY NOW or SELL NOW or BUY LIMIT or SELL LIMIT or WAIT\n" +
+        "LIMIT_PRICE: number if LIMIT, else n/a (use live gold as anchor if known)\n" +
+        "WHEN: exact timing (e.g. 30-60s before / wait print)\n" +
+        "SIZE: 1 only or controlled\n" +
+        "DIRECTION_IF_STRONG: what strong data implies for Gold\n" +
+        "DIRECTION_IF_WEAK: what weak data implies for Gold\n" +
+        "FAKEOUT: HIGH or MEDIUM or LOW\n" +
+        "AFTER_MATCH: hold / partials if spike matches GOLD_DIR\n" +
+        "AFTER_FAKE: if first spike opposite — wait exhaust then reverse\n" +
+        "SL_IDEA: structure-style stop idea in points from entry\n" +
+        "TP_IDEA: realistic spike target idea\n" +
+        "MOVE: Gold range expected\n" +
+        "REASON: 3-5 serious sentences";
     } else if (task === "gap_friday") {
       system =
         "You are ApexEdge Friday gap coach for Gold and Bitcoin. Serious analysis. No fluff. No markdown.";
@@ -67,10 +92,8 @@ module.exports = async function handler(req, res) {
       maxTokens = 1600;
       system =
         "You are a professional XAUUSD structure analyst for ApexEdge. " +
-        "Strategy fixed: 4H areas of interest → 1H refine → 15M break confirm → 5M retest hold. " +
-        "SL must respect structure (beyond retest/broken level). Partial = first opposing AOI. TP = next AOI. " +
-        "Be thorough and serious. Do not joke. Do not pad with empty motivation. " +
-        "Write clear full sentences a trader can act on. No markdown tables. Use the line labels given.";
+        "Strategy: 4H AOI → 1H refine → 15M break → 5M retest hold. " +
+        "Be thorough and serious. No markdown tables.";
       userText =
         "Analyse this Gold robot scan in depth.\n\n" +
         "Window: " +
@@ -81,35 +104,23 @@ module.exports = async function handler(req, res) {
         (context.bias4h || "n/a") +
         "\n1H structure: " +
         (context.bias1h || "n/a") +
-        "\nAreas of interest (AOI): " +
+        "\nAOIs: " +
         (context.aoi || "n/a") +
-        "\nEngine phase: " +
+        "\nPhase: " +
         (context.phase || "n/a") +
-        "\nEngine signal: " +
+        "\nSignal: " +
         (context.signal || "n/a") +
-        "\nEngine reason: " +
+        "\nReason: " +
         (context.reason || "n/a") +
-        "\nEntry: " +
+        "\nLevels: Entry " +
         (context.entry || "—") +
-        " | Partial: " +
-        (context.partial || "—") +
-        " | TP: " +
+        " TP " +
         (context.tp || "—") +
-        " | SL: " +
+        " Partial " +
+        (context.partial || "—") +
+        " SL " +
         (context.sl || "—") +
-        "\n\nRespond with ALL of these sections fully filled (several sentences each where needed):\n\n" +
-        "STATUS: TRADE or WAIT or IDLE_DAY\n" +
-        "DIRECTION: BUY or SELL or NONE\n" +
-        "HTF_READ: what 4H and 1H structure implies right now\n" +
-        "AOI_MAP: which levels matter above and below price and why\n" +
-        "SETUP_STATE: break / retest / no setup — what is missing if WAIT\n" +
-        "ENTRY_PLAN: exact conditions before entering (15M then 5M)\n" +
-        "SL_LOGIC: where invalidation sits and why it is structure-based\n" +
-        "PARTIAL_LOGIC: first target and why\n" +
-        "TP_LOGIC: final target and why\n" +
-        "INVALIDATION: what cancels the idea completely\n" +
-        "RISK: practical caution for this specific chart state\n" +
-        "SUMMARY: 3-5 sentences final call for the trader";
+        "\n\nFill:\nSTATUS:\nDIRECTION:\nHTF_READ:\nAOI_MAP:\nSETUP_STATE:\nENTRY_PLAN:\nSL_LOGIC:\nPARTIAL_LOGIC:\nTP_LOGIC:\nINVALIDATION:\nRISK:\nSUMMARY:";
     } else if (task === "signal_reason") {
       system = "ApexEdge day bias helper. Honest and direct. No fluff.";
       userText = prompt || JSON.stringify(context);
