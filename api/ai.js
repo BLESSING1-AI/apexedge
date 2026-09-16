@@ -41,70 +41,71 @@ module.exports = async function handler(req, res) {
     let maxTokens = 900;
 
     if (task === "event_playbook" || task === "event_analysis") {
-      maxTokens = 1200;
+      maxTokens = 700;
       system =
-        "You are ApexEdge Event Execution coach. The trader catches big news spikes on Gold (XAUUSD). " +
-        "Be decisive and practical. FAKEOUT HIGH = start with ONE position only 30-60 seconds before release; add only after confirm. " +
-        "Always give a clear GOLD direction for the primary scenario. " +
-        "Use MARKET for last 30-60s; use LIMIT when still early. No fluff. No markdown.";
+        "You are ApexEdge Event Execution for a Gold (XAUUSD) spike trader. " +
+        "THIS TRADER DOES NOT WANT SCENARIOS. No 'if strong / if weak'. No theory. " +
+        "ONE direction only. They either ENTER NOW and HOLD into the event so the spike does not shake them out, " +
+        "or they WAIT. " +
+        "You MUST output exact prices using the live Gold price given. " +
+        "SL must be wide enough for event noise (about 12-20 points). TP for the spike (about 25-50 points). " +
+        "SIZE is always 1 position when fakeout is HIGH. " +
+        "Be blunt. Short lines only. No markdown.";
+      var px = context.goldPrice != null ? Number(context.goldPrice) : null;
+      var pxStr = px != null && !isNaN(px) ? px.toFixed(2) : "unknown";
       userText =
         "Event: " +
         (context.event || "Unknown") +
         "\nTime: " +
         (context.time || "Unknown") +
-        "\nMinutes to event: " +
+        "\nMinutes to release: " +
         (context.mins != null ? context.mins : "n/a") +
-        "\nFakeout risk: " +
-        (context.fakeout || "n/a") +
-        "\nExpected move note: " +
-        (context.move || "n/a") +
-        "\nLive Gold: " +
+        "\nFakeout listed: " +
+        (context.fakeout || "HIGH") +
+        "\nLive Gold price RIGHT NOW: " +
+        pxStr +
+        "\nLive Gold quote: " +
         (context.gold || "n/a") +
-        "\nGold price: " +
-        (context.goldPrice != null ? context.goldPrice : "n/a") +
-        "\nGold day %: " +
+        "\nDay %: " +
         (context.goldPct != null ? context.goldPct : "n/a") +
-        "\n\nFill EVERY line:\n" +
-        "GOLD_DIR: BUY or SELL (primary lean for this event)\n" +
-        "PRIMARY_ACTION: BUY NOW or SELL NOW or BUY LIMIT or SELL LIMIT or WAIT\n" +
-        "LIMIT_PRICE: number if LIMIT, else n/a (use live gold as anchor if known)\n" +
-        "WHEN: exact timing (e.g. 30-60s before / wait print)\n" +
-        "SIZE: 1 only or controlled\n" +
-        "DIRECTION_IF_STRONG: what strong data implies for Gold\n" +
-        "DIRECTION_IF_WEAK: what weak data implies for Gold\n" +
-        "FAKEOUT: HIGH or MEDIUM or LOW\n" +
-        "AFTER_MATCH: hold / partials if spike matches GOLD_DIR\n" +
-        "AFTER_FAKE: if first spike opposite — wait exhaust then reverse\n" +
-        "SL_IDEA: structure-style stop idea in points from entry\n" +
-        "TP_IDEA: realistic spike target idea\n" +
-        "MOVE: Gold range expected\n" +
-        "REASON: 3-5 serious sentences";
+        "\n\nPick ONE side for Gold into this event using live momentum + typical event behaviour. " +
+        "Do NOT write strong/weak branches.\n\n" +
+        "Output EXACTLY these lines and nothing else:\n" +
+        "DIR: BUY\n" +
+        "or\n" +
+        "DIR: SELL\n" +
+        "ACTION: ENTER NOW AND HOLD TO EVENT\n" +
+        "ENTRY: " +
+        pxStr +
+        "\n" +
+        "SL: (number — about 12-20 pts beyond ENTRY against DIR)\n" +
+        "PARTIAL: (number — about 1.5x risk in DIR)\n" +
+        "TP: (number — about 2.5-3.5x risk in DIR)\n" +
+        "SIZE: 1\n" +
+        "NOTE: one short sentence why this side";
     } else if (task === "gap_friday") {
       system =
-        "You are ApexEdge Friday gap coach for Gold and Bitcoin. Serious analysis. No fluff. No markdown.";
+        "ApexEdge Friday gap. One clear call per market. No fluff. No markdown.";
       userText =
         "Gold: " +
         (context.gold || "n/a") +
         "\nBTC: " +
         (context.btc || "n/a") +
-        "\n\nFill:\nGOLD_DIR:\nBTC_DIR:\nSIZE:\nENTRY:\nREASON:";
+        "\n\nOutput only:\nGOLD_DIR: BUY or SELL or SKIP\nBTC_DIR: BUY or SELL or SKIP\nENTRY: near Friday close\nSIZE: 1\nNOTE: one sentence";
     } else if (task === "gold_robot") {
       maxTokens = 1600;
       system =
-        "You are a professional XAUUSD structure analyst for ApexEdge. " +
-        "Strategy: 4H AOI → 1H refine → 15M break → 5M retest hold. " +
-        "Be thorough and serious. No markdown tables.";
+        "Professional XAUUSD structure analyst. 4H→1H→15M→5M retest. Serious. No markdown tables.";
       userText =
-        "Analyse this Gold robot scan in depth.\n\n" +
         "Window: " +
         (context.window || "n/a") +
-        "\nLive price: " +
+        "\nPrice: " +
         (context.price || "n/a") +
-        "\n4H structure: " +
+        "\n4H: " +
         (context.bias4h || "n/a") +
-        "\n1H structure: " +
+        "\n1H: " +
         (context.bias1h || "n/a") +
-        "\nAOIs: " +
+        "\nAOI: " +
         (context.aoi || "n/a") +
         "\nPhase: " +
         (context.phase || "n/a") +
@@ -112,20 +113,20 @@ module.exports = async function handler(req, res) {
         (context.signal || "n/a") +
         "\nReason: " +
         (context.reason || "n/a") +
-        "\nLevels: Entry " +
+        "\nLevels E/TP/P/SL: " +
         (context.entry || "—") +
-        " TP " +
+        " / " +
         (context.tp || "—") +
-        " Partial " +
+        " / " +
         (context.partial || "—") +
-        " SL " +
+        " / " +
         (context.sl || "—") +
-        "\n\nFill:\nSTATUS:\nDIRECTION:\nHTF_READ:\nAOI_MAP:\nSETUP_STATE:\nENTRY_PLAN:\nSL_LOGIC:\nPARTIAL_LOGIC:\nTP_LOGIC:\nINVALIDATION:\nRISK:\nSUMMARY:";
+        "\n\nSTATUS:\nDIRECTION:\nHTF_READ:\nAOI_MAP:\nSETUP_STATE:\nENTRY_PLAN:\nSL_LOGIC:\nPARTIAL_LOGIC:\nTP_LOGIC:\nINVALIDATION:\nRISK:\nSUMMARY:";
     } else if (task === "signal_reason") {
-      system = "ApexEdge day bias helper. Honest and direct. No fluff.";
+      system = "Day bias helper. Direct.";
       userText = prompt || JSON.stringify(context);
     } else {
-      system = "You are ApexEdge Micro Intelligence. Be concise and serious.";
+      system = "ApexEdge. Concise.";
       userText = prompt || context.prompt || "";
       if (!userText) return res.status(400).json({ error: "Missing prompt or task" });
     }
@@ -142,7 +143,7 @@ module.exports = async function handler(req, res) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: system + "\n\n" + userText }] }],
-        generationConfig: { temperature: 0.15, maxOutputTokens: maxTokens }
+        generationConfig: { temperature: 0.1, maxOutputTokens: maxTokens }
       })
     });
 
