@@ -1,20 +1,20 @@
 /**
- * ApexEdge Event trade card
- * Shows actionable: BUY NOW / SELL NOW / BUY LIMIT @ / SELL LIMIT @ / WAIT
- * Aimed at catching news spikes the way you trade events.
+ * Event trade — one clear call after Analyse Event
+ * ENTER NOW AND HOLD TO EVENT · Entry / SL / Partial / TP numbers
  */
 var eventTradeState = {
   lastGemini: null,
-  preferredDir: null // BUY | SELL from Gemini or live
+  preferredDir: null,
+  locked: null // { dir, entry, sl, partial, tp, at, eventName }
 };
 
 function eventPhase(mins) {
   if (mins == null) return "NONE";
   if (mins > 45) return "PREPARE";
   if (mins > 5) return "GET_READY";
-  if (mins > 1) return "ARM"; // 1–5 min
-  if (mins > 0) return "ENTRY_WINDOW"; // last 60s
-  if (mins > -3) return "RELEASE"; // first minutes after
+  if (mins > 1) return "ARM";
+  if (mins > 0) return "ENTRY_WINDOW";
+  if (mins > -3) return "RELEASE";
   if (mins > -25) return "MANAGE";
   return "DONE";
 }
@@ -26,54 +26,66 @@ function goldLive() {
 
 function buildEventLevels(dir, px) {
   if (px == null || isNaN(px)) return null;
-  // Event moves are wide — SL beyond typical noise, TP targets spike extension
-  var risk = 12;
+  var risk = 15;
   var entry = Number(px);
   if (dir === "BUY") {
     return {
-      entry: entry,
-      limit: Math.round((entry - 4) * 100) / 100,
+      entry: Math.round(entry * 100) / 100,
       partial: Math.round((entry + risk * 1.5) * 100) / 100,
       tp: Math.round((entry + risk * 3) * 100) / 100,
       sl: Math.round((entry - risk) * 100) / 100
     };
   }
   return {
-    entry: entry,
-    limit: Math.round((entry + 4) * 100) / 100,
+    entry: Math.round(entry * 100) / 100,
     partial: Math.round((entry - risk * 1.5) * 100) / 100,
     tp: Math.round((entry - risk * 3) * 100) / 100,
     sl: Math.round((entry + risk) * 100) / 100
   };
 }
 
-function parseGeminiDir(text) {
-  if (!text) return null;
-  var t = String(text).toUpperCase();
-  // Prefer explicit gold lines
-  var m = t.match(/GOLD[_\\s-]*(?:DIR|ACTION|NOW)?\\s*[:\\-]?\\s*(BUY|SELL)/);
-  if (m) return m[1];
-  m = t.match(/PRIMARY[_\\s]*ACTION\\s*[:\\-]?\\s*(BUY|SELL)/);
-  if (m) return m[1];
-  m = t.match(/\\b(BUY|SELL)\\s+GOLD\\b/);
-  if (m) return m[1];
-  m = t.match(/DIRECTION_IF_STRONG\\s*[:\\-]?\\s*.*\\b(BUY|SELL)\\b/);
-  // Live momentum fallback only — not from this parse
-  if (t.indexOf("SELL GOLD") !== -1 || t.indexOf("SELL XAU") !== -1) return "SELL";
-  if (t.indexOf("BUY GOLD") !== -1 || t.indexOf("BUY XAU") !== -1) return "BUY";
-  return null;
+function lineNum(text, label) {
+  var re = new RegExp(label + "\\s*[:\\-]?\\s*([0-9]+(?:\\.[0-9]+)?)", "i");
+  var m = String(text).match(re);
+  return m ? parseFloat(m[1]) : null;
 }
 
-function resolveEventDir(lb) {
-  if (eventTradeState.preferredDir) return eventTradeState.preferredDir;
-  var g = parseGeminiDir(eventTradeState.lastGemini);
-  if (g) return g;
-  // Soft lean from live % only when close to release (not a hard call far out)
-  if (lb && lb.pct != null) {
-    if (lb.pct <= -0.25) return "SELL";
-    if (lb.pct >= 0.25) return "BUY";
+function parseEventCall(text, livePx) {
+  if (!text) return null;
+  var t = String(text);
+  var up = t.toUpperCase();
+  var dir = null;
+  var dm = up.match(/\bDIR\s*[:\-]?\s*(BUY|SELL)\b/);
+  if (dm) dir = dm[1];
+  if (!dir) {
+    if (/\bSELL\b/.test(up) && !/\bBUY\b/.test(up)) dir = "SELL";
+    else if (/\bBUY\b/.test(up)) dir = "BUY";
   }
-  return null;
+  if (!dir) return null;
+
+  var entry = lineNum(t, "ENTRY");
+  var sl = lineNum(t, "SL");
+  var tp = lineNum(t, "TP");
+  var partial = lineNum(t, "PARTIAL");
+
+  if (entry == null && livePx != null) entry = Number(livePx);
+  if (entry != null && (sl == null || tp == null || partial == null)) {
+    var built = buildEventLevels(dir, entry);
+    if (built) {
+      if (sl == null) sl = built.sl;
+      if (tp == null) tp = built.tp;
+      if (partial == null) partial = built.partial;
+    }
+  }
+  if (entry == null) return { dir: dir, entry: null, sl: null, partial: null, tp: null };
+
+  return {
+    dir: dir,
+    entry: Math.round(entry * 100) / 100,
+    sl: sl != null ? Math.round(sl * 100) / 100 : null,
+    partial: partial != null ? Math.round(partial * 100) / 100 : null,
+    tp: tp != null ? Math.round(tp * 100) / 100 : null
+  };
 }
 
 function renderEventTradeCard() {
@@ -84,100 +96,40 @@ function renderEventTradeCard() {
   var mins = typeof minutesToNextEvent === "function" ? minutesToNextEvent() : null;
   var phase = eventPhase(mins);
   var lb = goldLive();
-  var dir = resolveEventDir(lb);
-  var levels = dir && lb.price != null ? buildEventLevels(dir, lb.price) : null;
+  var L = eventTradeState.locked;
 
   var actionTitle = "WAIT";
   var actionCls = "wait";
-  var actionDetail = "Analyse Event for direction. Arm in the last minutes.";
-  var sizeLine = "—";
-  var entryLine = "—";
+  var actionDetail = "Tap Analyse Event → get one side + Entry / SL / TP. Then enter and hold into the print.";
+  var sizeLine = "SIZE: 1";
   var modeLine = "—";
+  var entryLine = "—";
 
   if (!next) {
     actionTitle = "NO EVENT";
-    actionDetail = "No upcoming high-impact event in calendar.";
-  } else if (phase === "PREPARE" || phase === "GET_READY") {
-    actionTitle = dir ? dir + " BIAS (PREPARE)" : "PREPARE";
-    actionCls = dir === "BUY" ? "buy" : dir === "SELL" ? "sell" : "high";
+    actionDetail = "No upcoming high-impact event.";
+  } else if (L && L.dir && L.entry != null) {
+    actionTitle = L.dir + " NOW";
+    actionCls = L.dir === "BUY" ? "buy" : "sell";
     actionDetail =
-      next.event +
-      " in " +
-      Math.max(0, Math.round(mins)) +
-      "m. Run Analyse Event. Do not full-size yet.";
-    sizeLine = next.fakeout === "HIGH" ? "Plan: 1 position only" : "Plan: controlled size";
-    if (dir && levels) {
-      modeLine = "LIMIT " + dir + " @ " + levels.limit;
-      entryLine =
-        "Limit @ " +
-        levels.limit +
-        " · SL " +
-        levels.sl +
-        " · TP " +
-        levels.tp;
-    }
-  } else if (phase === "ARM") {
-    actionTitle = dir ? "ARM · " + dir : "ARM · NEED DIR";
-    actionCls = dir === "BUY" ? "buy" : dir === "SELL" ? "sell" : "high";
-    actionDetail =
-      "1–5 min to release. Place limit or stand by for market order in last 30–60s.";
-    sizeLine = next.fakeout === "HIGH" ? "SIZE: 1 only" : "SIZE: controlled";
-    if (dir && levels) {
-      modeLine = "LIMIT " + dir + " @ " + levels.limit + "  or  market in window";
-      entryLine =
-        "Limit @ " +
-        levels.limit +
-        " · market ~" +
-        levels.entry +
-        " · SL " +
-        levels.sl +
-        " · Partial " +
-        levels.partial +
-        " · TP " +
-        levels.tp;
-    }
-  } else if (phase === "ENTRY_WINDOW") {
-    if (dir) {
-      actionTitle = dir + " NOW";
-      actionCls = dir === "BUY" ? "buy" : "sell";
-      actionDetail =
-        "ENTRY WINDOW (last ~60s). " +
-        (next.fakeout === "HIGH"
-          ? "One position only — fakeout risk HIGH."
-          : "Enter with plan.");
-      sizeLine = next.fakeout === "HIGH" ? "SIZE: 1 POSITION" : "SIZE: controlled / full";
-      modeLine = "MARKET " + dir + " NOW";
-      if (levels) {
-        entryLine =
-          "Entry ~ " +
-          levels.entry +
-          " · SL " +
-          levels.sl +
-          " · Partial " +
-          levels.partial +
-          " · TP " +
-          levels.tp;
-      }
-    } else {
-      actionTitle = "WINDOW · NO DIR";
-      actionCls = "high";
-      actionDetail = "Last minute — run Analyse Event NOW or skip if unclear.";
-    }
-  } else if (phase === "RELEASE") {
-    actionTitle = dir ? "HOLD / MANAGE " + dir : "MANAGE SPIKE";
-    actionCls = dir === "BUY" ? "buy" : dir === "SELL" ? "sell" : "high";
-    actionDetail =
-      "Release window. If move matches bias → hold/partials. If opposite spike → wait exhaust then reverse.";
-    sizeLine = "Do not add blindly";
-    modeLine = "MANAGE open risk";
-  } else if (phase === "MANAGE") {
-    actionTitle = "POST-EVENT";
-    actionCls = "high";
-    actionDetail = "Pullback or reverse after exhaust. Events tab playbook.";
-    modeLine = "Pullback / reverse only";
-  } else {
+      "ENTER NOW AND HOLD TO EVENT — " +
+      (next.event || "") +
+      (mins != null && mins > 0 ? " (" + Math.round(mins) + "m left)" : "");
+    modeLine = "MARKET " + L.dir + " @ " + L.entry;
+    entryLine =
+      "Entry @ " +
+      L.entry +
+      (L.sl != null ? "  ·  SL @ " + L.sl : "") +
+      (L.partial != null ? "  ·  Partial @ " + L.partial : "") +
+      (L.tp != null ? "  ·  TP @ " + L.tp : "");
+    sizeLine = "SIZE: 1 position only";
+  } else if (phase === "DONE") {
     actionTitle = "IDLE";
     actionDetail = "Event window passed.";
+  } else {
+    actionTitle = "NEED ANALYSIS";
+    actionCls = "high";
+    actionDetail = next.event + " — Analyse Event for a single clear call.";
   }
 
   var dirEl = document.getElementById("evt-action");
@@ -191,8 +143,6 @@ function renderEventTradeCard() {
   setEvt("evt-levels", entryLine);
   setEvt("evt-live", lb.detail || "—");
   setEvt("evt-phase", phase.replace(/_/g, " "));
-
-  // Mirror into classic plan fields
   setEvt("event-plan", actionTitle);
   setEvt("event-plan-text", actionDetail + (entryLine !== "—" ? " · " + entryLine : ""));
 }
@@ -207,7 +157,7 @@ async function runEventAnalyseWithTrade() {
   var btn = document.getElementById("btn-ai-event");
   var next = typeof getNextEvent === "function" ? getNextEvent() : null;
   if (!resultEl || !next) return;
-  resultEl.textContent = "Analysing event…";
+  resultEl.textContent = "Getting one clear call…";
   if (btn) btn.disabled = true;
   try {
     var lb = goldLive();
@@ -220,7 +170,7 @@ async function runEventAnalyseWithTrade() {
         context: {
           event: next.event,
           time: next.date + " " + next.time + " ET",
-          fakeout: next.fakeout,
+          fakeout: next.fakeout || "HIGH",
           move: next.move,
           mins: mins,
           gold: lb.detail,
@@ -239,9 +189,60 @@ async function runEventAnalyseWithTrade() {
     if (!r.ok) throw new Error((data && (data.message || data.error)) || "Gemini failed");
     var reply = (data && data.reply) || "No reply";
     eventTradeState.lastGemini = reply;
-    var parsed = parseGeminiDir(reply);
-    if (parsed) eventTradeState.preferredDir = parsed;
-    resultEl.textContent = reply;
+
+    var call = parseEventCall(reply, lb.price);
+    if (call && call.dir) {
+      eventTradeState.preferredDir = call.dir;
+      // Prefer live price for ENTRY so it matches what you can hit on XM
+      var entryPx = lb.price != null ? Number(lb.price) : call.entry;
+      var levels =
+        call.entry != null && call.sl != null && call.tp != null
+          ? {
+              dir: call.dir,
+              entry: entryPx != null ? Math.round(entryPx * 100) / 100 : call.entry,
+              sl: call.sl,
+              partial: call.partial,
+              tp: call.tp
+            }
+          : buildEventLevels(call.dir, entryPx || call.entry);
+      if (levels) {
+        // If we forced live entry, rebuild SL/TP from that entry
+        if (entryPx != null && Math.abs(entryPx - (call.entry || entryPx)) > 0.5) {
+          levels = buildEventLevels(call.dir, entryPx);
+        } else if (levels && entryPx != null) {
+          levels.entry = Math.round(entryPx * 100) / 100;
+        }
+        eventTradeState.locked = {
+          dir: call.dir,
+          entry: levels.entry,
+          sl: levels.sl,
+          partial: levels.partial,
+          tp: levels.tp,
+          at: Date.now(),
+          eventName: next.event
+        };
+      }
+    }
+
+    // Show only the tight block on screen
+    var L = eventTradeState.locked;
+    if (L) {
+      resultEl.textContent =
+        "DIR: " +
+        L.dir +
+        "\nACTION: ENTER NOW AND HOLD TO EVENT\nENTRY: " +
+        L.entry +
+        "\nSL: " +
+        L.sl +
+        "\nPARTIAL: " +
+        L.partial +
+        "\nTP: " +
+        L.tp +
+        "\nSIZE: 1\n\n" +
+        reply;
+    } else {
+      resultEl.textContent = reply;
+    }
     renderEventTradeCard();
   } catch (e) {
     resultEl.textContent = e.message || "Error";
