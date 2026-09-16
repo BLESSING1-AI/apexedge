@@ -1,12 +1,13 @@
 /**
  * Event trade card
- * ENTER NOW AND HOLD only when opposite-first risk is LOW
- * Otherwise WAIT FOR RELEASE or ENTER 1 LOT WIDE SL
+ * SAST countdown · auto-analyse when close · clear BUY/SELL when locked
  */
 var eventTradeState = {
   lastGemini: null,
   preferredDir: null,
-  locked: null // { dir, action, oppositeFirst, entry, sl, partial, tp, eventName, at }
+  locked: null,
+  autoRanFor: null,
+  analysing: false
 };
 
 function eventPhase(mins) {
@@ -23,6 +24,52 @@ function eventPhase(mins) {
 function goldLive() {
   if (typeof liveBias === "function") return liveBias("XAUUSD");
   return { price: null, pct: null, bias: "NEUTRAL", detail: "—" };
+}
+
+function fmtCountdown(ms) {
+  var neg = ms < 0;
+  var t = Math.abs(ms);
+  var h = Math.floor(t / 3600000);
+  var m = Math.floor((t % 3600000) / 60000);
+  var s = Math.floor((t % 60000) / 1000);
+  var str =
+    (h > 0 ? (h < 10 ? "0" : "") + h + "h " : "") +
+    (m < 10 ? "0" : "") +
+    m +
+    "m " +
+    (s < 10 ? "0" : "") +
+    s +
+    "s";
+  return neg ? "+" + str + " past" : str;
+}
+
+function updateEventCountdownSast() {
+  var next = typeof getNextEvent === "function" ? getNextEvent() : null;
+  var el = document.getElementById("event-countdown-sast");
+  var timeEl = document.getElementById("event-time");
+  if (!next) {
+    if (el) el.textContent = "—";
+    return;
+  }
+  var when = new Date(next.datetime).getTime();
+  var diff = when - Date.now();
+  // SAST = UTC+2 display of event clock
+  var sast = new Date(when + 2 * 3600000);
+  var sastStr =
+    ("0" + sast.getUTCHours()).slice(-2) +
+    ":" +
+    ("0" + sast.getUTCMinutes()).slice(-2) +
+    " SAST";
+  if (timeEl) {
+    timeEl.textContent =
+      next.date + " · " + next.time + " ET  ·  " + sastStr;
+  }
+  if (el) {
+    el.textContent =
+      diff > 0
+        ? "Countdown: " + fmtCountdown(diff) + " (to " + sastStr + ")"
+        : "Released · " + fmtCountdown(diff);
+  }
 }
 
 function buildEventLevels(dir, px, wide) {
@@ -62,19 +109,16 @@ function parseAction(text) {
   if (t.indexOf("ENTER NOW AND HOLD") !== -1) return "ENTER NOW AND HOLD TO EVENT";
   if (t.indexOf("ENTER 1 LOT WIDE") !== -1 || t.indexOf("WIDE SL") !== -1)
     return "ENTER 1 LOT WIDE SL";
-  if (t.indexOf("WAIT FOR RELEASE") !== -1 || t.indexOf("WAIT") !== -1)
-    return "WAIT FOR RELEASE";
+  if (t.indexOf("WAIT FOR RELEASE") !== -1) return "WAIT FOR RELEASE";
   return null;
 }
 
 function parseEventCall(text, livePx) {
   if (!text) return null;
   var t = String(text);
-  var up = t.toUpperCase();
-
   var dir = lineWord(t, "DIR", "BUY|SELL");
   if (!dir) {
-    var dm = up.match(/\bDIR\s*[:\-]?\s*(BUY|SELL)\b/);
+    var dm = String(text).toUpperCase().match(/\bDIR\s*[:\-]?\s*(BUY|SELL)\b/);
     if (dm) dir = dm[1];
   }
   if (!dir) return null;
@@ -85,7 +129,6 @@ function parseEventCall(text, livePx) {
     "HIGH";
 
   var action = parseAction(t);
-  // Safety: never allow ENTER NOW AND HOLD if opposite-first is HIGH/MEDIUM
   if (opposite === "HIGH" || opposite === "MEDIUM") {
     if (action === "ENTER NOW AND HOLD TO EVENT") action = "WAIT FOR RELEASE";
   }
@@ -99,7 +142,6 @@ function parseEventCall(text, livePx) {
   var sl = lineNum(t, "SL");
   var tp = lineNum(t, "TP");
   var partial = lineNum(t, "PARTIAL");
-
   if (entry == null && livePx != null) entry = Number(livePx);
   if (entry != null && (sl == null || tp == null || partial == null)) {
     var built = buildEventLevels(dir, entry, wide);
@@ -122,6 +164,7 @@ function parseEventCall(text, livePx) {
 }
 
 function renderEventTradeCard() {
+  updateEventCountdownSast();
   var card = document.getElementById("event-trade-card");
   if (!card) return;
 
@@ -131,10 +174,23 @@ function renderEventTradeCard() {
   var lb = goldLive();
   var L = eventTradeState.locked;
 
+  // Auto-analyse once when within 25 minutes if no lock yet
+  if (
+    next &&
+    mins != null &&
+    mins <= 25 &&
+    mins > -5 &&
+    !L &&
+    !eventTradeState.analysing &&
+    eventTradeState.autoRanFor !== next.event + next.datetime
+  ) {
+    eventTradeState.autoRanFor = next.event + next.datetime;
+    runEventAnalyseWithTrade();
+  }
+
   var actionTitle = "WAIT";
   var actionCls = "wait";
-  var actionDetail =
-    "Analyse Event. Only ENTER NOW AND HOLD when opposite-first risk is LOW.";
+  var actionDetail = "Tap Analyse Event (or wait — auto-runs inside 25m of release).";
   var sizeLine = "SIZE: 1";
   var modeLine = "—";
   var entryLine = "—";
@@ -143,32 +199,38 @@ function renderEventTradeCard() {
     actionTitle = "NO EVENT";
     actionDetail = "No upcoming high-impact event.";
   } else if (L && L.dir) {
-    actionTitle = L.action || L.dir;
     if (L.action && L.action.indexOf("ENTER NOW") === 0) {
+      actionTitle = L.dir + " — ENTER NOW";
       actionCls = L.dir === "BUY" ? "buy" : "sell";
       actionDetail =
-        L.dir +
-        " — hold into event. Opposite-first: " +
-        (L.oppositeFirst || "?") +
-        " (LOW = safer early entry).";
+        "Hold into event. Opposite-first: " + (L.oppositeFirst || "?") + ".";
       modeLine = "MARKET " + L.dir + (L.entry != null ? " @ " + L.entry : "");
     } else if (L.action && L.action.indexOf("WIDE") !== -1) {
+      actionTitle = L.dir + " — 1 LOT WIDE SL";
       actionCls = L.dir === "BUY" ? "buy" : "sell";
-      actionDetail =
-        "1 lot only · wide SL — opposite spike possible before real " +
-        L.dir +
-        " move.";
-      modeLine = "MARKET " + L.dir + " (wide SL)";
+      actionDetail = "Opposite spike possible — wide SL, size 1 only.";
+      modeLine = "MARKET " + L.dir;
     } else {
+      actionTitle = "WAIT → then " + L.dir;
       actionCls = "high";
-      actionTitle = "WAIT FOR RELEASE";
       actionDetail =
-        "Opposite-first risk " +
+        "Opposite-first " +
         (L.oppositeFirst || "HIGH") +
-        ". Do not early-hold — can stop you out before the real " +
-        L.dir +
-        " move. Enter 30–60s before / on print, 1 lot.";
-      modeLine = "STANDBY · then " + L.dir;
+        ". Enter 30–60s before release / on print. Size 1.";
+      modeLine =
+        mins != null && mins <= 1 && mins > 0
+          ? "ENTRY WINDOW — " + L.dir + " NOW (1 lot)"
+          : "STANDBY · " + L.dir;
+      // In last 60s escalate to actionable
+      if (mins != null && mins <= 1 && mins > 0) {
+        actionTitle = L.dir + " NOW";
+        actionCls = L.dir === "BUY" ? "buy" : "sell";
+        actionDetail = "Last ~60s — market " + L.dir + " size 1 on XM.";
+      }
+      if (mins != null && mins <= 0 && mins > -3) {
+        actionTitle = "MANAGE " + L.dir;
+        actionDetail = "Release — hold if match, reverse after exhaust if fake.";
+      }
     }
     if (L.entry != null) {
       entryLine =
@@ -178,14 +240,20 @@ function renderEventTradeCard() {
         (L.partial != null ? "  ·  Partial @ " + L.partial : "") +
         (L.tp != null ? "  ·  TP @ " + L.tp : "");
     }
-    sizeLine = "SIZE: 1";
   } else if (phase === "DONE") {
     actionTitle = "IDLE";
     actionDetail = "Event window passed.";
+  } else if (eventTradeState.analysing) {
+    actionTitle = "ANALYSING…";
+    actionCls = "high";
+    actionDetail = "Getting DIR + levels…";
   } else {
     actionTitle = "NEED ANALYSIS";
     actionCls = "high";
-    actionDetail = next.event + " — run Analyse Event for a real call.";
+    actionDetail =
+      next.event +
+      " — tap Analyse Event now" +
+      (mins != null && mins <= 25 ? " (auto also runs under 25m)" : "");
   }
 
   var dirEl = document.getElementById("evt-action");
@@ -200,7 +268,10 @@ function renderEventTradeCard() {
   setEvt("evt-live", lb.detail || "—");
   setEvt("evt-phase", phase.replace(/_/g, " "));
   setEvt("event-plan", actionTitle);
-  setEvt("event-plan-text", actionDetail + (entryLine !== "—" ? " · " + entryLine : ""));
+  setEvt(
+    "event-plan-text",
+    actionDetail + (entryLine !== "—" ? " · " + entryLine : "")
+  );
 }
 
 function setEvt(id, v) {
@@ -209,12 +280,15 @@ function setEvt(id, v) {
 }
 
 async function runEventAnalyseWithTrade() {
+  if (eventTradeState.analysing) return;
   var resultEl = document.getElementById("ai-event-result");
   var btn = document.getElementById("btn-ai-event");
   var next = typeof getNextEvent === "function" ? getNextEvent() : null;
-  if (!resultEl || !next) return;
-  resultEl.textContent = "Hard analysis…";
+  if (!next) return;
+  eventTradeState.analysing = true;
+  if (resultEl) resultEl.textContent = "Hard analysis…";
   if (btn) btn.disabled = true;
+  renderEventTradeCard();
   try {
     var lb = goldLive();
     var mins = typeof minutesToNextEvent === "function" ? minutesToNextEvent() : null;
@@ -272,32 +346,35 @@ async function runEventAnalyseWithTrade() {
     }
 
     var L = eventTradeState.locked;
-    if (L) {
-      resultEl.textContent =
-        "DIR: " +
-        L.dir +
-        "\nOPPOSITE_FIRST: " +
-        (L.oppositeFirst || "?") +
-        "\nACTION: " +
-        L.action +
-        "\nENTRY: " +
-        (L.entry != null ? L.entry : "n/a") +
-        "\nSL: " +
-        (L.sl != null ? L.sl : "n/a") +
-        "\nPARTIAL: " +
-        (L.partial != null ? L.partial : "n/a") +
-        "\nTP: " +
-        (L.tp != null ? L.tp : "n/a") +
-        "\nSIZE: 1\n\n" +
-        reply;
-    } else {
-      resultEl.textContent = reply;
+    if (resultEl) {
+      if (L) {
+        resultEl.textContent =
+          "DIR: " +
+          L.dir +
+          "\nOPPOSITE_FIRST: " +
+          (L.oppositeFirst || "?") +
+          "\nACTION: " +
+          L.action +
+          "\nENTRY: " +
+          (L.entry != null ? L.entry : "n/a") +
+          "\nSL: " +
+          (L.sl != null ? L.sl : "n/a") +
+          "\nPARTIAL: " +
+          (L.partial != null ? L.partial : "n/a") +
+          "\nTP: " +
+          (L.tp != null ? L.tp : "n/a") +
+          "\nSIZE: 1\n\n" +
+          reply;
+      } else {
+        resultEl.textContent = reply;
+      }
     }
-    renderEventTradeCard();
   } catch (e) {
-    resultEl.textContent = e.message || "Error";
+    if (resultEl) resultEl.textContent = e.message || "Error";
   } finally {
+    eventTradeState.analysing = false;
     if (btn) btn.disabled = false;
+    renderEventTradeCard();
   }
 }
 
@@ -318,7 +395,10 @@ function installEventTrade() {
     });
   }
   renderEventTradeCard();
-  setInterval(renderEventTradeCard, 5000);
+  setInterval(function () {
+    updateEventCountdownSast();
+    renderEventTradeCard();
+  }, 1000);
 }
 
 document.addEventListener("DOMContentLoaded", function () {
