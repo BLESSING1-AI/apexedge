@@ -23,16 +23,19 @@ async function loadEdgeSelect() {
     btn.disabled = true;
     btn.textContent = "Scanning…";
   }
-  if (box) box.innerHTML = '<p class="text-sm text-muted">Working… if this takes >15s Twelve Data may be rate-limited.</p>';
+  if (box) {
+    box.innerHTML =
+      '<p class="text-sm text-muted">Working… if this takes over 15s Twelve Data may be rate-limited.</p>';
+  }
   try {
     var er = edgeEventRisk();
-    var r = await fetch(
+    var url =
       window.location.origin +
-        "/api/strategy-engine?eventRisk=" +
-        encodeURIComponent(er) +
-        "&_=" +
-        Date.now()
-    );
+      "/api/strategy-engine?eventRisk=" +
+      encodeURIComponent(er) +
+      "&_=" +
+      Date.now();
+    var r = await fetch(url);
     var text = await r.text();
     var data = null;
     try {
@@ -41,7 +44,9 @@ async function loadEdgeSelect() {
       throw new Error("Bad response from server (" + r.status + ")");
     }
     if (!r.ok || !data.ok) {
-      throw new Error((data && (data.error || data.message)) || "Engine failed " + r.status);
+      throw new Error(
+        (data && (data.error || data.message)) || "Engine failed " + r.status
+      );
     }
     edgeState.data = data;
     edgeState.lastErr = null;
@@ -50,7 +55,7 @@ async function loadEdgeSelect() {
       status.textContent =
         "Scan OK · " +
         new Date(data.at || Date.now()).toLocaleTimeString() +
-        " · WATCH means no high-quality setup right now (not broken)";
+        " · WATCH = no high-quality setup (not broken)";
     }
   } catch (e) {
     edgeState.lastErr = e.message || "Error";
@@ -62,7 +67,8 @@ async function loadEdgeSelect() {
         '<p class="text-sm text-gray-300">' +
         edgeState.lastErr +
         "</p>" +
-        '<p class="text-xs text-muted mt-3">If you see API credits / rate limit: wait 60s and scan again, or add TWELVE_DATA_API_KEY_2 on Vercel.</p></div>';
+        '<p class="text-xs text-muted mt-3">Rate limit: wait 60s. Or add TWELVE_DATA_API_KEY_2 on Vercel and redeploy.</p>' +
+        "</div>";
     }
   } finally {
     edgeState.loading = false;
@@ -76,12 +82,10 @@ async function loadEdgeSelect() {
 function edgeCard(m) {
   if (!m) return "";
   var act = m.action || "WATCH";
-  var cls =
-    act.indexOf("BUY") !== -1
-      ? "buy"
-      : act.indexOf("SELL") !== -1
-        ? "sell"
-        : "high";
+  var cls = "high";
+  if (act.indexOf("BUY") !== -1) cls = "buy";
+  else if (act.indexOf("SELL") !== -1) cls = "sell";
+
   var strat = m.strategyLabel || m.selectedStrategy || "—";
   var score = m.score != null ? m.score + "/100" : "—";
   var qual = m.quality || "—";
@@ -90,107 +94,128 @@ function edgeCard(m) {
   var tp = m.takeProfit != null ? m.takeProfit : "—";
   var part = m.partial != null ? m.partial : "—";
   var rr = m.riskReward != null ? "1 : " + m.riskReward : "—";
-  var dataNote =
-    m.reason && String(m.reason).indexOf("Data unavailable") !== -1
-      ? '<p class="text-xs text-accent mt-2">Data limit — wait 1 min or add another Twelve key.</p>'
-      : "";
+  var price = m.price != null ? m.price : "—";
+  var atr = m.atr != null ? m.atr : "—";
+  var regime = m.regime || "—";
+  var why = m.whyStrategy || "—";
+  var reason = m.reason || "";
+  var inv = m.invalidation || "—";
 
-  return (
-    '<div class="panel rounded-lg p-4 border border-border mb-3">' +
-    '<div class="flex flex-wrap justify-between gap-2 mb-2">' +
-    "<div><div class=\"font-bold text-lg\">" +
-    (m.market || "") +
-    '</div><div class="text-xs text-muted">Live ' +
-    (m.price != null ? m.price : "—") +
-    " · ATR " +
-    (m.atr != null ? m.atr : "—") +
-    "</div></div>" +
-    '<div class="text-right"><div class="text-lg font-bold ' +
-    cls +
-    '">" +
-    act +
-    '</div><div class="text-[10px] text-muted">' +
-    qual +
-    " · " +
-    score +
-    "</div></div></div>" +
-    '<div class="grid grid-cols-2 gap-2 text-sm mb-3">' +
+  var dataNote = "";
+  if (reason.indexOf("Data unavailable") !== -1) {
+    dataNote =
+      '<p class="text-xs text-accent mt-2">Data limit — wait 1 min or add another Twelve key.</p>';
+  }
+
+  var html = "";
+  html += '<div class="panel rounded-lg p-4 border border-border mb-3">';
+  html += '<div class="flex flex-wrap justify-between gap-2 mb-2">';
+  html += "<div>";
+  html += '<div class="font-bold text-lg">' + (m.market || "") + "</div>";
+  html +=
+    '<div class="text-xs text-muted">Live ' + price + " · ATR " + atr + "</div>";
+  html += "</div>";
+  html += '<div class="text-right">';
+  html += '<div class="text-lg font-bold ' + cls + '">' + act + "</div>";
+  html +=
+    '<div class="text-[10px] text-muted">' + qual + " · " + score + "</div>";
+  html += "</div></div>";
+
+  html += '<div class="grid grid-cols-2 gap-2 text-sm mb-3">';
+  html +=
     '<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Strategy</div><div class="font-semibold">' +
     strat +
-    "</div></div>" +
+    "</div></div>";
+  html +=
     '<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Regime</div><div class="font-semibold">' +
-    (m.regime || "—") +
-    "</div></div>" +
+    regime +
+    "</div></div>";
+  html +=
     '<div class="bg-black/50 rounded p-2 border border-border col-span-2"><div class="text-[9px] text-muted uppercase">Why this strategy</div><div class="text-xs text-gray-300">' +
-    (m.whyStrategy || "—") +
-    "</div></div></div>" +
-    '<div class="grid grid-cols-2 gap-2 text-sm mono mb-2">' +
+    why +
+    "</div></div>";
+  html += "</div>";
+
+  html += '<div class="grid grid-cols-2 gap-2 text-sm mono mb-2">';
+  html +=
     '<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Entry @</div><div>' +
     entry +
-    "</div></div>" +
+    "</div></div>";
+  html +=
     '<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">TP @</div><div class="buy">' +
     tp +
-    "</div></div>" +
+    "</div></div>";
+  html +=
     '<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Partial @</div><div>' +
     part +
-    "</div></div>" +
+    "</div></div>";
+  html +=
     '<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">SL @</div><div class="sell">' +
     sl +
-    "</div></div></div>" +
-    '<p class="text-xs text-gray-300 mb-1">' +
-    (m.reason || "") +
-    "</p>" +
+    "</div></div>";
+  html += "</div>";
+
+  html += '<p class="text-xs text-gray-300 mb-1">' + reason + "</p>";
+  html +=
     '<p class="text-[10px] text-muted">RR ' +
     rr +
     " · Invalidation: " +
-    (m.invalidation || "—") +
-    "</p>" +
-    dataNote +
-    "</div>"
-  );
+    inv +
+    "</p>";
+  html += dataNote;
+  html += "</div>";
+  return html;
 }
 
 function renderEdgeSelect() {
   var box = document.getElementById("edge-cards");
   if (!box) return;
   if (!edgeState.data || !edgeState.data.markets) {
-    box.innerHTML = '<p class="text-sm text-muted">No scan yet — tap Scan market.</p>';
+    box.innerHTML =
+      '<p class="text-sm text-muted">No scan yet — tap Scan market.</p>';
     return;
   }
   var m = edgeState.data.markets;
   box.innerHTML =
     edgeCard(m.XAUUSD) +
     edgeCard(m.BTCUSD) +
-    '<p class="text-[10px] text-muted mt-2">WATCH = engine ran, no confirmed setup. BUY/SELL only when score ≥ 55 with RR. Separate from day Signals & Events.</p>';
+    '<p class="text-[10px] text-muted mt-2">WATCH = engine ran, no confirmed setup. BUY/SELL only when score is high enough with good RR.</p>';
 }
 
 function installEdgeSelect() {
   var btn = document.getElementById("btn-edge-scan");
   if (btn && !btn._edgeBound) {
     btn._edgeBound = true;
-    btn.addEventListener("click", function (e) {
-      e.preventDefault();
+    btn.onclick = function (e) {
+      if (e) e.preventDefault();
       loadEdgeSelect();
-    });
+    };
   }
   var tabs = document.querySelectorAll(".tab-btn");
   for (var i = 0; i < tabs.length; i++) {
     if (tabs[i]._edgeTab) continue;
     tabs[i]._edgeTab = true;
-    tabs[i].addEventListener("click", function (e) {
-      if (e.currentTarget.getAttribute("data-view") === "edge") {
+    tabs[i].addEventListener("click", function (ev) {
+      if (ev.currentTarget.getAttribute("data-view") === "edge") {
         setTimeout(function () {
           if (!edgeState.data && !edgeState.loading) loadEdgeSelect();
           else renderEdgeSelect();
-        }, 50);
+        }, 80);
       }
     });
   }
 }
 
-// Bind immediately + on DOM ready (mobile / late scripts)
+// Global for inline HTML fallback
+window.loadEdgeSelect = loadEdgeSelect;
+
 installEdgeSelect();
-document.addEventListener("DOMContentLoaded", function () {
-  installEdgeSelect();
-  setTimeout(installEdgeSelect, 300);
-});
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", function () {
+    installEdgeSelect();
+    setTimeout(installEdgeSelect, 400);
+  });
+} else {
+  setTimeout(installEdgeSelect, 100);
+  setTimeout(installEdgeSelect, 500);
+}
