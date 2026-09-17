@@ -1,13 +1,19 @@
 {
   "manifest_version": 3,
   "name": "ApexEdge Live Market Bridge",
-  "version": "1.0.0",
-  "description": "Personal testing bridge: send authorized market ticks to your ApexEdge installation with freshness protection.",
-  "permissions": ["storage", "alarms"],
+  "version": "1.1.0",
+  "description": "Automatically collect visible live prices from pages you open and stream them to your ApexEdge installation.",
+  "permissions": ["storage", "alarms", "activeTab", "tabs"],
   "host_permissions": [
     "https://*.vercel.app/*",
     "http://127.0.0.1/*",
-    "http://localhost/*"
+    "http://localhost/*",
+    "https://*.tradingview.com/*",
+    "https://*.metatraderweb.app/*",
+    "https://trade.mql5.com/*",
+    "https://*.mql5.com/*",
+    "https://*.xm.com/*",
+    "https://*.xmtrading.com/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -16,5 +22,20 @@
   "background": {
     "service_worker": "background.js"
   },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.tradingview.com/*",
+        "https://*.metatraderweb.app/*",
+        "https://trade.mql5.com/*",
+        "https://*.mql5.com/*",
+        "https://*.xm.com/*",
+        "https://*.xmtrading.com/*"
+      ],
+      "js": ["adapters.js", "content.js"],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
   "icons": {}
 }
