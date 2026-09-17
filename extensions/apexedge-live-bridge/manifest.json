@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "ApexEdge Live Market Bridge",
+  "version": "1.0.0",
+  "description": "Personal testing bridge: send authorized market ticks to your ApexEdge installation with freshness protection.",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": [
+    "https://*.vercel.app/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ApexEdge Live Bridge"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {}
+}
