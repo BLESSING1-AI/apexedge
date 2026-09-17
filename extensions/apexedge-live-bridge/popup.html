@@ -11,24 +11,32 @@
     <div class="logo">AE</div>
     <div>
       <div class="title">Live Market Bridge</div>
-      <div class="sub">PERSONAL TESTING MODE</div>
+      <div class="sub">AUTO COLLECT · PERSONAL</div>
     </div>
   </header>
   <section class="card">
-    <div class="row between"><span class="label">Status</span><span id="conn-status" class="badge off">DISCONNECTED</span></div>
-    <div class="row between"><span class="label">Updates sent</span><span id="stat-sent" class="mono">0</span></div>
-    <div class="row between"><span class="label">Failed</span><span id="stat-failed" class="mono">0</span></div>
-    <div class="row between"><span class="label">Last sent</span><span id="stat-last" class="mono muted">—</span></div>
+    <div class="row between"><span class="label">Connection</span><span id="conn-status" class="badge off">DISCONNECTED</span></div>
+    <div class="row between"><span class="label">Collection</span><span id="collect-status" class="badge off">NOT COLLECTING</span></div>
+    <div class="row between"><span class="label">Source</span><span id="src-name" class="mono muted">—</span></div>
+    <div class="row between"><span class="label">Symbol</span><span id="sym-name" class="mono">—</span></div>
+    <div class="row between"><span class="label">Price</span><span id="price-now" class="mono">—</span></div>
+    <div class="row between"><span class="label">Last update</span><span id="last-upd" class="mono muted">—</span></div>
+    <div class="row between"><span class="label">Age</span><span id="age-ms" class="mono muted">—</span></div>
+    <div class="row between"><span class="label">Ticks sent</span><span id="stat-sent" class="mono">0</span></div>
+    <div class="row between"><span class="label">Rejected</span><span id="stat-failed" class="mono">0</span></div>
+    <div class="row between"><span class="label">Ext → server</span><span id="lat-es" class="mono muted">—</span></div>
+    <div class="row between"><span class="label">ApexEdge</span><span id="apex-status" class="badge off">OFFLINE</span></div>
     <p id="error-line" class="error"></p>
+    <p id="hint-line" class="hint">Open TradingView or MT5 Web with your symbol, then Connect + Start collecting.</p>
   </section>
   <section class="card">
     <label class="label">ApexEdge server URL</label>
     <input id="server-url" type="url" placeholder="https://apexedge-live.vercel.app" />
     <label class="label">Bridge token</label>
-    <input id="token" type="password" placeholder="Same as BRIDGE_TOKEN on Vercel" autocomplete="off" />
-    <label class="label">Symbol</label>
+    <input id="token" type="password" placeholder="BRIDGE_TOKEN" autocomplete="off" />
+    <label class="label">Preferred symbol</label>
     <select id="symbol">
-      <option value="XAUUSD">XAUUSD (Gold)</option>
+      <option value="XAUUSD">XAUUSD</option>
       <option value="BTCUSD">BTCUSD</option>
       <option value="NAS100">NAS100</option>
       <option value="US30">US30</option>
@@ -39,14 +47,18 @@
       <button id="btn-connect" class="btn primary" type="button">Connect</button>
       <button id="btn-disconnect" class="btn danger" type="button">Disconnect</button>
     </div>
-  </section>
-  <section class="card">
-    <div class="label">Manual / authorized price push</div>
-    <p class="hint">Enter the price you see on your broker/MT5. Personal testing only.</p>
-    <label class="label">Price</label>
-    <input id="price" type="number" step="any" placeholder="e.g. 4365.25" />
     <div class="btn-row">
-      <button id="btn-send" class="btn primary" type="button">Send tick now</button>
+      <button id="btn-start-collect" class="btn primary" type="button">Start collecting</button>
+      <button id="btn-stop-collect" class="btn secondary" type="button">Stop collecting</button>
+    </div>
+  </section>
+  <section class="card debug">
+    <div class="label">Manual Test Tick (debug only)</div>
+    <p class="hint">Not the normal live path.</p>
+    <label class="label">Price</label>
+    <input id="price" type="number" step="any" placeholder="debug price" />
+    <div class="btn-row">
+      <button id="btn-send" class="btn secondary" type="button">Send test tick</button>
       <button id="btn-synth" class="btn secondary" type="button">Synthetic test</button>
     </div>
   </section>
