@@ -1,25 +1,23 @@
-/**
- * ApexEdge Live Market Bridge — service worker
- */
+/** ApexEdge Live Market Bridge SW v1.1 */
 const DEFAULTS = {
   serverUrl: "https://apexedge-live.vercel.app",
   token: "",
   connected: false,
+  collecting: false,
   symbol: "XAUUSD",
-  symbolMap: { XAUUSD: "XAUUSD", BTCUSD: "BTCUSD", NAS100: "NAS100", US30: "US30", GER30: "GER30" },
-  stats: { sent: 0, failed: 0, lastError: null, lastPrice: null, lastSymbol: null, lastSentAt: null }
+  settings: { customSelectors: {} },
+  stats: { sent: 0, failed: 0, lastError: null, lastPrice: null, lastSymbol: null, lastSentAt: null, lastSource: null, lastClientReceivedAt: null, apexStatus: "OFFLINE" },
+  collector: { collecting: false, host: null, noPrice: false }
 };
-let ws = null;
-let reconnectAttempt = 0;
-let reconnectTimer = null;
+let ws = null, reconnectAttempt = 0, reconnectTimer = null;
 
 chrome.runtime.onInstalled.addListener(async () => {
   const cur = await chrome.storage.local.get(null);
   if (!cur.serverUrl) await chrome.storage.local.set(DEFAULTS);
 });
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  handleMessage(msg).then(sendResponse).catch((e) => sendResponse({ ok: false, error: e.message }));
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  handleMessage(msg, sender).then(sendResponse).catch((e) => sendResponse({ ok: false, error: e.message }));
   return true;
 });
 
@@ -27,27 +25,22 @@ async function handleMessage(msg) {
   if (!msg || !msg.type) return { ok: false, error: "bad message" };
   if (msg.type === "get_state") {
     const s = await chrome.storage.local.get(null);
-    return {
-      ok: true,
-      state: {
-        serverUrl: s.serverUrl || DEFAULTS.serverUrl,
-        hasToken: !!(s.token && String(s.token).length),
-        connected: !!s.connected,
-        symbol: s.symbol || "XAUUSD",
-        symbolMap: s.symbolMap || DEFAULTS.symbolMap,
-        stats: s.stats || DEFAULTS.stats,
-        lastTick: s.lastTick || null,
-        wsState: ws ? ws.readyState : -1
-      }
-    };
+    return { ok: true, state: {
+      serverUrl: s.serverUrl || DEFAULTS.serverUrl,
+      hasToken: !!(s.token && String(s.token).length),
+      connected: !!s.connected,
+      collecting: !!s.collecting,
+      symbol: s.symbol || "XAUUSD",
+      stats: s.stats || DEFAULTS.stats,
+      collector: s.collector || DEFAULTS.collector,
+      lastTick: s.lastTick || null,
+      wsState: ws ? ws.readyState : -1
+    }};
   }
   if (msg.type === "save_settings") {
-    const patch = {
-      serverUrl: String(msg.serverUrl || "").replace(/\/+$/, ""),
-      symbol: msg.symbol || "XAUUSD"
-    };
-    if (msg.symbolMap) patch.symbolMap = msg.symbolMap;
+    const patch = { serverUrl: String(msg.serverUrl || "").replace(/\/+$/, ""), symbol: msg.symbol || "XAUUSD" };
     if (msg.token != null && String(msg.token).length) patch.token = String(msg.token);
+    if (msg.settings) patch.settings = msg.settings;
     await chrome.storage.local.set(patch);
     return { ok: true };
   }
@@ -58,74 +51,111 @@ async function handleMessage(msg) {
     return { ok: true, connected: true };
   }
   if (msg.type === "disconnect") {
-    await chrome.storage.local.set({ connected: false });
+    await chrome.storage.local.set({ connected: false, collecting: false });
+    await broadcastCollect(false);
     closeWs();
     return { ok: true, connected: false };
   }
-  if (msg.type === "market_tick") return sendTick(msg.tick || msg);
-  if (msg.type === "synthetic_tick") {
-    return sendTick(Object.assign({}, msg.tick || msg, { source: "synthetic", mode: "synthetic" }));
+  if (msg.type === "start_collect") {
+    const s = await chrome.storage.local.get(null);
+    if (!s.connected) return { ok: false, error: "Connect first" };
+    await chrome.storage.local.set({ collecting: true, symbol: msg.symbol || s.symbol || "XAUUSD" });
+    await broadcastCollect(true);
+    return { ok: true, collecting: true };
   }
+  if (msg.type === "stop_collect") {
+    await chrome.storage.local.set({ collecting: false });
+    await broadcastCollect(false);
+    return { ok: true, collecting: false };
+  }
+  if (msg.type === "content_ready") {
+    const s = await chrome.storage.local.get(null);
+    return { ok: true, shouldCollect: !!(s.connected && s.collecting), symbol: s.symbol || "XAUUSD", settings: s.settings || {} };
+  }
+  if (msg.type === "collector_status") {
+    const prev = (await chrome.storage.local.get(["collector"])).collector || {};
+    await chrome.storage.local.set({ collector: Object.assign({}, prev, {
+      collecting: !!msg.collecting, host: msg.host || prev.host, noPrice: !!msg.noPrice,
+      lastPrice: msg.lastPrice != null ? msg.lastPrice : prev.lastPrice,
+      lastSymbol: msg.lastSymbol || prev.lastSymbol, source: msg.source || prev.source,
+      lastError: msg.sendError || msg.lastError || (msg.noPrice ? "No live price detected" : null),
+      updatedAt: Date.now()
+    })});
+    return { ok: true };
+  }
+  if (msg.type === "auto_tick" || msg.type === "market_tick") return sendTick(msg.tick || msg);
+  if (msg.type === "synthetic_tick") return sendTick(Object.assign({}, msg.tick || msg, { source: "synthetic", mode: "synthetic" }));
+  if (msg.type === "check_apex") return checkApexStatus();
   return { ok: false, error: "unknown type" };
+}
+
+async function broadcastCollect(on) {
+  const s = await chrome.storage.local.get(null);
+  try {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      if (!tab.id || !tab.url) continue;
+      try {
+        await chrome.tabs.sendMessage(tab.id, { type: on ? "start_collect" : "stop_collect", symbol: s.symbol || "XAUUSD", settings: s.settings || {} });
+      } catch (e) {}
+    }
+  } catch (e) {}
 }
 
 async function sendTick(raw) {
   const s = await chrome.storage.local.get(null);
-  if (!s.connected) return { ok: false, error: "bridge disconnected — press Connect" };
+  if (!s.connected) return { ok: false, error: "bridge disconnected" };
   const token = (s.token || "").trim();
   if (!token) return { ok: false, error: "set BRIDGE_TOKEN first" };
   const symbol = String(raw.symbol || s.symbol || "XAUUSD").toUpperCase();
   const price = Number(raw.price);
   if (!isFinite(price)) return { ok: false, error: "invalid price" };
   const payload = {
-    type: "market_tick",
-    symbol: symbol,
-    price: price,
+    type: "market_tick", symbol: symbol, price: price,
     timestamp: raw.timestamp != null ? Number(raw.timestamp) : Date.now(),
-    source: raw.source || "authorized_bridge",
-    mode: raw.mode || undefined
+    source: raw.source || "authorized_browser",
+    clientId: raw.clientId || undefined,
+    clientReceivedAt: raw.clientReceivedAt || Date.now(),
+    page: raw.page || undefined
   };
   if (raw.bid != null) payload.bid = Number(raw.bid);
   if (raw.ask != null) payload.ask = Number(raw.ask);
+  if (raw.mode) payload.mode = raw.mode;
   if (ws && ws.readyState === 1) {
-    try {
-      ws.send(JSON.stringify(payload));
-      await bumpStats(s, true, payload);
-      return { ok: true, via: "ws", tick: payload };
-    } catch (e) {}
+    try { ws.send(JSON.stringify(payload)); await bumpStats(s, true, payload); return { ok: true, via: "ws" }; } catch (e) {}
   }
   const base = (s.serverUrl || DEFAULTS.serverUrl).replace(/\/+$/, "");
   const url = base + "/api/market/bridge";
+  const t0 = Date.now();
   try {
     const r = await fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Bridge-Token": token,
-        Authorization: "Bearer " + token
-      },
+      headers: { "Content-Type": "application/json", "X-Bridge-Token": token, Authorization: "Bearer " + token },
       body: JSON.stringify(payload)
     });
     const data = await r.json().catch(() => ({}));
+    const extensionToServerMs = Date.now() - t0;
     if (!r.ok || !data.ok) {
       await bumpStats(s, false, payload, (data && data.error) || "HTTP " + r.status);
-      return { ok: false, error: (data && data.error) || "HTTP " + r.status, data };
+      return { ok: false, error: (data && data.error) || "HTTP " + r.status };
     }
-    await bumpStats(s, true, payload);
-    return { ok: true, via: "http", data };
+    await bumpStats(s, true, payload, null, extensionToServerMs);
+    checkApexStatus().catch(() => {});
+    return { ok: true, via: "http", extensionToServerMs: extensionToServerMs, data: data };
   } catch (e) {
     await bumpStats(s, false, payload, e.message);
     return { ok: false, error: e.message };
   }
 }
 
-async function bumpStats(s, ok, payload, err) {
+async function bumpStats(s, ok, payload, err, latencyMs) {
   const stats = Object.assign({}, DEFAULTS.stats, s.stats || {});
   if (ok) {
     stats.sent = (stats.sent || 0) + 1;
-    stats.lastPrice = payload.price;
-    stats.lastSymbol = payload.symbol;
-    stats.lastSentAt = Date.now();
+    stats.lastPrice = payload.price; stats.lastSymbol = payload.symbol;
+    stats.lastSentAt = Date.now(); stats.lastSource = payload.source;
+    stats.lastClientReceivedAt = payload.clientReceivedAt || null;
+    stats.lastExtensionToServerMs = latencyMs != null ? latencyMs : null;
     stats.lastError = null;
   } else {
     stats.failed = (stats.failed || 0) + 1;
@@ -137,26 +167,47 @@ async function bumpStats(s, ok, payload, err) {
   });
 }
 
+async function checkApexStatus() {
+  const s = await chrome.storage.local.get(null);
+  const base = (s.serverUrl || DEFAULTS.serverUrl).replace(/\/+$/, "");
+  try {
+    const r = await fetch(base + "/api/market/bridge?_=" + Date.now());
+    const data = await r.json();
+    const stats = Object.assign({}, DEFAULTS.stats, s.stats || {});
+    if (!data || !data.ok) { stats.apexStatus = "OFFLINE"; await chrome.storage.local.set({ stats: stats }); return { ok: false, apexStatus: "OFFLINE" }; }
+    const sym = s.symbol || "XAUUSD";
+    const tick = data.ticks && data.ticks[sym];
+    if (tick && tick.status === "LIVE") stats.apexStatus = "LIVE";
+    else if (tick && tick.status === "STALE") stats.apexStatus = "STALE";
+    else if (tick) stats.apexStatus = tick.status;
+    else stats.apexStatus = "NO_TICK";
+    stats.apexAgeMs = tick ? tick.age_ms : null;
+    stats.apexPrice = tick ? tick.price : null;
+    await chrome.storage.local.set({ stats: stats });
+    return { ok: true, apexStatus: stats.apexStatus, tick: tick };
+  } catch (e) {
+    const stats = Object.assign({}, DEFAULTS.stats, s.stats || {});
+    stats.apexStatus = "OFFLINE"; stats.lastError = e.message;
+    await chrome.storage.local.set({ stats: stats });
+    return { ok: false, apexStatus: "OFFLINE", error: e.message };
+  }
+}
+
 function closeWs() {
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (ws) { try { ws.close(); } catch (e) {} ws = null; }
 }
-
 async function maybeConnectWs() {
   const s = await chrome.storage.local.get(["wsUrl", "connected", "token"]);
   if (!s.connected || !s.wsUrl) return;
   closeWs();
   try {
     ws = new WebSocket(s.wsUrl);
-    ws.onopen = () => {
-      reconnectAttempt = 0;
-      try { ws.send(JSON.stringify({ type: "auth", token: s.token })); } catch (e) {}
-    };
+    ws.onopen = () => { reconnectAttempt = 0; try { ws.send(JSON.stringify({ type: "auth", token: s.token })); } catch (e) {} };
     ws.onclose = () => { ws = null; scheduleReconnect(); };
     ws.onerror = () => {};
   } catch (e) { scheduleReconnect(); }
 }
-
 function scheduleReconnect() {
   chrome.storage.local.get(["connected"], (s) => {
     if (!s.connected) return;
@@ -164,3 +215,7 @@ function scheduleReconnect() {
     reconnectTimer = setTimeout(() => { maybeConnectWs(); }, delay);
   });
 }
+chrome.alarms.create("apex_health", { periodInMinutes: 0.25 });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "apex_health") chrome.storage.local.get(["connected"], (s) => { if (s.connected) checkApexStatus(); });
+});
