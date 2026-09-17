@@ -1,25 +1,27 @@
-# ApexEdge Live Market Bridge
+# ApexEdge Live Market Bridge v1.1
 
-Chrome extension (Manifest V3) for **personal testing**. Sends authorized market ticks to your deployed ApexEdge.
+Automatic collection of **visible** live prices from pages **you open** in desktop Chrome.
 
-## Install
+## Automated sources
 
-1. `chrome://extensions` → Developer mode
-2. Load unpacked → this folder
-3. Set Vercel env `BRIDGE_TOKEN` and redeploy
-4. Popup: server URL + token → Connect → enter MT5 price → Send tick now
+| Source | Method |
+|--------|--------|
+| TradingView chart page | Rendered DOM only (not private APIs) |
+| MT5 Web Terminal | Market Watch / quote DOM |
+| Custom CSS selectors | Your authorized page |
 
-## Server
+## NOT automated
 
-- `POST /api/market/bridge` (auth: `X-Bridge-Token`)
-- `GET /api/market/bridge` (freshness status)
-- `/api/price` cascade: **Bridge (LIVE)** → MT5 → Twelve Data
+- XM **desktop** MT5 app (not in browser)
+- Private TradingView sockets
+- Bypassing login / DRM / anti-bot
 
-Env: `BRIDGE_TOKEN`, optional `BRIDGE_STALE_MS` (default 2000), optional Upstash Redis.
+## Setup
 
-## Notes
+1. Vercel: `BRIDGE_TOKEN` + redeploy
+2. Load unpacked extension from this folder
+3. Open TradingView or MT5 Web with your symbol
+4. Connect + Start collecting
+5. Phone reads ApexEdge website Quotes
 
-- Manual authorized prices only by default (not a scraper).
-- STALE ticks are never treated as live by `/api/price`.
-- Synthetic ticks are labeled SYNTHETIC.
-- Phone reads the website; extension runs on desktop Chrome.
+When Chrome closes, ticks go STALE and `/api/price` falls back to MT5/Twelve.
