@@ -84,7 +84,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="font-bold text-lg">Adaptive strategy desk</div>
 <p class="text-xs text-muted mt-1">Regime → picks Momentum · Gold Liquidity Sweep · BTC Breakout Retest. Own section — do not mix with Events or day Signals.</p>
 </div>
-<button type="button" id="btn-edge-scan" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded h-fit">Scan market</button>
+<button type="button" id="btn-edge-scan" onclick="if(window.loadEdgeSelect){loadEdgeSelect();}return false;" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded h-fit">Scan market</button>
 </div>
 <p class="text-[10px] text-muted mb-3" id="edge-status">Tap Scan market (uses Twelve Data H1/M15/M5).</p>
 <div id="edge-cards" class="space-y-3"></div>
@@ -220,6 +220,6 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <script src="gold-robot.js"></script>
 <script src="journal.js"></script>
 <script src="event-trade.js"></script>
-<script src="strategy-desk.js"></script>
+<script src="strategy-desk.js?v=3"></script>
 </body>
 </html>
