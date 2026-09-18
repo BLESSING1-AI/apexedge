@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ApexEdge Live Market Bridge",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "description": "Automatically collect visible live prices from pages you open and stream them to your ApexEdge installation.",
   "permissions": ["storage", "alarms", "activeTab", "tabs"],
   "host_permissions": [
