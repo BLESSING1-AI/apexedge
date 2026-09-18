@@ -1,7 +1,8 @@
 ApexEdge deploy trigger
-Time: 2026-09-14 17:20 SAST
+Time: 2026-09-18 20:32 SAST
+
 Expected after this deploy:
-- Signals: live price + daily %
-- Journal: Del button on each entry
-- No Trade tab
-- /api/price returns Yahoo quotes with pct
+- Instrument tabs: XAUUSD | XAUUSD247 | BTCUSD | NAS100 | US30 | GER30
+- XAUUSD247 = Gold 24/7 (same price as XAUUSD, weekend capable)
+- Quotes list shows XAUUSD247
+- Session shows 24/7 for XAUUSD247 and BTCUSD only
