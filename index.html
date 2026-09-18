@@ -46,7 +46,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="text-right"><div class="text-[10px] text-muted uppercase">Next focus</div><div class="mono text-sm" id="countdown">—</div></div>
 </div>
 <div class="flex flex-wrap gap-2 overflow-x-auto pb-1" id="instrument-tabs"></div>
-<p class="text-[10px] text-muted mt-1">Includes <span class="text-accent font-semibold">XAUUSD247</span> (Gold 24/7 for weekends) · swipe tabs if needed</p>
+<p class="text-[10px] text-muted mt-1">Symbols: <span class="text-accent font-semibold">XAUUSD</span> · <span class="text-accent font-semibold">XAUUSD247</span> (24/7) · <span class="text-accent font-semibold">BTCUSD</span></p>
 <div class="panel rounded-lg p-4">
 <div class="flex flex-wrap justify-between gap-3 mb-4">
 <div><div class="text-[10px] uppercase text-muted">Selected</div><div class="text-xl font-bold" id="cc-symbol">XAUUSD</div><div class="text-sm text-muted" id="cc-name">Gold</div></div>
@@ -64,7 +64,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 </div>
 <div id="view-quotes" class="view space-y-3">
-<p class="text-xs text-muted">Live reference · XAUUSD · XAUUSD247 (24/7) · BTCUSD</p>
+<p class="text-xs text-muted">Live reference · XAUUSD · XAUUSD247 (24/7) · BTCUSD only</p>
 <div class="panel rounded-lg overflow-hidden">
 <div class="grid grid-cols-12 gap-1 px-3 py-2 text-[10px] uppercase text-muted border-b border-border">
 <div class="col-span-4">Symbol</div><div class="col-span-3 text-right">Price</div><div class="col-span-3 text-right">Change %</div><div class="col-span-2 text-right">Chg</div>
@@ -74,7 +74,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
 </div>
 <div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Day trading bias (momentum locks). Not the adaptive Edge Select desk.</p>
+<p class="text-sm text-muted">Day trading bias (momentum locks).</p>
 <div class="space-y-3" id="daily-signals"></div>
 </div>
 <div id="view-edge" class="view space-y-4">
@@ -83,7 +83,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div>
 <div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Edge Select</div>
 <div class="font-bold text-lg">Adaptive strategy desk</div>
-<p class="text-xs text-muted mt-1">Regime → picks Momentum · Gold Liquidity Sweep · BTC Breakout Retest.</p>
+<p class="text-xs text-muted mt-1">Gold + BTC strategies.</p>
 </div>
 <button type="button" id="btn-edge-scan" onclick="if(window.loadEdgeSelect){loadEdgeSelect();}return false;" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded h-fit">Scan market</button>
 </div>
@@ -165,7 +165,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="panel rounded-lg p-5 border border-accent/30">
 <div class="flex items-center gap-2 mb-3"><span class="w-1.5 h-1.5 rounded-full bg-accent animate-pulse"></span><span class="text-[10px] uppercase tracking-wider text-accent font-semibold">Friday gap · weekend hold</span></div>
 <h1 class="text-2xl font-bold mb-1" id="gap-title">Gap Trading</h1>
-<p class="text-sm text-muted mb-1" id="gap-window">Friday close → Monday open</p>
+<p class="text-sm text-muted mb-1" id="gap-window">Friday close → Monday open · Gold + BTC only</p>
 <p class="text-base font-semibold mono text-accent mb-4" id="gap-countdown">—</p>
 <div class="grid grid-cols-2 gap-2 mb-4">
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Phase</div><div id="gap-phase" class="font-semibold text-sm">—</div></div>
@@ -178,10 +178,9 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="text-xl font-bold mb-1" id="gap-action">WAIT</div>
 <p class="text-sm text-gray-300 mb-3" id="gap-action-detail">Tap Analyse Gap or wait for Friday window.</p>
 <div class="grid grid-cols-2 gap-2 text-sm mb-2">
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Gold</div><div class="font-semibold" id="gap-gold-dir">—</div><div class="text-[10px] mono text-muted" id="gap-gold-live">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">BTC 24/7</div><div class="font-semibold" id="gap-btc-dir">—</div><div class="text-[10px] mono text-muted" id="gap-btc-live">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">NAS100</div><div class="font-semibold" id="gap-nas-dir">—</div><div class="text-[10px] mono text-muted" id="gap-nas-live">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">US30</div><div class="font-semibold" id="gap-us30-dir">—</div><div class="text-[10px] mono text-muted" id="gap-us30-live">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">XAUUSD</div><div class="font-semibold" id="gap-gold-dir">—</div><div class="text-[10px] mono text-muted" id="gap-gold-live">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">XAUUSD247</div><div class="font-semibold" id="gap-gold247-dir">—</div><div class="text-[10px] mono text-muted" id="gap-gold247-live">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border col-span-2"><div class="text-[9px] text-muted uppercase">BTCUSD 24/7</div><div class="font-semibold" id="gap-btc-dir">—</div><div class="text-[10px] mono text-muted" id="gap-btc-live">—</div></div>
 </div>
 <p class="text-xs text-gray-300" id="gap-explain">—</p>
 </div>
@@ -191,7 +190,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 <div class="border border-border rounded-md p-3 bg-black/30">
 <div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gemini gap</div><button type="button" id="btn-ai-gap" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded">Analyse Gap</button></div>
-<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · BTC_DIR · NAS_DIR · REASON</pre>
+<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · GOLD247 · BTC · REASON</pre>
 </div>
 </div>
 </div>
@@ -219,15 +218,15 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4 text-sm">
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Trades</div><div class="font-semibold mono" id="j-count">0</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">TP</div><div class="font-semibold mono buy" id="j-wins">0 🔥</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">SL</div><div class="font-semibold mono sell" id="j-loss">0 😪</div></div>
+<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">TP</div><div class="font-semibold mono buy" id="j-wins">0</div></div>
+<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">SL</div><div class="font-semibold mono sell" id="j-loss">0</div></div>
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Win rate</div><div class="font-semibold mono" id="j-wr">—</div></div>
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Net pts</div><div class="font-semibold mono" id="j-net">0</div></div>
 </div>
 <div class="grid sm:grid-cols-2 gap-2 mb-3">
 <input id="j-symbol" placeholder="Symbol" class="bg-black border border-border rounded px-3 py-2 text-sm">
 <select id="j-dir" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>BUY</option><option>SELL</option></select>
-<select id="j-outcome" class="bg-black border border-border rounded px-3 py-2 text-sm"><option value="TP">TP 🔥</option><option value="SL">SL 😪</option></select>
+<select id="j-outcome" class="bg-black border border-border rounded px-3 py-2 text-sm"><option value="TP">TP</option><option value="SL">SL</option></select>
 <input id="j-result" placeholder="Pts" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm">
 <input id="j-reason" placeholder="Note" class="bg-black border border-border rounded px-3 py-2 text-sm sm:col-span-2">
 </div>
@@ -247,11 +246,11 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <a class="text-accent" href="https://www.tiktok.com/@blessing_2reall" target="_blank" rel="noopener">TikTok</a>
 </div>
 </footer>
-<script src="app.js?v=2472"></script>
-<script src="gap-desk.js?v=2472"></script>
-<script src="journal.js?v=2472"></script>
-<script src="strategy-desk.js?v=2472"></script>
-<script src="event-trade.js?v=2472"></script>
-<script src="gold-robot.js?v=2472"></script>
+<script src="app.js?v=2473"></script>
+<script src="gap-desk.js?v=2473"></script>
+<script src="journal.js?v=2473"></script>
+<script src="strategy-desk.js?v=2473"></script>
+<script src="event-trade.js?v=2473"></script>
+<script src="gold-robot.js?v=2473"></script>
 </body>
 </html>
