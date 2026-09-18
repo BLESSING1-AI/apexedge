@@ -2,30 +2,23 @@
  * Gold 03:00 robot — separate from day Signals.
  * Outside ~03:00 SAST: IDLE until you press Scan (optional manual).
  * Gemini explains structure in plain English.
+ * Does NOT overwrite global INSTRUMENTS (keeps XAUUSD247, NAS100, US30, GER30).
  */
 var lastGoldScan = null;
 
 (function () {
-  if (typeof INSTRUMENTS !== "undefined") {
-    INSTRUMENTS = [
-      { symbol: "XAUUSD", name: "Gold" },
-      { symbol: "BTCUSD", name: "Bitcoin" }
-    ];
-  }
+  // INSTRUMENTS owned by app.js — do not overwrite
   if (typeof lockedSignals !== "undefined") {
-    ["NAS100", "US30", "GER30"].forEach(function (s) {
-      delete lockedSignals[s];
-    });
     if (
       lockedSignals.XAUUSD &&
       lockedSignals.XAUUSD.strategy === "gold-breakout-retest"
     ) {
       delete lockedSignals.XAUUSD;
-    }
-    if (typeof saveLocks === "function") {
-      try {
-        saveLocks();
-      } catch (e) {}
+      if (typeof saveLocks === "function") {
+        try {
+          saveLocks();
+        } catch (e) {}
+      }
     }
   }
 })();
@@ -193,12 +186,7 @@ async function runGeminiGold() {
 }
 
 document.addEventListener("DOMContentLoaded", function () {
-  if (typeof INSTRUMENTS !== "undefined") {
-    INSTRUMENTS = [
-      { symbol: "XAUUSD", name: "Gold" },
-      { symbol: "BTCUSD", name: "Bitcoin" }
-    ];
-  }
+  // Do not touch INSTRUMENTS — app.js owns the full list including XAUUSD247
   if (typeof renderInstrumentTabs === "function") renderInstrumentTabs();
   if (typeof renderQuotes === "function") renderQuotes();
   if (typeof renderDailySignals === "function") renderDailySignals();
@@ -206,14 +194,12 @@ document.addEventListener("DOMContentLoaded", function () {
   var btn = document.getElementById("btn-gold-scan");
   if (btn) {
     btn.addEventListener("click", function () {
-      // Manual scan always allowed (force), but user chooses when
       scanGoldRobot(true);
     });
   }
   var aiBtn = document.getElementById("btn-ai-gold");
   if (aiBtn) aiBtn.addEventListener("click", runGeminiGold);
 
-  // Never auto-scan outside primary window
   if (isPrimaryGoldWindow()) {
     setTimeout(function () {
       scanGoldRobot(false);
