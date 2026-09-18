@@ -1,8 +1,2 @@
-ApexEdge deploy trigger
-Time: 2026-09-18 20:32 SAST
-
-Expected after this deploy:
-- Instrument tabs: XAUUSD | XAUUSD247 | BTCUSD | NAS100 | US30 | GER30
-- XAUUSD247 = Gold 24/7 (same price as XAUUSD, weekend capable)
-- Quotes list shows XAUUSD247
-- Session shows 24/7 for XAUUSD247 and BTCUSD only
+redeploy 2026-09-18 21:15 SAST
+Journal: #journal-history fix — trade history was never deleted
