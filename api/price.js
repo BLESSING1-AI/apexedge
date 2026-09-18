@@ -3,9 +3,9 @@
  * 1) ApexEdge Live Bridge (only while LIVE / fresh)
  * 2) MT5 gateway (optional)
  * 3) Twelve Data (all configured keys, tried in order)
- * 4) Coinbase public spot (BTCUSD only when Twelve fails)
+ * 4) Coinbase public spot (XAUUSD + BTCUSD when Twelve fails) — no API key
  *
- * When the bridge is offline or STALE, quotes fall through to Twelve Data automatically.
+ * When the bridge is offline or STALE, quotes fall through to Twelve, then Coinbase.
  */
 const store = require("../lib/market-store");
 const SYMBOLS = ["XAUUSD", "BTCUSD", "NAS100", "US30", "GER30"];
@@ -37,7 +37,6 @@ function collectTwelveKeys() {
     var v = (process.env[fixed[i]] || "").trim();
     if (v && keys.indexOf(v) === -1) keys.push(v);
   }
-  // Any extra env vars named TWELVE_DATA_API_KEY* / TWELVEDATA_API_KEY*
   try {
     Object.keys(process.env || {}).forEach(function (name) {
       if (!/^TWELVE_?DATA_API_KEY/i.test(name)) return;
@@ -69,15 +68,19 @@ async function fetchTwelveWithKeys(keys, our, tdSym) {
   }
   throw new Error(lastErr);
 }
-/** Public Coinbase spot — no API key. Used only when Twelve fails for BTC. */
-async function fetchCoinbaseBtc() {
-  const r = await fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot", {
+
+/**
+ * Public Coinbase spot — no API key.
+ * XAU-USD and BTC-USD both work on Coinbase public API.
+ */
+async function fetchCoinbaseSpot(ourSymbol, coinbasePair) {
+  const r = await fetch("https://api.coinbase.com/v2/prices/" + encodeURIComponent(coinbasePair) + "/spot", {
     headers: { Accept: "application/json" }
   });
   if (!r.ok) throw new Error("Coinbase HTTP " + r.status);
   const data = await r.json();
   const price = parseFloat(data && data.data && data.data.amount);
-  if (!plausible("BTCUSD", price)) throw new Error("Coinbase price out of range");
+  if (!plausible(ourSymbol, price)) throw new Error("Coinbase price out of range for " + ourSymbol);
   return {
     ok: true,
     price: price,
@@ -85,12 +88,19 @@ async function fetchCoinbaseBtc() {
     change: null,
     pct: null,
     bias: "NEUTRAL",
-    feed: "BTC-USD",
+    feed: coinbasePair,
     source: "coinbase",
     age_ms: null,
     status: "LIVE"
   };
 }
+async function fetchCoinbaseBtc() {
+  return fetchCoinbaseSpot("BTCUSD", "BTC-USD");
+}
+async function fetchCoinbaseXau() {
+  return fetchCoinbaseSpot("XAUUSD", "XAU-USD");
+}
+
 async function fetchMt5Gateway(baseUrl, key) {
   const url = baseUrl.replace(/\/+$/, "") + "/quotes";
   const controller = new AbortController();
@@ -147,7 +157,6 @@ async function fromBridge(sym) {
     (age != null && age < Math.max(store.staleMs(), 5000)) ||
     store.isLive(tick, now);
   if (!live) {
-    // STALE / offline → caller falls through to Twelve Data
     return { ok: false, error: "bridge stale", source: "bridge", price: tick.price, age_ms: age, status: tick.mode === "SYNTHETIC" || tick.status === "SYNTHETIC" ? "SYNTHETIC" : "STALE", bridge: true };
   }
   return { ok: true, price: tick.price, prevClose: null, change: null, pct: null, bias: "NEUTRAL", feed: "Live Bridge", source: "bridge", age_ms: age, status: tick.mode === "SYNTHETIC" || tick.status === "SYNTHETIC" ? "SYNTHETIC" : "LIVE", bid: tick.bid, ask: tick.ask, bridge_ts: tick.timestamp, received_at: tick.received_at };
@@ -191,7 +200,7 @@ module.exports = async function handler(req, res) {
       } catch (e) { console.warn("MT5 offline:", e.message); }
     }
 
-    // 3) Twelve Data for any symbol still missing (when bridge/MT5 not available)
+    // 3) Twelve Data for any symbol still missing
     if (keys.length) {
       for (var j = 0; j < SYMBOLS.length; j++) {
         var s2 = SYMBOLS[j];
@@ -209,11 +218,20 @@ module.exports = async function handler(req, res) {
       }
     } else {
       SYMBOLS.forEach(function (s) {
-        if (!quotes[s]) quotes[s] = { ok: false, error: "Set TWELVE_DATA_API_KEY (or TWELVE_DATA_API_KEY_) or connect Live Bridge", source: "none" };
+        if (!quotes[s]) quotes[s] = { ok: false, error: "Set TWELVE_DATA_API_KEY or connect Live Bridge", source: "none" };
       });
     }
 
-    // 4) BTC public fallback when Twelve is out of credits / failed
+    // 4) Coinbase public fallback — XAUUSD and BTCUSD (no API key)
+    if ((!quotes.XAUUSD || !quotes.XAUUSD.ok)) {
+      try {
+        quotes.XAUUSD = await fetchCoinbaseXau();
+        if (sourcesUsed.indexOf("coinbase") === -1) sourcesUsed.push("coinbase");
+      } catch (e) {
+        if (!quotes.XAUUSD) quotes.XAUUSD = { ok: false, error: e.message || "XAU fallback failed", source: "coinbase" };
+        else if (!quotes.XAUUSD.ok) quotes.XAUUSD.error = (quotes.XAUUSD.error || "") + " | coinbase: " + (e.message || "failed");
+      }
+    }
     if ((!quotes.BTCUSD || !quotes.BTCUSD.ok)) {
       try {
         quotes.BTCUSD = await fetchCoinbaseBtc();
