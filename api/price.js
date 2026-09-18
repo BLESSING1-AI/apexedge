@@ -1,8 +1,9 @@
 /**
  * Live quotes — provider cascade:
- * 1) ApexEdge Live Bridge (local memory OR HTTP GET /api/market/bridge)
+ * 1) ApexEdge Live Bridge
  * 2) MT5 gateway (optional)
  * 3) Twelve Data
+ * 4) Coinbase public spot (BTCUSD only — no key, when Twelve is exhausted)
  */
 const store = require("../lib/market-store");
 const SYMBOLS = ["XAUUSD", "BTCUSD", "NAS100", "US30", "GER30"];
@@ -44,6 +45,28 @@ async function fetchTwelveWithKeys(keys, our, tdSym) {
     try { return await fetchTwelveOne(keys[i], our, tdSym); } catch (e) { lastErr = e.message || String(e); }
   }
   throw new Error(lastErr);
+}
+/** Public Coinbase spot — no API key. Used only when Twelve fails for BTC. */
+async function fetchCoinbaseBtc() {
+  const r = await fetch("https://api.coinbase.com/v2/prices/BTC-USD/spot", {
+    headers: { Accept: "application/json" }
+  });
+  if (!r.ok) throw new Error("Coinbase HTTP " + r.status);
+  const data = await r.json();
+  const price = parseFloat(data && data.data && data.data.amount);
+  if (!plausible("BTCUSD", price)) throw new Error("Coinbase price out of range");
+  return {
+    ok: true,
+    price: price,
+    prevClose: null,
+    change: null,
+    pct: null,
+    bias: "NEUTRAL",
+    feed: "BTC-USD",
+    source: "coinbase",
+    age_ms: null,
+    status: "LIVE"
+  };
 }
 async function fetchMt5Gateway(baseUrl, key) {
   const url = baseUrl.replace(/\/+$/, "") + "/quotes";
@@ -156,9 +179,19 @@ module.exports = async function handler(req, res) {
         if (!quotes[s]) quotes[s] = { ok: false, error: "Set TWELVE_DATA_API_KEY or connect Live Bridge", source: "none" };
       });
     }
+    // BTC public fallback when Twelve is out of credits / failed
+    if ((!quotes.BTCUSD || !quotes.BTCUSD.ok)) {
+      try {
+        quotes.BTCUSD = await fetchCoinbaseBtc();
+        if (sourcesUsed.indexOf("coinbase") === -1) sourcesUsed.push("coinbase");
+      } catch (e) {
+        if (!quotes.BTCUSD) quotes.BTCUSD = { ok: false, error: e.message || "BTC fallback failed", source: "coinbase" };
+        else if (!quotes.BTCUSD.ok) quotes.BTCUSD.error = (quotes.BTCUSD.error || "") + " | coinbase: " + (e.message || "failed");
+      }
+    }
     const okCount = SYMBOLS.filter(function (s) { return quotes[s] && quotes[s].ok; }).length;
     if (!okCount) {
-      return res.status(502).json({ ok: false, error: "No valid quotes from bridge/MT5/Twelve.", provider: sourcesUsed[0] || "none", quotes: quotes });
+      return res.status(502).json({ ok: false, error: "No valid quotes from bridge/MT5/Twelve/Coinbase.", provider: sourcesUsed[0] || "none", quotes: quotes });
     }
     return res.status(200).json({ ok: true, at: new Date().toISOString(), provider: sourcesUsed[0] || "mixed", providers: sourcesUsed, quotes: quotes });
   } catch (err) {
