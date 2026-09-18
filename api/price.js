@@ -98,7 +98,7 @@ async function fromBridge(sym) {
   if (age == null && tick.age_ms != null) age = tick.age_ms;
   var live =
     tick.status === "LIVE" ||
-    (age != null && age < store.staleMs()) ||
+    (age != null && age < Math.max(store.staleMs(), 5000)) ||
     store.isLive(tick, now);
   if (!live) {
     return { ok: false, error: "bridge stale", source: "bridge", price: tick.price, age_ms: age, status: tick.mode === "SYNTHETIC" || tick.status === "SYNTHETIC" ? "SYNTHETIC" : "STALE", bridge: true };
@@ -109,7 +109,8 @@ async function fromBridge(sym) {
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Cache-Control", "s-maxage=2, stale-while-revalidate=5");
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.setHeader("Pragma", "no-cache");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
   const keys = collectTwelveKeys();
