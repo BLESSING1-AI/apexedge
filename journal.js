@@ -1,6 +1,7 @@
 /**
  * ApexEdge Trade Journal — auto-records locked-signal TP/SL hits
  * TP hit → 🔥 · SL hit → 😪 · Manual entries still supported
+ * History lives in localStorage key: apexedge_journal_v2 (never deleted by instrument changes)
  */
 var JOURNAL_KEY = "apexedge_journal_v2";
 var journalEntries = [];
@@ -136,7 +137,10 @@ function journalStats() {
 
 function renderJournal() {
   scanLocksForJournal();
-  var list = document.getElementById("journal-list");
+  // HTML uses #journal-history (not journal-list)
+  var list =
+    document.getElementById("journal-history") ||
+    document.getElementById("journal-list");
   var st = journalStats();
 
   var elCount = document.getElementById("j-count");
@@ -161,7 +165,7 @@ function renderJournal() {
 
   if (!journalEntries.length) {
     list.innerHTML =
-      '<div class="px-4 py-10 text-center text-muted text-sm">No trades yet.<br/><span class="text-xs">When a locked signal hits TP or SL it logs here automatically.</span></div>';
+      '<div class="px-4 py-10 text-center text-muted text-sm">No trades yet.<br/><span class="text-xs">When a locked signal hits TP or SL it logs here automatically. Your history is stored on this device (apexedge_journal_v2).</span></div>';
     return;
   }
 
@@ -304,7 +308,6 @@ function installJournalHooks() {
       scanLocksForJournal();
     };
   }
-  // Also poll in case signals close between renders
   setInterval(scanLocksForJournal, 15000);
 }
 
@@ -314,13 +317,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
   var addBtn = document.getElementById("btn-journal-add");
   if (addBtn) {
-    addBtn.removeEventListener("click", addJournalEntry);
     addBtn.addEventListener("click", addJournalEntry);
   }
   var clearBtn = document.getElementById("btn-journal-clear");
   if (clearBtn) clearBtn.addEventListener("click", clearJournalAll);
 
-  // Override global names used by app.js if present
   window.renderJournal = renderJournal;
   window.addJournalEntry = addJournalEntry;
 });
