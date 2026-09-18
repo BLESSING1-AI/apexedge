@@ -1,7 +1,7 @@
 /** ApexEdge Live Market Bridge SW v1.1 */
 const DEFAULTS = {
   serverUrl: "https://apexedge-live.vercel.app",
-  token: "",
+  token: "12345678@Bl",
   connected: false,
   collecting: false,
   symbol: "XAUUSD",
@@ -13,7 +13,10 @@ let ws = null, reconnectAttempt = 0, reconnectTimer = null;
 
 chrome.runtime.onInstalled.addListener(async () => {
   const cur = await chrome.storage.local.get(null);
-  if (!cur.serverUrl) await chrome.storage.local.set(DEFAULTS);
+  const patch = {};
+  if (!cur.serverUrl) Object.assign(patch, DEFAULTS);
+  if (!cur.token) patch.token = DEFAULTS.token;
+  if (Object.keys(patch).length) await chrome.storage.local.set(patch);
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -25,9 +28,10 @@ async function handleMessage(msg) {
   if (!msg || !msg.type) return { ok: false, error: "bad message" };
   if (msg.type === "get_state") {
     const s = await chrome.storage.local.get(null);
+    const tok = s.token || DEFAULTS.token;
     return { ok: true, state: {
       serverUrl: s.serverUrl || DEFAULTS.serverUrl,
-      hasToken: !!(s.token && String(s.token).length),
+      hasToken: !!(tok && String(tok).length),
       connected: !!s.connected,
       collecting: !!s.collecting,
       symbol: s.symbol || "XAUUSD",
@@ -45,6 +49,8 @@ async function handleMessage(msg) {
     return { ok: true };
   }
   if (msg.type === "connect") {
+    const s = await chrome.storage.local.get(null);
+    if (!s.token) await chrome.storage.local.set({ token: DEFAULTS.token });
     await chrome.storage.local.set({ connected: true });
     reconnectAttempt = 0;
     await maybeConnectWs();
@@ -105,7 +111,7 @@ async function broadcastCollect(on) {
 async function sendTick(raw) {
   const s = await chrome.storage.local.get(null);
   if (!s.connected) return { ok: false, error: "bridge disconnected" };
-  const token = (s.token || "").trim();
+  const token = (s.token || DEFAULTS.token || "").trim();
   if (!token) return { ok: false, error: "set BRIDGE_TOKEN first" };
   const symbol = String(raw.symbol || s.symbol || "XAUUSD").toUpperCase();
   const price = Number(raw.price);
@@ -203,7 +209,7 @@ async function maybeConnectWs() {
   closeWs();
   try {
     ws = new WebSocket(s.wsUrl);
-    ws.onopen = () => { reconnectAttempt = 0; try { ws.send(JSON.stringify({ type: "auth", token: s.token })); } catch (e) {} };
+    ws.onopen = () => { reconnectAttempt = 0; try { ws.send(JSON.stringify({ type: "auth", token: s.token || DEFAULTS.token })); } catch (e) {} };
     ws.onclose = () => { ws = null; scheduleReconnect(); };
     ws.onerror = () => {};
   } catch (e) { scheduleReconnect(); }
