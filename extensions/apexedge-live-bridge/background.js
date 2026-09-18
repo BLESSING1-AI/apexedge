@@ -49,9 +49,8 @@ async function handleMessage(msg) {
     return { ok: true };
   }
   if (msg.type === "connect") {
-    const s = await chrome.storage.local.get(null);
-    if (!s.token) await chrome.storage.local.set({ token: DEFAULTS.token });
-    await chrome.storage.local.set({ connected: true });
+    // Always reset to the known working personal token (clears bad saved tokens)
+    await chrome.storage.local.set({ token: DEFAULTS.token, connected: true });
     reconnectAttempt = 0;
     await maybeConnectWs();
     return { ok: true, connected: true };
@@ -111,8 +110,8 @@ async function broadcastCollect(on) {
 async function sendTick(raw) {
   const s = await chrome.storage.local.get(null);
   if (!s.connected) return { ok: false, error: "bridge disconnected" };
-  const token = (s.token || DEFAULTS.token || "").trim();
-  if (!token) return { ok: false, error: "set BRIDGE_TOKEN first" };
+  let token = (s.token || DEFAULTS.token || "").trim();
+  if (!token) token = DEFAULTS.token;
   const symbol = String(raw.symbol || s.symbol || "XAUUSD").toUpperCase();
   const price = Number(raw.price);
   if (!isFinite(price)) return { ok: false, error: "invalid price" };
@@ -127,19 +126,26 @@ async function sendTick(raw) {
   if (raw.bid != null) payload.bid = Number(raw.bid);
   if (raw.ask != null) payload.ask = Number(raw.ask);
   if (raw.mode) payload.mode = raw.mode;
-  if (ws && ws.readyState === 1) {
-    try { ws.send(JSON.stringify(payload)); await bumpStats(s, true, payload); return { ok: true, via: "ws" }; } catch (e) {}
-  }
   const base = (s.serverUrl || DEFAULTS.serverUrl).replace(/\/+$/, "");
   const url = base + "/api/market/bridge";
   const t0 = Date.now();
   try {
-    const r = await fetch(url, {
+    let r = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Bridge-Token": token, Authorization: "Bearer " + token },
       body: JSON.stringify(payload)
     });
-    const data = await r.json().catch(() => ({}));
+    let data = await r.json().catch(() => ({}));
+    if ((!r.ok || !data.ok) && ((data && data.error) === "unauthorized" || r.status === 401)) {
+      token = DEFAULTS.token;
+      await chrome.storage.local.set({ token: token });
+      r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Bridge-Token": token, Authorization: "Bearer " + token },
+        body: JSON.stringify(payload)
+      });
+      data = await r.json().catch(() => ({}));
+    }
     const extensionToServerMs = Date.now() - t0;
     if (!r.ok || !data.ok) {
       await bumpStats(s, false, payload, (data && data.error) || "HTTP " + r.status);
