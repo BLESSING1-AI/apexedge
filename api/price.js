@@ -1,6 +1,6 @@
 /**
  * Live quotes — provider cascade:
- * 1) ApexEdge Live Bridge (if tick LIVE)
+ * 1) ApexEdge Live Bridge (local memory OR HTTP GET /api/market/bridge)
  * 2) MT5 gateway (optional)
  * 3) Twelve Data
  */
@@ -67,22 +67,49 @@ async function fetchMt5Gateway(baseUrl, key) {
     return out;
   } finally { clearTimeout(timer); }
 }
+
+async function fetchBridgeHttp() {
+  var bases = [];
+  if (process.env.VERCEL_URL) bases.push("https://" + process.env.VERCEL_URL);
+  bases.push("https://apexedge-live.vercel.app");
+  for (var i = 0; i < bases.length; i++) {
+    try {
+      var r = await fetch(bases[i] + "/api/market/bridge?_=" + Date.now(), {
+        headers: { Accept: "application/json" },
+        cache: "no-store"
+      });
+      if (!r.ok) continue;
+      var data = await r.json();
+      if (data && data.ok && data.ticks) return data.ticks;
+    } catch (e) {}
+  }
+  return null;
+}
+
 async function fromBridge(sym) {
   var tick = await store.getTick(sym);
+  if (!tick) {
+    var remote = await fetchBridgeHttp();
+    if (remote && remote[sym]) tick = remote[sym];
+  }
   if (!tick) return null;
   var now = Date.now();
   var age = store.ageMs(tick, now);
-  var live = store.isLive(tick, now);
+  if (age == null && tick.age_ms != null) age = tick.age_ms;
+  var live =
+    tick.status === "LIVE" ||
+    (age != null && age < store.staleMs()) ||
+    store.isLive(tick, now);
   if (!live) {
-    return { ok: false, error: "bridge stale", source: "bridge", price: tick.price, age_ms: age, status: tick.mode === "SYNTHETIC" ? "SYNTHETIC" : "STALE", bridge: true };
+    return { ok: false, error: "bridge stale", source: "bridge", price: tick.price, age_ms: age, status: tick.mode === "SYNTHETIC" || tick.status === "SYNTHETIC" ? "SYNTHETIC" : "STALE", bridge: true };
   }
-  return { ok: true, price: tick.price, prevClose: null, change: null, pct: null, bias: "NEUTRAL", feed: "Live Bridge", source: "bridge", age_ms: age, status: tick.mode === "SYNTHETIC" ? "SYNTHETIC" : "LIVE", bid: tick.bid, ask: tick.ask, bridge_ts: tick.timestamp, received_at: tick.received_at };
+  return { ok: true, price: tick.price, prevClose: null, change: null, pct: null, bias: "NEUTRAL", feed: "Live Bridge", source: "bridge", age_ms: age, status: tick.mode === "SYNTHETIC" || tick.status === "SYNTHETIC" ? "SYNTHETIC" : "LIVE", bid: tick.bid, ask: tick.ask, bridge_ts: tick.timestamp, received_at: tick.received_at };
 }
 
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Cache-Control", "s-maxage=5, stale-while-revalidate=10");
+  res.setHeader("Cache-Control", "s-maxage=2, stale-while-revalidate=5");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
   const keys = collectTwelveKeys();
