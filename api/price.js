@@ -1,9 +1,11 @@
 /**
  * Live quotes — provider cascade:
- * 1) ApexEdge Live Bridge
+ * 1) ApexEdge Live Bridge (only while LIVE / fresh)
  * 2) MT5 gateway (optional)
- * 3) Twelve Data
- * 4) Coinbase public spot (BTCUSD only — no key, when Twelve is exhausted)
+ * 3) Twelve Data (all configured keys, tried in order)
+ * 4) Coinbase public spot (BTCUSD only when Twelve fails)
+ *
+ * When the bridge is offline or STALE, quotes fall through to Twelve Data automatically.
  */
 const store = require("../lib/market-store");
 const SYMBOLS = ["XAUUSD", "BTCUSD", "NAS100", "US30", "GER30"];
@@ -17,14 +19,35 @@ function biasFromPct(pct) {
   return "NEUTRAL";
 }
 function plausible(our, price) { return store.plausible(our, price); }
+
+/** Collect every Twelve Data key from env, including TWELVE_DATA_API_KEY_ and numbered variants. */
 function collectTwelveKeys() {
-  var keys = [], names = ["TWELVE_DATA_API_KEY","TWELVEDATA_API_KEY","TWELVE_DATA_API_KEY_2","TWELVE_DATA_API_KEY_3","TWELVE_DATA_API_KEY_4"];
-  for (var i = 0; i < names.length; i++) {
-    var v = (process.env[names[i]] || "").trim();
+  var keys = [];
+  var fixed = [
+    "TWELVE_DATA_API_KEY",
+    "TWELVE_DATA_API_KEY_",
+    "TWELVEDATA_API_KEY",
+    "TWELVE_DATA_API_KEY_2",
+    "TWELVE_DATA_API_KEY_3",
+    "TWELVE_DATA_API_KEY_4",
+    "TWELVE_DATA_API_KEY_5",
+    "TWELVE_DATA_API_KEY_6"
+  ];
+  for (var i = 0; i < fixed.length; i++) {
+    var v = (process.env[fixed[i]] || "").trim();
     if (v && keys.indexOf(v) === -1) keys.push(v);
   }
+  // Any extra env vars named TWELVE_DATA_API_KEY* / TWELVEDATA_API_KEY*
+  try {
+    Object.keys(process.env || {}).forEach(function (name) {
+      if (!/^TWELVE_?DATA_API_KEY/i.test(name)) return;
+      var val = (process.env[name] || "").trim();
+      if (val && keys.indexOf(val) === -1) keys.push(val);
+    });
+  } catch (e) {}
   return keys;
 }
+
 async function fetchTwelveOne(apiKey, our, tdSym) {
   const url = "https://api.twelvedata.com/quote?symbol=" + encodeURIComponent(tdSym) + "&apikey=" + encodeURIComponent(apiKey);
   const r = await fetch(url, { headers: { Accept: "application/json" } });
@@ -124,6 +147,7 @@ async function fromBridge(sym) {
     (age != null && age < Math.max(store.staleMs(), 5000)) ||
     store.isLive(tick, now);
   if (!live) {
+    // STALE / offline → caller falls through to Twelve Data
     return { ok: false, error: "bridge stale", source: "bridge", price: tick.price, age_ms: age, status: tick.mode === "SYNTHETIC" || tick.status === "SYNTHETIC" ? "SYNTHETIC" : "STALE", bridge: true };
   }
   return { ok: true, price: tick.price, prevClose: null, change: null, pct: null, bias: "NEUTRAL", feed: "Live Bridge", source: "bridge", age_ms: age, status: tick.mode === "SYNTHETIC" || tick.status === "SYNTHETIC" ? "SYNTHETIC" : "LIVE", bid: tick.bid, ask: tick.ask, bridge_ts: tick.timestamp, received_at: tick.received_at };
@@ -142,11 +166,18 @@ module.exports = async function handler(req, res) {
   try {
     const quotes = {};
     const sourcesUsed = [];
+
+    // 1) Bridge — only if LIVE
     for (var i = 0; i < SYMBOLS.length; i++) {
       var sym = SYMBOLS[i];
       var b = await fromBridge(sym);
-      if (b && b.ok) { quotes[sym] = b; if (sourcesUsed.indexOf("bridge") === -1) sourcesUsed.push("bridge"); }
+      if (b && b.ok) {
+        quotes[sym] = b;
+        if (sourcesUsed.indexOf("bridge") === -1) sourcesUsed.push("bridge");
+      }
     }
+
+    // 2) MT5 for any symbol still missing
     var needMt5 = SYMBOLS.some(function (s) { return !quotes[s] || !quotes[s].ok; });
     if (needMt5 && mt5Url && mt5Key) {
       try {
@@ -159,6 +190,8 @@ module.exports = async function handler(req, res) {
         });
       } catch (e) { console.warn("MT5 offline:", e.message); }
     }
+
+    // 3) Twelve Data for any symbol still missing (when bridge/MT5 not available)
     if (keys.length) {
       for (var j = 0; j < SYMBOLS.length; j++) {
         var s2 = SYMBOLS[j];
@@ -176,10 +209,11 @@ module.exports = async function handler(req, res) {
       }
     } else {
       SYMBOLS.forEach(function (s) {
-        if (!quotes[s]) quotes[s] = { ok: false, error: "Set TWELVE_DATA_API_KEY or connect Live Bridge", source: "none" };
+        if (!quotes[s]) quotes[s] = { ok: false, error: "Set TWELVE_DATA_API_KEY (or TWELVE_DATA_API_KEY_) or connect Live Bridge", source: "none" };
       });
     }
-    // BTC public fallback when Twelve is out of credits / failed
+
+    // 4) BTC public fallback when Twelve is out of credits / failed
     if ((!quotes.BTCUSD || !quotes.BTCUSD.ok)) {
       try {
         quotes.BTCUSD = await fetchCoinbaseBtc();
@@ -189,11 +223,25 @@ module.exports = async function handler(req, res) {
         else if (!quotes.BTCUSD.ok) quotes.BTCUSD.error = (quotes.BTCUSD.error || "") + " | coinbase: " + (e.message || "failed");
       }
     }
+
     const okCount = SYMBOLS.filter(function (s) { return quotes[s] && quotes[s].ok; }).length;
     if (!okCount) {
-      return res.status(502).json({ ok: false, error: "No valid quotes from bridge/MT5/Twelve/Coinbase.", provider: sourcesUsed[0] || "none", quotes: quotes });
+      return res.status(502).json({
+        ok: false,
+        error: "No valid quotes from bridge/MT5/Twelve/Coinbase.",
+        provider: sourcesUsed[0] || "none",
+        twelve_keys_configured: keys.length,
+        quotes: quotes
+      });
     }
-    return res.status(200).json({ ok: true, at: new Date().toISOString(), provider: sourcesUsed[0] || "mixed", providers: sourcesUsed, quotes: quotes });
+    return res.status(200).json({
+      ok: true,
+      at: new Date().toISOString(),
+      provider: sourcesUsed[0] || "mixed",
+      providers: sourcesUsed,
+      twelve_keys_configured: keys.length,
+      quotes: quotes
+    });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message, provider: "none" });
   }
