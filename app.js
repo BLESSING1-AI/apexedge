@@ -41,7 +41,7 @@ async function applyBridgeTicks(ticks){
     var t=ticks[sym];
     if(!t||t.price==null)return;
     var age=t.age_ms!=null?t.age_ms:null;
-    var live=t.status==="LIVE"||(age!=null&&age<5000);
+    var live=t.status==="LIVE"||(age!=null&&age<15000);
     if(!live)return;
     if(!plausiblePrice(sym,t.price))return;
     var prev=liveQuotes[sym]||{};
