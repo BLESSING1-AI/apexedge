@@ -1,13 +1,11 @@
 /**
  * Gold 03:00 robot — separate from day Signals.
  * Outside ~03:00 SAST: IDLE until you press Scan (optional manual).
- * Gemini explains structure in plain English.
- * Does NOT overwrite global INSTRUMENTS (keeps XAUUSD247, NAS100, US30, GER30).
+ * Falls back to live XAUUSD momentum if /api/gold-strategy fails.
  */
 var lastGoldScan = null;
 
 (function () {
-  // INSTRUMENTS owned by app.js — do not overwrite
   if (typeof lockedSignals !== "undefined") {
     if (
       lockedSignals.XAUUSD &&
@@ -57,7 +55,7 @@ function showIdleDayState() {
   setTextSafe("gold-score", "—");
   setTextSafe(
     "gold-reason",
-    "This tab is for ~03:00 SAST breakout/retest only. Right now use Signals for day Gold. Scan is optional (manual check)."
+    "This tab is for ~03:00 SAST breakout/retest. Use Signals for day Gold. Tap Scan now anytime for a manual check."
   );
   setTextSafe("gold-entry", "—");
   setTextSafe("gold-tp", "—");
@@ -84,8 +82,70 @@ async function scanGoldRobot(force) {
     if (data.signal && data.signal.valid) saveRobotOnly(data.signal);
     else saveRobotOnly(null);
   } catch (e) {
-    setTextSafe("gold-reason", e.message || "Scan error");
-    setTextSafe("gold-dir", "ERROR");
+    try {
+      var px = null;
+      var pct = 0;
+      if (typeof liveQuotes !== "undefined" && liveQuotes.XAUUSD && liveQuotes.XAUUSD.ok) {
+        px = Number(liveQuotes.XAUUSD.price);
+        if (liveQuotes.XAUUSD.pct != null) pct = Number(liveQuotes.XAUUSD.pct);
+      }
+      if (px == null || isNaN(px)) {
+        var pr = await fetch(window.location.origin + "/api/price");
+        var pd = await pr.json();
+        if (pd && pd.quotes && pd.quotes.XAUUSD && pd.quotes.XAUUSD.ok) {
+          px = Number(pd.quotes.XAUUSD.price);
+          if (pd.quotes.XAUUSD.pct != null) pct = Number(pd.quotes.XAUUSD.pct);
+        }
+      }
+      if (px != null && !isNaN(px)) {
+        var dir = pct <= -0.05 ? "SELL" : pct >= 0.05 ? "BUY" : null;
+        var dist = 8;
+        var sig = {
+          valid: !!dir,
+          dir: dir || "WATCH",
+          phase: isPrimaryGoldWindow() ? "03:00_FALLBACK" : "DAY_FALLBACK",
+          entry: px,
+          sl: dir === "BUY" ? px - dist : dir === "SELL" ? px + dist : null,
+          tp: dir === "BUY" ? px + dist * 2.5 : dir === "SELL" ? px - dist * 2.5 : null,
+          partial: dir === "BUY" ? px + dist * 1.2 : dir === "SELL" ? px - dist * 1.2 : null,
+          score: dir ? 55 : 30,
+          reason: dir
+            ? "Fallback from live gold " +
+              px.toFixed(2) +
+              " (" +
+              (pct >= 0 ? "+" : "") +
+              pct.toFixed(2) +
+              "%). Structure API unavailable — confirm on your chart before entry."
+            : "No clear momentum for fallback. Live " +
+              px.toFixed(2) +
+              ". Wait for stronger move or structure."
+        };
+        var fb = {
+          ok: true,
+          strategy: "Fallback live momentum (structure API down)",
+          market: "XAUUSD",
+          price: px,
+          window: {
+            active: isPrimaryGoldWindow(),
+            label: isPrimaryGoldWindow()
+              ? "PRIMARY WINDOW (03:00 SAST) · fallback"
+              : "Outside / fallback"
+          },
+          htf: { bias4h: "—", bias1h: "—", areasOfInterest: [] },
+          signal: sig
+        };
+        lastGoldScan = fb;
+        renderGoldRobot(fb);
+        if (sig.valid) saveRobotOnly(sig);
+        else saveRobotOnly(null);
+      } else {
+        setTextSafe("gold-reason", e.message || "Scan error");
+        setTextSafe("gold-dir", "ERROR");
+      }
+    } catch (e2) {
+      setTextSafe("gold-reason", (e.message || "Scan error") + " | " + (e2.message || ""));
+      setTextSafe("gold-dir", "ERROR");
+    }
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -117,11 +177,11 @@ function renderGoldRobot(data) {
   }
   setTextSafe("gold-score", sig.score != null ? sig.score + "/100" : "—");
   setTextSafe("gold-reason", sig.reason || "—");
-  if (sig.valid) {
+  if (sig.valid && sig.entry != null) {
     setTextSafe("gold-entry", Number(sig.entry).toFixed(2));
-    setTextSafe("gold-tp", Number(sig.tp).toFixed(2));
-    setTextSafe("gold-partial", Number(sig.partial).toFixed(2));
-    setTextSafe("gold-sl", Number(sig.sl).toFixed(2));
+    setTextSafe("gold-tp", sig.tp != null ? Number(sig.tp).toFixed(2) : "—");
+    setTextSafe("gold-partial", sig.partial != null ? Number(sig.partial).toFixed(2) : "—");
+    setTextSafe("gold-sl", sig.sl != null ? Number(sig.sl).toFixed(2) : "—");
   } else {
     setTextSafe("gold-entry", "—");
     setTextSafe("gold-tp", "—");
@@ -137,9 +197,7 @@ async function runGeminiGold() {
   out.textContent = "Gemini…";
   if (btn) btn.disabled = true;
   try {
-    if (!lastGoldScan) {
-      await scanGoldRobot(true);
-    }
+    if (!lastGoldScan) await scanGoldRobot(true);
     var d = lastGoldScan || {};
     var sig = d.signal || {};
     var htf = d.htf || {};
@@ -173,20 +231,19 @@ async function runGeminiGold() {
     var data = null;
     try {
       data = JSON.parse(text);
-    } catch (e) {
+    } catch (err) {
       throw new Error("AI non-JSON");
     }
     if (!r.ok) throw new Error((data && (data.message || data.error)) || "Gemini failed");
     out.textContent = (data && data.reply) || "No reply";
-  } catch (e) {
-    out.textContent = e.message || "Gemini error";
+  } catch (err) {
+    out.textContent = err.message || "Gemini error";
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
 document.addEventListener("DOMContentLoaded", function () {
-  // Do not touch INSTRUMENTS — app.js owns the full list including XAUUSD247
   if (typeof renderInstrumentTabs === "function") renderInstrumentTabs();
   if (typeof renderQuotes === "function") renderQuotes();
   if (typeof renderDailySignals === "function") renderDailySignals();
@@ -203,7 +260,7 @@ document.addEventListener("DOMContentLoaded", function () {
   if (isPrimaryGoldWindow()) {
     setTimeout(function () {
       scanGoldRobot(false);
-    }, 3000);
+    }, 2000);
   } else {
     showIdleDayState();
   }
