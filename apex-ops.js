@@ -1,6 +1,7 @@
 /**
- * ApexEdge Ops — Feed health · Signal→Risk→Journal · MT5 trade ticket
- * Copyright 2026 Rinoko Blessing Makaringe — ApexEdge Micro Intelligence
+ * ApexEdge Ops — Feed health · Signal→Risk→Journal · Order ticket (manual)
+ * Auto-execution OFF until PC/gateway is back.
+ * Copyright 2026 Rinoko Blessing Makaringe
  */
 (function () {
   var FEED_KEY = "apexedge_feed_health";
@@ -110,9 +111,6 @@
       return Array.isArray(q) ? q : [];
     } catch (e) { return []; }
   }
-  function saveQueue(q) {
-    try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q.slice(0, 50))); } catch (e) {}
-  }
 
   function calcLotFromRisk(balance, riskPct, entry, sl, symbol) {
     balance = Number(balance) || 0;
@@ -148,62 +146,9 @@
       riskPct: rp,
       balance: bal,
       strategy: lock.strategy || "locked-signal",
-      status: "PENDING",
+      status: "MANUAL",
       source: "apexedge_lock"
     };
-  }
-
-  async function executeTicket(ticket) {
-    setText("ticket-status", "Sending…");
-    try {
-      var r = await fetch("/api/mt5/execute", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          symbol: ticket.symbol,
-          direction: ticket.direction,
-          lot: ticket.lot,
-          sl: ticket.sl,
-          tp: ticket.tp,
-          comment: "ApexEdge " + (ticket.strategy || "")
-        })
-      });
-      var data = await r.json();
-      if (data && data.ok) {
-        ticket.status = "SUBMITTED";
-        ticket.ticket = data.ticket || null;
-        ticket.message = data.message || "Submitted";
-        setText("ticket-status", "SUBMITTED" + (ticket.ticket ? " #" + ticket.ticket : ""));
-      } else {
-        ticket.status = data && data.status === "GATEWAY_NOT_CONFIGURED" ? "QUEUED" : "REJECTED";
-        ticket.message = (data && data.message) || "Rejected";
-        var q = loadQueue();
-        q.unshift(ticket);
-        saveQueue(q);
-        try {
-          await fetch("/api/trade-queue", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(ticket)
-          });
-        } catch (e2) {}
-        setText(
-          "ticket-status",
-          ticket.status === "QUEUED"
-            ? "QUEUED (set MT5_GATEWAY_URL on Vercel for live send)"
-            : "REJECTED: " + ticket.message
-        );
-      }
-    } catch (e) {
-      ticket.status = "QUEUED";
-      ticket.message = e.message || "network";
-      var q2 = loadQueue();
-      q2.unshift(ticket);
-      saveQueue(q2);
-      setText("ticket-status", "QUEUED locally — " + ticket.message);
-    }
-    renderTicketQueue();
-    return ticket;
   }
 
   function renderTicketPanel(sym, lock) {
@@ -213,7 +158,7 @@
     var rp = Number(($("risk-pct") || {}).value) || 0.5;
     var lots = calcLotFromRisk(bal, rp, lock.entry, lock.sl, sym);
     box.innerHTML =
-      '<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-1">MT5 trade ticket · locked only</div>' +
+      '<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-1">Order ticket · locked only · auto off</div>' +
       '<div class="flex flex-wrap justify-between gap-2 mb-2">' +
       '<div class="font-bold text-lg">' + sym + " " + lock.dir + "</div>" +
       '<div class="text-sm mono">Lot <span class="text-accent font-bold" id="ticket-lot">' + lots + "</span></div></div>" +
@@ -223,17 +168,11 @@
       '<div class="bg-black/50 rounded p-2 border border-border">TP<br><span class="font-semibold buy">' + lock.tp + "</span></div>" +
       '<div class="bg-black/50 rounded p-2 border border-border">Risk<br><span class="font-semibold">' + rp + "% of " + bal + "</span></div></div>" +
       '<div class="flex flex-wrap gap-2 mb-2">' +
-      '<button type="button" id="btn-ticket-send" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded">Send to MT5 / Queue</button>' +
-      '<button type="button" id="btn-ticket-copy" class="px-3 py-1.5 text-xs font-semibold border border-border rounded">Copy ticket</button></div>' +
-      '<p class="text-[11px] text-muted" id="ticket-status">Ready — uses Risk ZAR balance & %</p>';
+      '<button type="button" id="btn-ticket-copy" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded">Copy order</button>' +
+      '<a href="https://www.exness.com/webterminal" target="_blank" rel="noopener" class="px-3 py-1.5 text-xs font-semibold border border-border rounded inline-block">Open Exness</a>' +
+      '<a href="https://mt5.xm.com/" target="_blank" rel="noopener" class="px-3 py-1.5 text-xs font-semibold border border-border rounded inline-block">Open XM MT5</a></div>' +
+      '<p class="text-[11px] text-muted" id="ticket-status">Auto-execution paused (PC offline). Copy levels → place in webterminal.</p>';
 
-    var sendBtn = $("btn-ticket-send");
-    if (sendBtn) {
-      sendBtn.onclick = function () {
-        var t = buildTicketFromLock(sym, lock);
-        executeTicket(t);
-      };
-    }
     var copyBtn = $("btn-ticket-copy");
     if (copyBtn) {
       copyBtn.onclick = function () {
@@ -241,7 +180,7 @@
         var text = [t.symbol, t.direction, "lot " + t.lot, "SL " + t.sl, "TP " + t.tp, "entry " + t.entry].join(" | ");
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(text).then(function () {
-            setText("ticket-status", "Copied");
+            setText("ticket-status", "Copied — paste into Exness / XM webterminal");
           });
         } else setText("ticket-status", text);
       };
@@ -251,24 +190,14 @@
   function renderTicketQueue() {
     var el = $("trade-queue-list");
     if (!el) return;
-    var q = loadQueue();
-    if (!q.length) {
-      el.innerHTML = '<p class="text-xs text-muted px-3 py-2">No queued tickets.</p>';
-      return;
-    }
-    el.innerHTML = q.slice(0, 10).map(function (t) {
-      return (
-        '<div class="border-b border-border px-3 py-2 text-xs flex justify-between gap-2">' +
-        '<span class="mono">' + t.symbol + " " + t.direction + " · " + t.lot + "</span>" +
-        '<span class="' + (t.status === "SUBMITTED" ? "buy" : "high") + '">' + t.status + "</span></div>"
-      );
-    }).join("");
+    el.innerHTML =
+      '<p class="text-xs text-muted px-3 py-2">Auto-send is off until PC/gateway is back. Use Copy order + webterminal.</p>';
   }
 
   function openTicketForSymbol(sym) {
     var lock = typeof lockedSignals !== "undefined" ? lockedSignals[sym] : null;
     if (!lock || lock.status !== "ACTIVE") {
-      alert("Only ACTIVE locked signals can open a trade ticket.");
+      alert("Only ACTIVE locked signals can open an order ticket.");
       return;
     }
     if (typeof showView === "function") showView("risk");
