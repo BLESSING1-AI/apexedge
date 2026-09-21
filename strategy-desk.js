@@ -1,5 +1,6 @@
 /**
  * Edge Select desk — adaptive strategies (own section)
+ * Client quote fallback when OHLC engine returns Data unavailable
  */
 var edgeState = { data: null, loading: false, lastErr: null };
 
@@ -48,14 +49,122 @@ async function loadEdgeSelect() {
         (data && (data.error || data.message)) || "Engine failed " + r.status
       );
     }
+    // Client-side quote fallback if engine returned dead WATCH (OHLC/key fail)
+    try {
+      var mk = data.markets || {};
+      var needFb = false;
+      ["XAUUSD", "BTCUSD"].forEach(function (sym) {
+        var m = mk[sym];
+        if (!m) needFb = true;
+        else if (
+          (m.score === 0 && String(m.reason || "").indexOf("Data unavailable") !== -1) ||
+          (m.regime === "UNCERTAIN" && !m.entry && String(m.reason || "").indexOf("Data") !== -1)
+        )
+          needFb = true;
+      });
+      if (needFb) {
+        var pr = await fetch(window.location.origin + "/api/price?_=" + Date.now());
+        var pd = await pr.json();
+        var quotes = (pd && pd.quotes) || {};
+        function clientCard(sym) {
+          var q = quotes[sym];
+          if (!q || !q.ok || q.price == null) {
+            return {
+              market: sym,
+              action: "WATCH",
+              strategyLabel: "Quote offline",
+              regime: "NO_DATA",
+              score: 0,
+              quality: "POOR",
+              reason: "No live quote for " + sym
+            };
+          }
+          var px = Number(q.price);
+          var pct = q.pct != null ? Number(q.pct) : 0;
+          var dir = pct >= 0.35 ? "BUY" : pct <= -0.35 ? "SELL" : null;
+          var dist = sym === "XAUUSD" ? 8 : 350;
+          if (!dir) {
+            return {
+              market: sym,
+              action: "WATCH",
+              strategy: "QUOTE_FALLBACK",
+              strategyLabel: "Quote momentum (client)",
+              regime: "QUOTE_ONLY",
+              score: 30,
+              quality: "POOR",
+              price: px,
+              entry: null,
+              sl: null,
+              tp: null,
+              partial: null,
+              rr: null,
+              reason:
+                "Edge OHLC offline. Live " +
+                px.toFixed(2) +
+                " (" +
+                (pct >= 0 ? "+" : "") +
+                pct.toFixed(2) +
+                "%). Need ≥0.35% for fallback entry.",
+              confirmation: null,
+              invalidation: null,
+              note: "Client fallback"
+            };
+          }
+          var sl = dir === "BUY" ? px - dist : px + dist;
+          var tp = dir === "BUY" ? px + dist * 2.5 : px - dist * 2.5;
+          var partial = dir === "BUY" ? px + dist * 1.3 : px - dist * 1.3;
+          var sc = Math.min(72, 55 + Math.abs(pct) * 15);
+          return {
+            market: sym,
+            action: dir === "BUY" ? (sc >= 70 ? "STRONG BUY" : "BUY") : sc >= 70 ? "STRONG SELL" : "SELL",
+            dir: dir,
+            strategy: "QUOTE_FALLBACK",
+            strategyLabel: "Quote momentum (client)",
+            regime: "QUOTE_MOMENTUM",
+            score: Math.round(sc),
+            quality: sc >= 65 ? "MEDIUM" : "LOW",
+            price: px,
+            entry: Math.round(px * 100) / 100,
+            sl: Math.round(sl * 100) / 100,
+            tp: Math.round(tp * 100) / 100,
+            partial: Math.round(partial * 100) / 100,
+            rr: Math.round((Math.abs(tp - px) / dist) * 100) / 100,
+            reason:
+              "Edge OHLC offline — client quote fallback. " +
+              px.toFixed(2) +
+              " day " +
+              (pct >= 0 ? "+" : "") +
+              pct.toFixed(2) +
+              "%. Confirm on chart.",
+            confirmation: "Day change ≥ 0.35%",
+            invalidation: "Through SL",
+            note: "Client fallback"
+          };
+        }
+        data.markets = {
+          XAUUSD: clientCard("XAUUSD"),
+          BTCUSD: clientCard("BTCUSD")
+        };
+        data.note = (data.note || "") + " · client quote fallback active";
+      }
+    } catch (fbErr) {}
     edgeState.data = data;
     edgeState.lastErr = null;
     renderEdgeSelect();
     if (status) {
+      var fb = false;
+      try {
+        var mk2 = data.markets || {};
+        fb =
+          (mk2.XAUUSD && mk2.XAUUSD.strategy === "QUOTE_FALLBACK") ||
+          (mk2.BTCUSD && mk2.BTCUSD.strategy === "QUOTE_FALLBACK");
+      } catch (e) {}
       status.textContent =
         "Scan OK · " +
         new Date(data.at || Date.now()).toLocaleTimeString() +
-        " · WATCH = no high-quality setup (not broken)";
+        (fb
+          ? " · Quote fallback (OHLC limited)"
+          : " · WATCH = no high-quality setup (not broken)");
     }
   } catch (e) {
     edgeState.lastErr = e.message || "Error";
@@ -90,14 +199,19 @@ function edgeCard(m) {
   var score = m.score != null ? m.score + "/100" : "—";
   var qual = m.quality || "—";
   var entry = m.entry != null ? m.entry : "—";
-  var sl = m.stopLoss != null ? m.stopLoss : "—";
-  var tp = m.takeProfit != null ? m.takeProfit : "—";
+  var sl = m.sl != null ? m.sl : m.stopLoss != null ? m.stopLoss : "—";
+  var tp = m.tp != null ? m.tp : m.takeProfit != null ? m.takeProfit : "—";
   var part = m.partial != null ? m.partial : "—";
-  var rr = m.riskReward != null ? "1 : " + m.riskReward : "—";
-  var price = m.price != null ? m.price : "—";
+  var rr =
+    m.rr != null
+      ? "1 : " + m.rr
+      : m.riskReward != null
+        ? "1 : " + m.riskReward
+        : "—";
+  var price = m.price != null ? m.price : m.entry != null ? m.entry : "—";
   var atr = m.atr != null ? m.atr : "—";
   var regime = m.regime || "—";
-  var why = m.whyStrategy || "—";
+  var why = m.whyStrategy || m.confirmation || m.note || "—";
   var reason = m.reason || "";
   var inv = m.invalidation || "—";
 
@@ -105,6 +219,12 @@ function edgeCard(m) {
   if (reason.indexOf("Data unavailable") !== -1) {
     dataNote =
       '<p class="text-xs text-accent mt-2">Data limit — wait 1 min or add another Twelve key.</p>';
+  } else if (
+    m.strategy === "QUOTE_FALLBACK" ||
+    (m.note && String(m.note).indexOf("fallback") !== -1)
+  ) {
+    dataNote =
+      '<p class="text-xs text-accent mt-2">OHLC offline — quote fallback. Confirm on chart.</p>';
   }
 
   var html = "";
@@ -206,7 +326,6 @@ function installEdgeSelect() {
   }
 }
 
-// Global for inline HTML fallback
 window.loadEdgeSelect = loadEdgeSelect;
 
 installEdgeSelect();
