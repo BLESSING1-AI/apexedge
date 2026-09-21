@@ -1,6 +1,8 @@
 /**
- * Edge Select desk — adaptive strategies (own section)
- * Client quote fallback when OHLC engine returns Data unavailable
+ * Edge Select desk — adaptive strategies
+ * Fallback cascade when Twelve OHLC fails:
+ * 1) /api/price (Twelve quote / Coinbase already)
+ * 2) Coinbase public spot XAU-USD + BTC-USD (no API key)
  */
 var edgeState = { data: null, loading: false, lastErr: null };
 
@@ -26,7 +28,7 @@ async function loadEdgeSelect() {
   }
   if (box) {
     box.innerHTML =
-      '<p class="text-sm text-muted">Working… if this takes over 15s Twelve Data may be rate-limited.</p>';
+      '<p class="text-sm text-muted">Working… Twelve OHLC, then Coinbase quote if needed.</p>';
   }
   try {
     var er = edgeEventRisk();
@@ -49,7 +51,6 @@ async function loadEdgeSelect() {
         (data && (data.error || data.message)) || "Engine failed " + r.status
       );
     }
-    // Client-side quote fallback if engine returned dead WATCH (OHLC/key fail)
     try {
       var mk = data.markets || {};
       var needFb = false;
@@ -63,11 +64,65 @@ async function loadEdgeSelect() {
           needFb = true;
       });
       if (needFb) {
-        var pr = await fetch(window.location.origin + "/api/price?_=" + Date.now());
-        var pd = await pr.json();
-        var quotes = (pd && pd.quotes) || {};
-        function clientCard(sym) {
+        var quotes = {};
+        try {
+          var pr = await fetch(window.location.origin + "/api/price?_=" + Date.now());
+          var pd = await pr.json();
+          quotes = (pd && pd.quotes) || {};
+        } catch (e) {}
+
+        async function coinbaseQuote(sym) {
+          var pair = sym === "BTCUSD" ? "BTC-USD" : sym === "XAUUSD" ? "XAU-USD" : null;
+          if (!pair) return null;
+          var r2 = await fetch(
+            "https://api.coinbase.com/v2/prices/" + pair + "/spot",
+            { headers: { Accept: "application/json" } }
+          );
+          if (!r2.ok) throw new Error("Coinbase " + r2.status);
+          var d = await r2.json();
+          var px = parseFloat(d && d.data && d.data.amount);
+          if (!px || isNaN(px)) throw new Error("bad coinbase price");
+          var pct = null;
+          if (sym === "BTCUSD") {
+            try {
+              var rs = await fetch(
+                "https://api.exchange.coinbase.com/products/BTC-USD/stats",
+                { headers: { Accept: "application/json" } }
+              );
+              if (rs.ok) {
+                var st = await rs.json();
+                var open = parseFloat(st.open);
+                if (open > 0) pct = ((px - open) / open) * 100;
+              }
+            } catch (e2) {}
+          }
+          return {
+            ok: true,
+            price: px,
+            pct: pct,
+            source: "coinbase",
+            bias:
+              pct != null
+                ? pct >= 0.35
+                  ? "BUY"
+                  : pct <= -0.35
+                    ? "SELL"
+                    : "NEUTRAL"
+                : "NEUTRAL"
+          };
+        }
+
+        async function resolveQuote(sym) {
           var q = quotes[sym];
+          if (q && q.ok && q.price != null) return q;
+          try {
+            return await coinbaseQuote(sym);
+          } catch (e) {
+            return null;
+          }
+        }
+
+        function clientCard(sym, q) {
           if (!q || !q.ok || q.price == null) {
             return {
               market: sym,
@@ -76,11 +131,12 @@ async function loadEdgeSelect() {
               regime: "NO_DATA",
               score: 0,
               quality: "POOR",
-              reason: "No live quote for " + sym
+              reason: "No live quote for " + sym + " (Twelve + Coinbase)"
             };
           }
           var px = Number(q.price);
           var pct = q.pct != null ? Number(q.pct) : 0;
+          var src = q.source || "quote";
           var dir = pct >= 0.35 ? "BUY" : pct <= -0.35 ? "SELL" : null;
           var dist = sym === "XAUUSD" ? 8 : 350;
           if (!dir) {
@@ -88,7 +144,7 @@ async function loadEdgeSelect() {
               market: sym,
               action: "WATCH",
               strategy: "QUOTE_FALLBACK",
-              strategyLabel: "Quote momentum (client)",
+              strategyLabel: "Quote via " + src,
               regime: "QUOTE_ONLY",
               score: 30,
               quality: "POOR",
@@ -99,15 +155,19 @@ async function loadEdgeSelect() {
               partial: null,
               rr: null,
               reason:
-                "Edge OHLC offline. Live " +
+                "OHLC offline. Live via " +
+                src +
+                " " +
                 px.toFixed(2) +
-                " (" +
-                (pct >= 0 ? "+" : "") +
-                pct.toFixed(2) +
-                "%). Need ≥0.35% for fallback entry.",
+                (q.pct != null
+                  ? " (" +
+                    (pct >= 0 ? "+" : "") +
+                    pct.toFixed(2) +
+                    "%). Need ≥0.35% for entry."
+                  : ". No day % — WATCH."),
               confirmation: null,
               invalidation: null,
-              note: "Client fallback"
+              note: "Coinbase/Twelve quote fallback"
             };
           }
           var sl = dir === "BUY" ? px - dist : px + dist;
@@ -116,10 +176,17 @@ async function loadEdgeSelect() {
           var sc = Math.min(72, 55 + Math.abs(pct) * 15);
           return {
             market: sym,
-            action: dir === "BUY" ? (sc >= 70 ? "STRONG BUY" : "BUY") : sc >= 70 ? "STRONG SELL" : "SELL",
+            action:
+              dir === "BUY"
+                ? sc >= 70
+                  ? "STRONG BUY"
+                  : "BUY"
+                : sc >= 70
+                  ? "STRONG SELL"
+                  : "SELL",
             dir: dir,
             strategy: "QUOTE_FALLBACK",
-            strategyLabel: "Quote momentum (client)",
+            strategyLabel: "Quote via " + src,
             regime: "QUOTE_MOMENTUM",
             score: Math.round(sc),
             quality: sc >= 65 ? "MEDIUM" : "LOW",
@@ -130,22 +197,27 @@ async function loadEdgeSelect() {
             partial: Math.round(partial * 100) / 100,
             rr: Math.round((Math.abs(tp - px) / dist) * 100) / 100,
             reason:
-              "Edge OHLC offline — client quote fallback. " +
+              "OHLC offline — " +
+              src +
+              " quote " +
               px.toFixed(2) +
               " day " +
               (pct >= 0 ? "+" : "") +
               pct.toFixed(2) +
               "%. Confirm on chart.",
-            confirmation: "Day change ≥ 0.35%",
+            confirmation: "Day change ≥ 0.35% via " + src,
             invalidation: "Through SL",
-            note: "Client fallback"
+            note: "Coinbase/Twelve quote fallback"
           };
         }
+
+        var qx = await resolveQuote("XAUUSD");
+        var qb = await resolveQuote("BTCUSD");
         data.markets = {
-          XAUUSD: clientCard("XAUUSD"),
-          BTCUSD: clientCard("BTCUSD")
+          XAUUSD: clientCard("XAUUSD", qx),
+          BTCUSD: clientCard("BTCUSD", qb)
         };
-        data.note = (data.note || "") + " · client quote fallback active";
+        data.note = (data.note || "") + " · quote fallback (Twelve/Coinbase)";
       }
     } catch (fbErr) {}
     edgeState.data = data;
@@ -163,7 +235,7 @@ async function loadEdgeSelect() {
         "Scan OK · " +
         new Date(data.at || Date.now()).toLocaleTimeString() +
         (fb
-          ? " · Quote fallback (OHLC limited)"
+          ? " · Quote fallback (Twelve OHLC down · Coinbase/price OK)"
           : " · WATCH = no high-quality setup (not broken)");
     }
   } catch (e) {
@@ -176,7 +248,7 @@ async function loadEdgeSelect() {
         '<p class="text-sm text-gray-300">' +
         edgeState.lastErr +
         "</p>" +
-        '<p class="text-xs text-muted mt-3">Rate limit: wait 60s. Or add TWELVE_DATA_API_KEY_2 on Vercel and redeploy.</p>' +
+        '<p class="text-xs text-muted mt-3">Trying Coinbase next time. Or wait 60s for Twelve rate limit.</p>' +
         "</div>";
     }
   } finally {
@@ -218,13 +290,13 @@ function edgeCard(m) {
   var dataNote = "";
   if (reason.indexOf("Data unavailable") !== -1) {
     dataNote =
-      '<p class="text-xs text-accent mt-2">Data limit — wait 1 min or add another Twelve key.</p>';
+      '<p class="text-xs text-accent mt-2">Data limit — Coinbase/price fallback should cover next scan.</p>';
   } else if (
     m.strategy === "QUOTE_FALLBACK" ||
-    (m.note && String(m.note).indexOf("fallback") !== -1)
+    (m.note && String(m.note).toLowerCase().indexOf("fallback") !== -1)
   ) {
     dataNote =
-      '<p class="text-xs text-accent mt-2">OHLC offline — quote fallback. Confirm on chart.</p>';
+      '<p class="text-xs text-accent mt-2">OHLC offline — quote via Twelve/Coinbase. Confirm on chart.</p>';
   }
 
   var html = "";
@@ -299,7 +371,7 @@ function renderEdgeSelect() {
   box.innerHTML =
     edgeCard(m.XAUUSD) +
     edgeCard(m.BTCUSD) +
-    '<p class="text-[10px] text-muted mt-2">WATCH = engine ran, no confirmed setup. BUY/SELL only when score is high enough with good RR.</p>';
+    '<p class="text-[10px] text-muted mt-2">WATCH = no confirmed setup. Full structure needs Twelve OHLC; Coinbase covers quotes when Twelve fails.</p>';
 }
 
 function installEdgeSelect() {
