@@ -1,2 +1,1 @@
-redeploy 2026-09-18 21:15 SAST
-Journal: #journal-history fix — trade history was never deleted
+brand-polish-robot-v2500
