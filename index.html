@@ -3,197 +3,277 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="theme-color" content="#050505"/>
 <title>ApexEdge | Micro Intelligence</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23050505'/%3E%3Cpath d='M32 8L52 52H40L32 32L24 52H12L32 8Z' fill='%2322c55e'/%3E%3Crect x='22' y='36' width='20' height='5' fill='%23e5e5e5'/%3E%3C/svg%3E"/>
 <script src="https://cdn.tailwindcss.com"></script>
-<script>tailwind.config={theme:{extend:{colors:{black:'#050505',panel:'#0a0c0a',border:'#1a221a',muted:'#6b7a6b',accent:'#22c55e',neon:'#00ff88'}}}}</script>
+<script>tailwind.config={theme:{extend:{colors:{black:'#050505',panel:'#0a0c0a',border:'#1a221a',muted:'#6b7a6b',accent:'#22c55e'}}}}</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
+body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;margin:0}
 .mono{font-family:'JetBrains Mono',monospace}
-.panel{background:linear-gradient(180deg,#0c100c 0%,#0a0c0a 100%);border:1px solid #1a221a}
-.buy{color:#22c55e}.sell{color:#ef4444}.high{color:#f59e0b}.wait{color:#94a3b8}
-.ai-box{max-height:280px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;line-height:1.55}
-.ai-box-gold{max-height:min(70vh,520px);min-height:220px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:13px;padding:8px 4px}
+.panel{background:linear-gradient(180deg,#0c100c,#0a0c0a);border:1px solid #1a221a}
+.buy{color:#22c55e}.sell{color:#ef4444}.wait{color:#94a3b8}
 .tab-btn.active{color:#fff;border-bottom:2px solid #22c55e}
 .view{display:none}.view.active{display:block}
-.brand-glow{text-shadow:0 0 24px rgba(34,197,94,0.35)}
-.hero-panel{position:relative;overflow:hidden;min-height:150px;border:1px solid #1f2e1f;border-radius:12px;background:radial-gradient(ellipse 70% 80% at 85% 40%,rgba(0,255,136,0.14),transparent 50%),linear-gradient(135deg,#080a08,#0c100c 50%,#050705)}
-.hero-panel::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#050505 5%,transparent 45%);pointer-events:none}
-.logo-mark{width:32px;height:32px;border-radius:8px;border:1px solid rgba(34,197,94,0.45);box-shadow:0 0 16px rgba(34,197,94,0.25);background:#050505;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:10px;color:#22c55e}
+.sym-btn,.tf-btn{padding:6px 12px;font-size:12px;border:1px solid #1a221a;border-radius:6px;color:#9ca3af;background:#0a0a0a;cursor:pointer}
+.sym-btn.active,.tf-btn.active{border-color:#22c55e;color:#22c55e;background:rgba(34,197,94,.08)}
+.live-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;background:#6b7280}
+.live-dot.on{background:#22c55e;box-shadow:0 0 8px #22c55e}
+.live-dot.off{background:#ef4444}
+#ae-chart{width:100%;height:min(58vh,520px);min-height:300px}
+#chart-wrap{position:relative}
+.chart-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:.06;font-weight:800;font-size:42px;letter-spacing:.2em;z-index:1}
+.confirm-ok{font-size:12px;color:#22c55e;margin:2px 0}
+#why-box{background:#0a0c0a;border:1px solid #1a221a;border-radius:8px;padding:12px;margin-top:8px}
+#why-box.hidden{display:none}
+@media(max-width:768px){
+  .term-grid{display:flex!important;flex-direction:column!important}
+  #ae-chart{height:45vh;min-height:260px}
+  .side-panel{order:2}
+}
 </style>
 </head>
 <body class="min-h-screen antialiased">
-<header class="border-b border-border bg-black/95 backdrop-blur sticky top-0 z-50">
-<div class="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between">
-<div class="flex items-center gap-2.5">
-<div class="logo-mark">AE</div>
-<div><div class="font-bold text-xs tracking-wide brand-glow"><span class="text-white">APEX</span><span class="text-accent">EDGE</span></div><div class="text-[9px] text-muted uppercase tracking-widest">Micro Intelligence</div></div>
-</div>
-<div class="text-[11px] mono text-muted" id="live-clock"></div>
-</div>
-<nav class="max-w-5xl mx-auto px-2 flex gap-0 overflow-x-auto text-xs border-t border-border/50">
-<button type="button" data-view="command" class="tab-btn active shrink-0 px-3 py-2.5 text-muted">Command</button>
-<button type="button" data-view="quotes" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Quotes</button>
-<button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
-<button type="button" data-view="edge" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Edge Select</button>
-<button type="button" data-view="goldbot" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gold 03:00</button>
-<button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
-<button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
-<button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
-<button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
-</nav>
-<div class="max-w-5xl mx-auto px-4 py-1.5 border-b border-border/60 bg-black/80" id="feed-health"><span class="text-[11px] text-muted">Feed: —</span></div>
+<header class="border-b border-border bg-black/95 sticky top-0 z-50">
+  <div class="max-w-[1400px] mx-auto px-3 h-12 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="font-bold text-sm tracking-wide"><span class="text-white">APEX</span><span class="text-accent">EDGE</span></div>
+      <div class="hidden sm:block text-[9px] text-muted uppercase tracking-widest">Micro Intelligence</div>
+      <div class="flex gap-1 ml-2">
+        <button type="button" class="sym-btn active" data-sym="XAUUSD">XAUUSD</button>
+        <button type="button" class="sym-btn" data-sym="BTCUSD">BTCUSD</button>
+      </div>
+    </div>
+    <div class="flex items-center gap-3 text-xs">
+      <span id="term-live-dot" class="live-dot off"></span>
+      <span id="term-live-text" class="mono text-muted">…</span>
+      <span id="live-clock" class="mono text-muted hidden sm:inline"></span>
+    </div>
+  </div>
+  <nav class="max-w-[1400px] mx-auto px-2 flex gap-0 overflow-x-auto text-xs border-t border-border/50">
+    <button type="button" data-view="terminal" class="tab-btn active shrink-0 px-3 py-2.5 text-muted">Terminal</button>
+    <button type="button" data-view="command" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Command</button>
+    <button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
+    <button type="button" data-view="edge" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Edge Select</button>
+    <button type="button" data-view="goldbot" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gold 03:00</button>
+    <button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
+    <button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
+    <button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
+    <button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
+  </nav>
 </header>
-<main class="max-w-5xl mx-auto px-4 py-6">
-<div id="view-command" class="view active space-y-5">
-<div class="hero-panel p-5 sm:p-6 relative">
-<div class="relative z-10 max-w-[70%]">
-<div class="text-[10px] uppercase tracking-[0.2em] text-accent font-semibold mb-1">ApexEdge Micro Intelligence</div>
-<div class="text-xl sm:text-2xl font-extrabold tracking-tight brand-glow">Trade with an edge.</div>
-<p class="text-xs sm:text-sm text-muted mt-2 leading-relaxed">Structure · momentum · risk. MT5 EA + live desk for XAUUSD & BTCUSD.</p>
-<div class="flex flex-wrap gap-2 mt-3">
-<span class="text-[10px] mono px-2 py-1 rounded border border-accent/30 text-accent bg-accent/5">EA LIVE</span>
-<span class="text-[10px] mono px-2 py-1 rounded border border-border text-muted">© Rinoko Blessing Makaringe</span>
-</div>
-</div>
-</div>
-<div class="panel rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Status</div><div class="font-semibold" id="action-alert">Monitoring</div><div class="text-sm text-muted" id="action-detail">—</div></div>
-<div class="text-right"><div class="text-[10px] text-muted uppercase">Next focus</div><div class="mono text-sm" id="countdown">—</div></div>
-</div>
-<div class="flex flex-wrap gap-2 overflow-x-auto pb-1" id="instrument-tabs"></div>
-<p class="text-[10px] text-muted mt-1">Symbols: <span class="text-accent font-semibold">XAUUSD</span> · <span class="text-accent font-semibold">BTCUSD</span></p>
-<div class="panel rounded-lg p-4">
-<div class="flex flex-wrap justify-between gap-3 mb-4">
-<div><div class="text-[10px] uppercase text-muted">Selected</div><div class="text-xl font-bold" id="cc-symbol">XAUUSD</div><div class="text-sm text-muted" id="cc-name">Gold</div></div>
-<div class="text-right max-w-[60%]"><div class="text-[10px] uppercase text-muted">What should I do now?</div><div class="text-lg font-bold" id="cc-action">WAIT</div><div class="text-sm text-muted" id="cc-action-detail">—</div></div>
-</div>
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">State</div><div class="text-sm font-semibold" id="cc-state">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Regime</div><div class="text-sm font-semibold" id="cc-regime">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Session</div><div class="text-sm font-semibold" id="cc-session">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Event risk</div><div class="text-sm font-semibold high" id="cc-event-risk">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Confidence</div><div class="text-sm font-semibold mono" id="cc-confidence">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Setup score</div><div class="text-sm font-semibold mono" id="cc-score">—</div></div>
-</div>
-<p class="text-sm text-gray-300" id="cc-why">—</p>
-</div>
-</div>
-<div id="view-quotes" class="view space-y-3">
-<p class="text-xs text-muted">Live reference · XAUUSD · BTCUSD</p>
-<div class="panel rounded-lg overflow-hidden">
-<div class="grid grid-cols-12 gap-1 px-3 py-2 text-[10px] uppercase text-muted border-b border-border">
-<div class="col-span-4">Symbol</div><div class="col-span-3 text-right">Price</div><div class="col-span-3 text-right">Change %</div><div class="col-span-2 text-right">Chg</div>
-</div>
-<div id="quotes-list" class="divide-y divide-border"></div>
-</div>
-<p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
-</div>
-<div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Strict day locks (≥0.35%). ACTIVE → Risk ZAR · MT5 Ticket · Journal.</p>
-<div class="space-y-3" id="daily-signals"></div>
-</div>
-<div id="view-edge" class="view space-y-4">
-<div class="panel rounded-lg p-4 border border-accent/30">
-<div class="flex flex-wrap justify-between gap-2 mb-3">
-<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Edge Select</div><div class="font-bold text-lg">Adaptive strategy desk</div><p class="text-xs text-muted mt-1">Gold + BTC strategies.</p></div>
-<button type="button" id="btn-edge-scan" onclick="if(window.loadEdgeSelect){loadEdgeSelect();}return false;" class="px-3 py-1.5 text-xs font-semibold bg-accent text-black rounded h-fit">Scan market</button>
-</div>
-<p class="text-[10px] text-muted mb-3" id="edge-status">Tap Scan market.</p>
-<div id="edge-cards" class="space-y-3"></div>
-</div>
-</div>
-<div id="view-goldbot" class="view space-y-4">
-<div class="panel rounded-lg p-4 border border-accent/40">
-<div class="flex flex-wrap justify-between gap-2 mb-3">
-<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Gold robot · 03:00 SAST</div><div class="font-bold text-lg">XAUUSD</div></div>
-<button type="button" id="btn-gold-scan" class="px-3 py-1.5 text-xs font-semibold bg-accent text-black rounded h-fit">Scan now</button>
-</div>
-<div class="grid grid-cols-2 gap-2 mb-3 text-sm">
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Window</div><div class="font-semibold" id="gold-window">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Phase</div><div class="font-semibold" id="gold-phase">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">4H</div><div class="font-semibold" id="gold-bias4">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">1H</div><div class="font-semibold" id="gold-bias1">—</div></div>
-</div>
-<div class="mb-3"><div class="text-[9px] text-muted uppercase mb-1">AOI</div><div class="text-xs mono text-gray-300" id="gold-aoi">—</div></div>
-<div class="rounded-md border border-border p-3 bg-black/40 mb-3">
-<div class="flex justify-between mb-2"><div class="text-lg font-bold" id="gold-dir">IDLE</div><div class="text-xs text-muted mono" id="gold-score">—</div></div>
-<p class="text-sm text-gray-300 mb-3" id="gold-reason">—</p>
-<div class="grid grid-cols-2 gap-2 text-sm mono">
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Entry @</div><div id="gold-entry">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">TP @</div><div id="gold-tp">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Partial @</div><div id="gold-partial">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">SL @</div><div id="gold-sl">—</div></div>
-</div></div>
-<div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between mb-2"><div class="text-[10px] uppercase text-muted">Gemini</div><button type="button" id="btn-ai-gold" class="px-3 py-1 text-xs border border-border rounded">Explain with Gemini</button></div>
-<pre id="ai-gold-result" class="ai-box-gold text-gray-300">—</pre>
-</div></div></div>
-<div id="view-events" class="view space-y-4"><div id="events-root" class="space-y-3"></div></div>
-<div id="view-gap" class="view space-y-4"><div id="gap-root" class="space-y-3"></div>
-<div class="panel rounded-lg p-4"><div class="text-[10px] uppercase text-accent font-semibold mb-1">How to trade the gap</div>
-<p class="text-sm text-gray-300" id="gap-plan-text">Friday late: lean with day bias into close. Hold weekend if clean. Monday: manage gap fill / continuation.</p></div>
-<div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Gemini gap</div><button type="button" id="btn-ai-gap" class="px-3 py-1.5 text-xs font-semibold bg-accent text-black rounded">Analyse Gap</button></div>
-<pre id="ai-gap-result" class="ai-box text-sm text-gray-300">GOLD_DIR · BTC · REASON</pre></div></div>
-<div id="view-risk" class="view space-y-4"><div class="panel rounded-lg p-5">
-<p class="text-[11px] text-accent mb-2" id="risk-from-signal">Load levels from an ACTIVE signal (Signals tab → Risk ZAR).</p>
-<h2 class="font-bold mb-4">Risk Calculator (ZAR)</h2>
-<div class="grid sm:grid-cols-2 gap-3 mb-4">
-<div><label class="text-[10px] uppercase text-muted">Balance (R)</label><input id="risk-balance" type="number" value="10000" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Risk %</label><input id="risk-pct" type="number" step="0.1" value="1" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Entry</label><input id="risk-entry" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Stop loss</label><input id="risk-sl" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Take profit</label><input id="risk-tp" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-</div>
-<button id="btn-calc-risk" class="px-4 py-2 text-sm font-semibold bg-accent text-black rounded mb-4">Calculate</button>
-<div class="grid grid-cols-2 gap-2 text-sm">
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Risk (R)</div><div class="font-semibold mono" id="out-risk-amt">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Reward</div><div class="font-semibold mono" id="out-reward">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Lots (est.)</div><div class="font-semibold mono" id="out-lots">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">RR</div><div class="font-semibold mono" id="out-rr">—</div></div>
-</div></div></div>
-<div id="view-journal" class="view space-y-4">
-<div class="panel rounded-lg p-4">
-<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4 text-sm">
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Trades</div><div class="font-semibold mono" id="j-trades">0</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">TP</div><div class="font-semibold mono buy" id="j-wins">0</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">SL</div><div class="font-semibold mono sell" id="j-loss">0</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Win rate</div><div class="font-semibold mono" id="j-wr">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Net pts</div><div class="font-semibold mono" id="j-net">0</div></div>
-</div>
-<div class="grid sm:grid-cols-2 gap-2 mb-3">
-<input id="j-symbol" placeholder="Symbol" class="bg-black border border-border rounded px-3 py-2 text-sm">
-<select id="j-dir" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>BUY</option><option>SELL</option></select>
-<select id="j-outcome" class="bg-black border border-border rounded px-3 py-2 text-sm"><option value="TP">TP</option><option value="SL">SL</option></select>
-<input id="j-result" placeholder="Pts" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm">
-<input id="j-reason" placeholder="Note" class="bg-black border border-border rounded px-3 py-2 text-sm sm:col-span-2">
-</div>
-<button id="btn-journal-add" class="px-4 py-2 text-sm font-semibold bg-accent text-black rounded">Add manual</button>
-</div>
-<div class="panel rounded-lg overflow-hidden">
-<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">History</div>
-<div id="journal-list" class="divide-y divide-border text-sm"></div>
-</div></div>
+
+<main class="max-w-[1400px] mx-auto px-3 py-3">
+  <div id="view-terminal" class="view active">
+    <div class="flex flex-wrap items-end justify-between gap-2 mb-2">
+      <div>
+        <div class="text-[10px] uppercase text-muted" id="term-sym">XAUUSD</div>
+        <div class="text-2xl font-bold mono" id="term-price">—</div>
+        <div class="text-sm" id="term-pct">—</div>
+      </div>
+      <div class="flex flex-wrap gap-3 text-[11px] mono text-muted">
+        <span>Bid <b class="text-gray-300" id="term-bid">—</b></span>
+        <span>Ask <b class="text-gray-300" id="term-ask">—</b></span>
+        <span>Spread <b class="text-gray-300" id="term-spread">—</b></span>
+        <span>Upd <b class="text-gray-300" id="term-updated">—</b></span>
+      </div>
+    </div>
+
+    <div class="term-grid grid lg:grid-cols-12 gap-3">
+      <div class="lg:col-span-8 panel rounded-lg overflow-hidden" id="chart-wrap">
+        <div class="chart-watermark">APEXEDGE</div>
+        <div id="ae-chart"></div>
+        <div id="term-chart-msg" class="absolute bottom-2 left-2 text-xs text-muted px-2"></div>
+        <div class="flex flex-wrap items-center gap-1 p-2 border-t border-border">
+          <button type="button" class="tf-btn" data-tf="M1">M1</button>
+          <button type="button" class="tf-btn" data-tf="M5">M5</button>
+          <button type="button" class="tf-btn" data-tf="M15">M15</button>
+          <button type="button" class="tf-btn" data-tf="M30">M30</button>
+          <button type="button" class="tf-btn active" data-tf="H1">H1</button>
+          <button type="button" class="tf-btn" data-tf="H4">H4</button>
+          <button type="button" class="tf-btn" data-tf="D1">D1</button>
+          <span class="text-[10px] text-muted mx-1 hidden sm:inline">|</span>
+          <button type="button" class="tf-btn" data-overlay="ema9">EMA9</button>
+          <button type="button" class="tf-btn active" data-overlay="ema21">EMA21</button>
+          <button type="button" class="tf-btn active" data-overlay="ema50">EMA50</button>
+          <button type="button" class="tf-btn" data-overlay="ema200">EMA200</button>
+          <button type="button" class="tf-btn active" data-overlay="structure">Structure</button>
+          <button type="button" class="tf-btn active" data-overlay="levels">Levels</button>
+          <button type="button" id="btn-fs" class="tf-btn ml-auto">Fullscreen</button>
+        </div>
+      </div>
+
+      <div class="lg:col-span-4 space-y-3 side-panel">
+        <div class="panel rounded-lg p-3">
+          <div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">ApexEdge Intelligence</div>
+          <div class="grid grid-cols-2 gap-2 text-sm">
+            <div><div class="text-[9px] text-muted">REGIME</div><div id="intel-regime" class="font-semibold">—</div></div>
+            <div><div class="text-[9px] text-muted">BIAS</div><div id="intel-bias" class="font-semibold">—</div></div>
+            <div><div class="text-[9px] text-muted">STRATEGY</div><div id="intel-strategy" class="font-semibold">—</div></div>
+            <div><div class="text-[9px] text-muted">SCORE</div><div id="intel-score" class="font-semibold mono">—</div></div>
+            <div class="col-span-2"><div class="text-[9px] text-muted">STATUS</div><div id="intel-status" class="font-semibold">—</div></div>
+            <div><div class="text-[9px] text-muted">MOMENTUM</div><div id="intel-momentum" class="text-xs">—</div></div>
+            <div><div class="text-[9px] text-muted">STRUCTURE</div><div id="intel-structure" class="text-xs">—</div></div>
+            <div class="col-span-2"><div class="text-[9px] text-muted">LIQUIDITY</div><div id="intel-liquidity" class="text-xs mono">—</div></div>
+            <div><div class="text-[9px] text-muted">SESSION</div><div id="intel-session" class="text-xs">—</div></div>
+          </div>
+        </div>
+
+        <div class="panel rounded-lg p-3">
+          <div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">ApexEdge Setup</div>
+          <div class="text-xs text-muted mb-1" id="setup-symbol">XAUUSD</div>
+          <div class="grid grid-cols-2 gap-2 text-sm mono">
+            <div><div class="text-[9px] text-muted">BIAS</div><div id="setup-bias">—</div></div>
+            <div><div class="text-[9px] text-muted">STATUS</div><div id="setup-status">—</div></div>
+            <div><div class="text-[9px] text-muted">ENTRY</div><div id="setup-entry">—</div></div>
+            <div><div class="text-[9px] text-muted">SL</div><div id="setup-sl">—</div></div>
+            <div><div class="text-[9px] text-muted">TP1</div><div id="setup-tp1">—</div></div>
+            <div><div class="text-[9px] text-muted">TP2</div><div id="setup-tp2">—</div></div>
+            <div class="col-span-2"><div class="text-[9px] text-muted">RISK/REWARD</div><div id="setup-rr">—</div></div>
+          </div>
+          <div class="mt-2" id="setup-confirms"></div>
+          <button type="button" id="btn-why" class="mt-3 w-full py-2 text-xs font-semibold bg-accent text-black rounded">WHY THIS SETUP?</button>
+          <div id="why-box" class="hidden text-sm"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-command" class="view space-y-4">
+    <div class="panel rounded-lg p-4">
+      <div class="text-[10px] text-accent uppercase mb-1">Command</div>
+      <div class="font-semibold text-lg" id="action-alert">Monitoring</div>
+      <div class="text-sm text-muted" id="action-detail">—</div>
+      <div class="mono text-sm mt-2" id="countdown">—</div>
+    </div>
+    <div class="panel rounded-lg p-4">
+      <div class="flex justify-between"><div><div class="text-xl font-bold" id="cc-symbol">XAUUSD</div><div class="text-sm text-muted" id="cc-name">Gold</div></div>
+      <div class="text-right"><div class="text-lg font-bold" id="cc-action">WAIT</div><div class="text-sm text-muted" id="cc-action-detail">—</div></div></div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3">
+        <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">State</div><div id="cc-state">—</div></div>
+        <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Regime</div><div id="cc-regime">—</div></div>
+        <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Session</div><div id="cc-session">—</div></div>
+        <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Event risk</div><div id="cc-event-risk">—</div></div>
+        <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Confidence</div><div id="cc-confidence">—</div></div>
+        <div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Score</div><div id="cc-score">—</div></div>
+      </div>
+      <p class="text-sm text-gray-300 mt-2" id="cc-why">—</p>
+      <div id="instrument-tabs" class="flex gap-2 mt-3"></div>
+    </div>
+  </div>
+
+  <div id="view-signals" class="view space-y-3"><div id="daily-signals" class="space-y-3"></div></div>
+  <div id="view-edge" class="view space-y-3">
+    <button type="button" id="btn-edge-scan" class="px-3 py-1.5 text-xs font-semibold bg-accent text-black rounded">Scan market</button>
+    <p class="text-[10px] text-muted" id="edge-status">XAUUSD · BTCUSD only</p>
+    <div id="edge-cards"></div>
+  </div>
+  <div id="view-goldbot" class="view space-y-3">
+    <button type="button" id="btn-gold-scan" class="px-3 py-1.5 text-xs font-semibold bg-accent text-black rounded">Scan now</button>
+    <div class="panel p-3 rounded-lg">
+      <div id="gold-dir" class="text-lg font-bold">IDLE</div>
+      <div id="gold-reason" class="text-sm text-muted">—</div>
+      <div class="grid grid-cols-2 gap-2 mt-2 mono text-sm">
+        <div>Entry <span id="gold-entry">—</span></div>
+        <div>TP <span id="gold-tp">—</span></div>
+        <div>SL <span id="gold-sl">—</span></div>
+        <div>Partial <span id="gold-partial">—</span></div>
+      </div>
+      <div class="text-xs mt-2" id="gold-window">—</div>
+      <div class="text-xs" id="gold-phase">—</div>
+      <div class="text-xs" id="gold-bias4">—</div>
+      <div class="text-xs" id="gold-bias1">—</div>
+      <div class="text-xs mono" id="gold-aoi">—</div>
+      <div class="text-xs mono" id="gold-score">—</div>
+      <button type="button" id="btn-ai-gold" class="mt-2 px-3 py-1 text-xs border border-border rounded">Explain</button>
+      <pre id="ai-gold-result" class="text-xs mt-2 text-muted">—</pre>
+    </div>
+  </div>
+  <div id="view-events" class="view space-y-3">
+    <div id="events-root"></div>
+    <div id="calendar-list"></div>
+    <button type="button" id="btn-ai-event" class="px-3 py-1.5 text-xs bg-accent text-black rounded">Analyse event</button>
+    <pre id="ai-event-result" class="text-xs text-muted">—</pre>
+  </div>
+  <div id="view-gap" class="view space-y-3">
+    <div id="gap-root"></div>
+    <p class="text-sm text-muted" id="gap-plan-text">Friday / Monday gap desk — Gold & BTC only.</p>
+    <button type="button" id="btn-ai-gap" class="px-3 py-1.5 text-xs bg-accent text-black rounded">Analyse Gap</button>
+    <pre id="ai-gap-result" class="text-xs text-muted">—</pre>
+  </div>
+  <div id="view-risk" class="view">
+    <div class="panel rounded-lg p-4">
+      <p class="text-[11px] text-accent mb-2" id="risk-from-signal">Risk ZAR calculator</p>
+      <div class="grid sm:grid-cols-2 gap-2 mb-3">
+        <input id="risk-balance" type="number" value="10000" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="Balance"/>
+        <input id="risk-pct" type="number" value="1" step="0.1" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="Risk %"/>
+        <input id="risk-entry" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="Entry"/>
+        <input id="risk-sl" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="SL"/>
+        <input id="risk-tp" type="number" step="0.01" class="bg-black border border-border rounded px-3 py-2 text-sm" placeholder="TP"/>
+      </div>
+      <button id="btn-calc-risk" class="px-4 py-2 text-sm font-semibold bg-accent text-black rounded">Calculate</button>
+      <div class="grid grid-cols-2 gap-2 mt-3 text-sm">
+        <div class="bg-black/50 p-2 rounded border border-border">Risk <span id="out-risk-amt">—</span></div>
+        <div class="bg-black/50 p-2 rounded border border-border">Reward <span id="out-reward">—</span></div>
+        <div class="bg-black/50 p-2 rounded border border-border">RR <span id="out-rr">—</span></div>
+        <div class="bg-black/50 p-2 rounded border border-border">Dist <span id="out-dist">—</span></div>
+      </div>
+    </div>
+  </div>
+  <div id="view-journal" class="view space-y-3">
+    <div class="panel p-3 rounded-lg grid grid-cols-2 sm:grid-cols-5 gap-2 text-sm">
+      <div>Trades <span id="j-trades">0</span></div>
+      <div class="buy">TP <span id="j-wins">0</span></div>
+      <div class="sell">SL <span id="j-loss">0</span></div>
+      <div>WR <span id="j-wr">—</span></div>
+      <div>Net <span id="j-net">0</span></div>
+    </div>
+    <div class="grid sm:grid-cols-2 gap-2">
+      <input id="j-symbol" placeholder="Symbol" class="bg-black border border-border rounded px-3 py-2 text-sm"/>
+      <select id="j-dir" class="bg-black border border-border rounded px-3 py-2 text-sm"><option>BUY</option><option>SELL</option></select>
+      <select id="j-outcome" class="bg-black border border-border rounded px-3 py-2 text-sm"><option value="TP">TP</option><option value="SL">SL</option></select>
+      <input id="j-result" type="number" placeholder="Pts" class="bg-black border border-border rounded px-3 py-2 text-sm"/>
+      <input id="j-reason" placeholder="Note" class="bg-black border border-border rounded px-3 py-2 text-sm sm:col-span-2"/>
+    </div>
+    <button id="btn-journal-add" class="px-4 py-2 text-sm font-semibold bg-accent text-black rounded">Add</button>
+    <div id="journal-list" class="divide-y divide-border text-sm"></div>
+  </div>
 </main>
-<footer class="max-w-5xl mx-auto px-4 py-10 text-center text-[10px] text-muted border-t border-border mt-10">
-<div class="logo-mark w-14 h-14 rounded-xl mx-auto mb-3 text-sm" style="width:56px;height:56px;font-size:14px">AE</div>
-<div class="font-bold text-sm text-gray-200 mb-0.5"><span class="text-white">APEX</span><span class="text-accent">EDGE</span></div>
-<div class="text-[10px] uppercase tracking-widest text-muted mb-2">Micro Intelligence</div>
-<div class="font-semibold text-gray-400 mb-1">© Rinoko Blessing Makaringe</div>
-<div class="mb-3">More than signals. It's intelligence.</div>
-<div class="flex justify-center gap-4">
-<a class="text-accent hover:underline" href="https://www.instagram.com/blessing_2reall" target="_blank" rel="noopener">Instagram</a>
-<a class="text-accent hover:underline" href="https://www.tiktok.com/@blessing_2reall" target="_blank" rel="noopener">TikTok</a>
-</div>
+
+<footer class="max-w-[1400px] mx-auto px-4 py-8 text-center text-[10px] text-muted border-t border-border mt-8">
+  <div class="font-bold text-sm text-gray-200 mb-1"><span class="text-white">APEX</span><span class="text-accent">EDGE</span></div>
+  <div>© Rinoko Blessing Makaringe — Micro Intelligence</div>
+  <div class="mt-1">XAUUSD · BTCUSD only in this build</div>
 </footer>
-<script src="app.js?v=2501"></script>
-<script src="gap-desk.js?v=2501"></script>
-<script src="journal.js?v=2501"></script>
-<script src="strategy-desk.js?v=2501"></script>
-<script src="event-trade.js?v=2501"></script>
-<script src="gold-robot.js?v=2501"></script>
-<script src="apex-ops.js?v=2501"></script>
+
+<script src="/config/symbols.js?v=2602"></script>
+<script src="/app.js?v=2602"></script>
+<script src="/terminal.js?v=2602"></script>
+<script src="/gap-desk.js?v=2602"></script>
+<script src="/journal.js?v=2602"></script>
+<script src="/strategy-desk.js?v=2602"></script>
+<script src="/event-trade.js?v=2602"></script>
+<script src="/gold-robot.js?v=2602"></script>
+<script src="/apex-ops.js?v=2602"></script>
+<script>
+(function(){
+  function showView(name){
+    document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active');});
+    document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.toggle('active', b.getAttribute('data-view')===name);});
+    var el=document.getElementById('view-'+name);
+    if(el) el.classList.add('active');
+    if(name==='terminal' && window.ApexTerminal && window.ApexTerminal.state.chart){
+      setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 50);
+    }
+  }
+  document.querySelectorAll('.tab-btn').forEach(function(b){
+    b.addEventListener('click', function(){ showView(b.getAttribute('data-view')); });
+  });
+  function clock(){ var el=document.getElementById('live-clock'); if(el) el.textContent=new Date().toLocaleTimeString(); }
+  setInterval(clock,1000); clock();
+  window.showView=showView;
+})();
+</script>
 </body>
 </html>
