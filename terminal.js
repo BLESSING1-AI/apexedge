@@ -112,7 +112,11 @@
     });
     window.addEventListener("resize", function () {
       if (state.chart && container) {
-        state.chart.applyOptions({ width: container.clientWidth, height: Math.max(320, container.clientHeight || 420) });
+        var wrap = $("chart-wrap");
+        var h = (wrap && wrap.classList.contains("ms-fs-fallback"))
+          ? Math.max(280, window.innerHeight - 56)
+          : Math.max(320, container.clientHeight || 420);
+        state.chart.applyOptions({ width: container.clientWidth, height: h });
       }
     });
   }
@@ -304,11 +308,11 @@
     var conf = $("setup-confirms");
     if (conf) {
       var html = (a.confirms || []).map(function (c) {
-        return '<div class="confirm-ok">✓ ' + c + "</div>";
+        return '<div class="confirm-ok">✓ ' + c + "</div>';
       }).join("");
       if (a.blockers && a.blockers.length) {
         html += a.blockers.map(function (b) {
-          return '<div class="text-xs" style="color:#f59e0b">✕ ' + b + "</div>";
+          return '<div class="text-xs" style="color:#f59e0b">✕ ' + b + "</div>';
         }).join("");
       }
       conf.innerHTML = html || '<div class="text-muted text-xs">No confirmations yet</div>';
@@ -326,7 +330,7 @@
       "<div class='text-[10px] text-muted mb-1'>Score " + a.score + "/100 · " + (a.model || "no model") + "</div>" +
       "<ul class='list-none space-y-1'>" + (a.why || []).map(function (w) {
         var isBlock = String(w).indexOf("BLOCK") >= 0;
-        return "<li class='text-sm'" + (isBlock ? " style='color:#f59e0b'" : "") + ">" + (isBlock ? "✕ " : "✓ ") + String(w).replace(/^BLOCK:\s*/, "") + "</li>";
+        return "<li class='text-sm'" + (isBlock ? " style='color:#f59e0b'" : "") + ">" + (isBlock ? "✕ " : "✓ ") + String(w).replace(/^BLOCK:\\s*/, "") + "</li>";
       }).join("") + "</ul>" +
       "<p class='text-muted text-xs mt-2'>Real OHLC multi-stage pipeline. Quality over frequency. Not a profit guarantee.</p>";
     box.classList.remove("hidden");
@@ -371,6 +375,7 @@
     if (state.ohlcTimer) clearInterval(state.ohlcTimer);
     state.pollTimer = setInterval(loadQuote, 5000);
     state.ohlcTimer = setInterval(loadOHLC, 60000);
+
     document.querySelectorAll(".sym-btn").forEach(function (b) {
       b.addEventListener("click", function () { switchSymbol(b.getAttribute("data-sym")); });
     });
@@ -381,10 +386,80 @@
     });
     bindOverlayToggles();
     if ($("btn-why")) $("btn-why").addEventListener("click", showWhy);
-    if ($("btn-fs")) $("btn-fs").addEventListener("click", function () {
+
+    if ($("btn-fs")) $("btn-fs").addEventListener("click", function (ev) {
+      if (ev) { ev.preventDefault(); ev.stopPropagation(); }
       var wrap = $("chart-wrap");
-      if (!document.fullscreenElement) wrap.requestFullscreen && wrap.requestFullscreen();
-      else document.exitFullscreen && document.exitFullscreen();
+      if (!wrap) return;
+      var doc = document;
+      var isFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement);
+      function resizeChart() {
+        if (!state.chart) return;
+        var c = $("ae-chart");
+        if (!c) return;
+        var h = wrap.classList.contains("ms-fs-fallback") || isFs
+          ? Math.max(280, window.innerHeight - 56)
+          : Math.max(300, c.clientHeight || 420);
+        state.chart.applyOptions({ width: c.clientWidth || wrap.clientWidth, height: h });
+      }
+      if (!isFs && !wrap.classList.contains("ms-fs-fallback")) {
+        var req = wrap.requestFullscreen || wrap.webkitRequestFullscreen || wrap.mozRequestFullScreen || wrap.msRequestFullscreen;
+        var usedNative = false;
+        if (req) {
+          try {
+            var p = req.call(wrap);
+            if (p && typeof p.then === "function") {
+              p.then(function () { setTimeout(resizeChart, 120); }).catch(function () {
+                wrap.classList.add("ms-fs-fallback");
+                setTimeout(resizeChart, 50);
+              });
+              usedNative = true;
+            } else {
+              usedNative = true;
+              setTimeout(resizeChart, 120);
+            }
+          } catch (e) {
+            console.warn("fullscreen", e);
+          }
+        }
+        if (!usedNative) {
+          wrap.classList.add("ms-fs-fallback");
+          setTimeout(resizeChart, 50);
+        }
+      } else if (isFs) {
+        var exit = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
+        if (exit) {
+          try { exit.call(doc); } catch (e) { /* ignore */ }
+        }
+        setTimeout(resizeChart, 150);
+      } else {
+        wrap.classList.remove("ms-fs-fallback");
+        setTimeout(resizeChart, 50);
+      }
+    });
+
+    ["fullscreenchange", "webkitfullscreenchange", "mozfullscreenchange", "MSFullscreenChange"].forEach(function (ev) {
+      document.addEventListener(ev, function () {
+        setTimeout(function () {
+          if (!state.chart) return;
+          var wrap = $("chart-wrap");
+          var c = $("ae-chart");
+          if (!c) return;
+          var isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+          if (!isFs && wrap) wrap.classList.remove("ms-fs-fallback");
+          var h = isFs ? Math.max(280, window.innerHeight - 56) : Math.max(300, c.clientHeight || 420);
+          state.chart.applyOptions({ width: c.clientWidth || (wrap && wrap.clientWidth) || 800, height: h });
+        }, 120);
+      });
+    });
+
+    window.addEventListener("resize", function () {
+      if (!state.chart) return;
+      var wrap = $("chart-wrap");
+      if (wrap && wrap.classList.contains("ms-fs-fallback")) {
+        var c = $("ae-chart");
+        if (c) state.chart.applyOptions({ width: c.clientWidth, height: Math.max(280, window.innerHeight - 56) });
+      }
     });
   }
 
