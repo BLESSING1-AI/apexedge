@@ -1,6 +1,13 @@
 {
   "version": 2,
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/api/push/subscribe", "destination": "/api/push?action=subscribe" },
+    { "source": "/api/push/unsubscribe", "destination": "/api/push?action=unsubscribe" },
+    { "source": "/api/push/send", "destination": "/api/push?action=send" },
+    { "source": "/api/push/status", "destination": "/api/push?action=status" },
+    { "source": "/api/push/vapid-public", "destination": "/api/push?action=vapid-public" }
+  ],
   "headers": [
     {
       "source": "/sw.js",
