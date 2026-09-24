@@ -308,14 +308,14 @@
     var conf = $("setup-confirms");
     if (conf) {
       var html = (a.confirms || []).map(function (c) {
-        return '<div class="confirm-ok">✓ ' + c + "</div>';
+        return "<div class=\"confirm-ok\">✓ " + c + "</div>";
       }).join("");
       if (a.blockers && a.blockers.length) {
         html += a.blockers.map(function (b) {
-          return '<div class="text-xs" style="color:#f59e0b">✕ ' + b + "</div>';
+          return "<div class=\"text-xs\" style=\"color:#f59e0b\">✕ " + b + "</div>";
         }).join("");
       }
-      conf.innerHTML = html || '<div class="text-muted text-xs">No confirmations yet</div>';
+      conf.innerHTML = html || "<div class=\"text-muted text-xs\">No confirmations yet</div>";
     }
   }
 
