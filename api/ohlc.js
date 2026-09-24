@@ -2,17 +2,20 @@
  * Real OHLC candles — XAUUSD + BTCUSD only.
  * Spot sources only. No Yahoo. No GC=F futures.
  *
- * Priority (Coinbase-first — fast, no daily credit burn):
+ * Coinbase-first (fast, no API key / daily credit burn):
  *   BTCUSD → Coinbase BTC-USD
- *   XAUUSD → Coinbase PAXG-USD (tokenized gold; Coinbase has no XAU-USD product)
- *            Twelve Data XAU/USD only if Coinbase fails
+ *   XAUUSD → Coinbase PAXG-USD (Coinbase has no XAU-USD product)
+ *            Twelve Data only if Coinbase fails
  *
- * Short in-memory cache avoids hammering upstream on multi-TF refreshes.
+ * Coinbase granularities only: 60, 300, 900, 3600, 21600, 86400
+ * M30 (1800) and H4 (14400) are aggregated from M15 / H1.
  */
 const ALLOWED = { XAUUSD: true, BTCUSD: true };
 const GRANULARITY = {
   M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400
 };
+// Native Coinbase-supported seconds
+const CB_NATIVE = { 60: true, 300: true, 900: true, 3600: true, 21600: true, 86400: true };
 const TWELVE_INTERVAL = {
   M1: "1min", M5: "5min", M15: "15min", M30: "30min", H1: "1h", H4: "4h", D1: "1day"
 };
@@ -22,13 +25,7 @@ const TWELVE_OUTPUT = {
 
 const CACHE = new Map();
 const CACHE_TTL_MS = {
-  M1: 20000,
-  M5: 35000,
-  M15: 50000,
-  M30: 60000,
-  H1: 60000,
-  H4: 90000,
-  D1: 120000
+  M1: 20000, M5: 35000, M15: 50000, M30: 60000, H1: 60000, H4: 90000, D1: 120000
 };
 
 function cors(res) {
@@ -40,11 +37,8 @@ function cors(res) {
 function collectTwelveKeys() {
   var keys = [];
   var fixed = [
-    "TWELVE_DATA_API_KEY",
-    "TWELVE_DATA_API_KEY_",
-    "TWELVEDATA_API_KEY",
-    "TWELVE_DATA_API_KEY_2",
-    "TWELVE_DATA_API_KEY_3"
+    "TWELVE_DATA_API_KEY", "TWELVE_DATA_API_KEY_", "TWELVEDATA_API_KEY",
+    "TWELVE_DATA_API_KEY_2", "TWELVE_DATA_API_KEY_3"
   ];
   for (var i = 0; i < fixed.length; i++) {
     var v = (process.env[fixed[i]] || "").trim();
@@ -60,17 +54,13 @@ function collectTwelveKeys() {
   return keys;
 }
 
-function cacheKey(symbol, tf) {
-  return symbol + ":" + tf;
-}
+function cacheKey(symbol, tf) { return symbol + ":" + tf; }
 
 function getCached(symbol, tf) {
-  var k = cacheKey(symbol, tf);
-  var hit = CACHE.get(k);
+  var hit = CACHE.get(cacheKey(symbol, tf));
   if (!hit) return null;
-  var ttl = CACHE_TTL_MS[tf] || 45000;
-  if (Date.now() - hit.at > ttl) {
-    CACHE.delete(k);
+  if (Date.now() - hit.at > (CACHE_TTL_MS[tf] || 45000)) {
+    CACHE.delete(cacheKey(symbol, tf));
     return null;
   }
   return hit;
@@ -80,11 +70,38 @@ function setCached(symbol, tf, payload) {
   CACHE.set(cacheKey(symbol, tf), { at: Date.now(), payload: payload });
 }
 
-/**
- * Coinbase Exchange public candles.
- * XAU-USD product does not exist — use PAXG-USD for gold.
- */
-async function coinbaseCandles(product, gran) {
+/** Aggregate lower-TF bars into higher TF (e.g. H1 → H4, M15 → M30). */
+function aggregateBars(bars, targetSec) {
+  if (!bars || !bars.length) return [];
+  var out = [];
+  var bucket = null;
+  var bucketStart = 0;
+  for (var i = 0; i < bars.length; i++) {
+    var b = bars[i];
+    var start = Math.floor(b.time / targetSec) * targetSec;
+    if (!bucket || start !== bucketStart) {
+      if (bucket) out.push(bucket);
+      bucketStart = start;
+      bucket = {
+        time: start,
+        open: b.open,
+        high: b.high,
+        low: b.low,
+        close: b.close,
+        volume: b.volume || 0
+      };
+    } else {
+      if (b.high > bucket.high) bucket.high = b.high;
+      if (b.low < bucket.low) bucket.low = b.low;
+      bucket.close = b.close;
+      bucket.volume += b.volume || 0;
+    }
+  }
+  if (bucket) out.push(bucket);
+  return out;
+}
+
+async function coinbaseCandlesRaw(product, gran) {
   var end = Math.floor(Date.now() / 1000);
   var start = end - gran * 320;
   var url =
@@ -99,7 +116,11 @@ async function coinbaseCandles(product, gran) {
   var r = await fetch(url, {
     headers: { Accept: "application/json", "User-Agent": "ApexEdge/1.1" }
   });
-  if (!r.ok) throw new Error("Coinbase candles HTTP " + r.status);
+  if (!r.ok) {
+    var body = "";
+    try { body = await r.text(); } catch (e) {}
+    throw new Error("Coinbase candles HTTP " + r.status + (body ? " " + body.slice(0, 80) : ""));
+  }
   var rows = await r.json();
   if (!Array.isArray(rows) || !rows.length) throw new Error("Coinbase candles empty");
   return rows
@@ -119,6 +140,30 @@ async function coinbaseCandles(product, gran) {
     .sort(function (a, b) {
       return a.time - b.time;
     });
+}
+
+/**
+ * Fetch Coinbase candles for any of our TFs.
+ * Unsupported granularities are built by aggregation.
+ */
+async function coinbaseCandles(product, tf) {
+  var target = GRANULARITY[tf];
+  if (!target) throw new Error("Invalid tf");
+
+  if (CB_NATIVE[target]) {
+    return coinbaseCandlesRaw(product, target);
+  }
+
+  // Aggregate from a native lower TF
+  var baseGran;
+  if (tf === "H4") baseGran = 3600;       // 4 × H1
+  else if (tf === "M30") baseGran = 900;  // 2 × M15
+  else throw new Error("No Coinbase aggregation path for " + tf);
+
+  var base = await coinbaseCandlesRaw(product, baseGran);
+  var agg = aggregateBars(base, target);
+  if (!agg.length) throw new Error("Coinbase aggregate empty for " + tf);
+  return agg;
 }
 
 async function twelveCandles(symbol, interval, outputsize, apiKey) {
@@ -183,10 +228,7 @@ module.exports = async function handler(req, res) {
   var symbol = String((req.query && req.query.symbol) || "XAUUSD").toUpperCase();
   var tf = String((req.query && req.query.tf) || "H1").toUpperCase();
   if (!ALLOWED[symbol]) {
-    return res.status(400).json({
-      ok: false,
-      error: "Symbol not supported. Use XAUUSD or BTCUSD."
-    });
+    return res.status(400).json({ ok: false, error: "Symbol not supported. Use XAUUSD or BTCUSD." });
   }
   if (!GRANULARITY[tf]) {
     return res.status(400).json({ ok: false, error: "Invalid timeframe" });
@@ -207,36 +249,29 @@ module.exports = async function handler(req, res) {
     var source = "";
     var errors = [];
     var keys = collectTwelveKeys();
+    var product = symbol === "BTCUSD" ? "BTC-USD" : "PAXG-USD";
 
-    if (symbol === "BTCUSD") {
-      // Coinbase only for BTC — fast, no API key, no credit limits
-      try {
-        candles = await coinbaseCandles("BTC-USD", GRANULARITY[tf]);
-        source = "coinbase:BTC-USD";
-      } catch (eCb) {
-        errors.push("coinbase: " + (eCb.message || "failed"));
-      }
-    } else {
-      // XAUUSD: Coinbase PAXG-USD first (no credit burn). Twelve only if Coinbase fails.
-      try {
-        candles = await coinbaseCandles("PAXG-USD", GRANULARITY[tf]);
-        source = "coinbase:PAXG-USD";
-      } catch (eCb) {
-        errors.push("coinbase:PAXG " + (eCb.message || "failed"));
-      }
+    // Coinbase first for both symbols
+    try {
+      candles = await coinbaseCandles(product, tf);
+      source = "coinbase:" + product + (tf === "H4" || tf === "M30" ? ":agg" : "");
+    } catch (eCb) {
+      errors.push("coinbase:" + product + " " + (eCb.message || "failed"));
+    }
 
-      if (!candles.length && keys.length) {
-        try {
-          candles = await twelveCandlesWithKeys(
-            "XAU/USD",
-            TWELVE_INTERVAL[tf] || "1h",
-            TWELVE_OUTPUT[tf] || 150,
-            keys
-          );
-          source = "twelvedata:XAU/USD";
-        } catch (eTwelve) {
-          errors.push("twelve: " + (eTwelve.message || "failed"));
-        }
+    // Twelve only as backup (XAU or BTC if Coinbase down)
+    if (!candles.length && keys.length) {
+      var tdSym = symbol === "BTCUSD" ? "BTC/USD" : "XAU/USD";
+      try {
+        candles = await twelveCandlesWithKeys(
+          tdSym,
+          TWELVE_INTERVAL[tf] || "1h",
+          TWELVE_OUTPUT[tf] || 150,
+          keys
+        );
+        source = "twelvedata:" + tdSym;
+      } catch (eTwelve) {
+        errors.push("twelve: " + (eTwelve.message || "failed"));
       }
     }
 
@@ -245,7 +280,7 @@ module.exports = async function handler(req, res) {
         ok: false,
         symbol: symbol,
         tf: tf,
-        error: "OHLC unavailable (Coinbase-first, spot only). " + errors.join("; "),
+        error: "OHLC unavailable (Coinbase-first). " + errors.join("; "),
         candles: []
       });
     }
