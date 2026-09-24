@@ -1,17 +1,13 @@
 /**
  * Real OHLC candles — XAUUSD + BTCUSD only.
- * Must match the live quote source as closely as possible (spot, not futures).
+ * Spot sources only. No Yahoo. No GC=F futures.
  *
- * BTC  → Coinbase Exchange candles (spot)
- * XAU  → Twelve Data XAU/USD (spot) when API key present
- *      → never prefer GC=F futures for the chart while quote is spot
+ * BTC  → Coinbase Exchange candles
+ * XAU  → Twelve Data XAU/USD (spot), then Coinbase if product exists
  */
 const ALLOWED = { XAUUSD: true, BTCUSD: true };
 const GRANULARITY = {
   M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400
-};
-const YAHOO_INTERVAL = {
-  M1: "1m", M5: "5m", M15: "15m", M30: "30m", H1: "60m", H4: "60m", D1: "1d"
 };
 const TWELVE_INTERVAL = {
   M1: "1min", M5: "5min", M15: "15min", M30: "30min", H1: "1h", H4: "4h", D1: "1day"
@@ -125,7 +121,7 @@ async function twelveCandles(symbol, interval, outputsize, apiKey) {
 }
 
 async function twelveCandlesWithKeys(symbol, interval, outputsize, keys) {
-  var lastErr = "no key";
+  var lastErr = "no Twelve Data API key";
   for (var i = 0; i < keys.length; i++) {
     try {
       return await twelveCandles(symbol, interval, outputsize, keys[i]);
@@ -134,68 +130,6 @@ async function twelveCandlesWithKeys(symbol, interval, outputsize, keys) {
     }
   }
   throw new Error(lastErr);
-}
-
-async function yahooCandles(symbol, interval, range) {
-  const url =
-    "https://query1.finance.yahoo.com/v8/finance/chart/" +
-    encodeURIComponent(symbol) +
-    "?interval=" +
-    interval +
-    "&range=" +
-    (range || "5d");
-  const r = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "ApexEdge/1.0" }
-  });
-  if (!r.ok) throw new Error("Yahoo HTTP " + r.status);
-  const data = await r.json();
-  const result = data && data.chart && data.chart.result && data.chart.result[0];
-  if (!result || !result.timestamp) throw new Error("Yahoo empty");
-  const q = result.indicators.quote[0];
-  const candles = [];
-  for (var i = 0; i < result.timestamp.length; i++) {
-    var o = q.open[i],
-      h = q.high[i],
-      l = q.low[i],
-      c = q.close[i];
-    if (o == null || h == null || l == null || c == null) continue;
-    candles.push({
-      time: result.timestamp[i],
-      open: Number(o),
-      high: Number(h),
-      low: Number(l),
-      close: Number(c),
-      volume: q.volume && q.volume[i] != null ? Number(q.volume[i]) : 0
-    });
-  }
-  return candles;
-}
-
-function aggregateH4(candles) {
-  var out = [];
-  var bucket = null;
-  for (var i = 0; i < candles.length; i++) {
-    var c = candles[i];
-    var t = Math.floor(c.time / 14400) * 14400;
-    if (!bucket || bucket.time !== t) {
-      if (bucket) out.push(bucket);
-      bucket = {
-        time: t,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volume: c.volume || 0
-      };
-    } else {
-      bucket.high = Math.max(bucket.high, c.high);
-      bucket.low = Math.min(bucket.low, c.low);
-      bucket.close = c.close;
-      bucket.volume += c.volume || 0;
-    }
-  }
-  if (bucket) out.push(bucket);
-  return out;
 }
 
 module.exports = async function handler(req, res) {
@@ -219,12 +153,13 @@ module.exports = async function handler(req, res) {
     var candles = [];
     var source = "";
     var keys = collectTwelveKeys();
+    var errors = [];
 
     if (symbol === "BTCUSD") {
       candles = await coinbaseCandles("BTC-USD", GRANULARITY[tf], 300);
       source = "coinbase";
     } else {
-      var twelveOk = false;
+      // XAUUSD spot only — Twelve Data first, Coinbase second. No Yahoo.
       if (keys.length) {
         try {
           candles = await twelveCandlesWithKeys(
@@ -234,31 +169,32 @@ module.exports = async function handler(req, res) {
             keys
           );
           source = "twelvedata:XAU/USD";
-          twelveOk = true;
         } catch (eTwelve) {
-          source = "twelve_failed";
+          errors.push("twelve: " + (eTwelve.message || "failed"));
         }
+      } else {
+        errors.push("twelve: no API key configured");
       }
 
-      if (!twelveOk) {
+      if (!candles.length) {
         try {
           candles = await coinbaseCandles("XAU-USD", GRANULARITY[tf], 300);
           source = "coinbase";
-          twelveOk = true;
-        } catch (eCb) {}
-      }
-
-      if (!twelveOk || !candles.length) {
-        var yInt = YAHOO_INTERVAL[tf] || "60m";
-        var range =
-          tf === "D1" ? "6mo" : tf === "H4" || tf === "H1" ? "1mo" : "5d";
-        candles = await yahooCandles("GC=F", yInt, range);
-        if (tf === "H4" && yInt === "60m") candles = aggregateH4(candles);
-        source = "yahoo:GC=F:futures";
+        } catch (eCb) {
+          errors.push("coinbase: " + (eCb.message || "failed"));
+        }
       }
     }
 
-    if (!candles.length) throw new Error("No candles");
+    if (!candles.length) {
+      return res.status(502).json({
+        ok: false,
+        symbol: symbol,
+        tf: tf,
+        error: "OHLC unavailable (spot sources only). " + errors.join("; "),
+        candles: []
+      });
+    }
 
     if (symbol === "XAUUSD") {
       var lastC = candles[candles.length - 1].close;
@@ -280,11 +216,7 @@ module.exports = async function handler(req, res) {
       tf: tf,
       source: source,
       at: new Date().toISOString(),
-      candles: candles,
-      warning:
-        source.indexOf("futures") >= 0
-          ? "Chart uses gold futures (GC=F). Live price may be spot — levels can differ from your MT5 broker."
-          : null
+      candles: candles
     });
   } catch (err) {
     return res.status(502).json({
