@@ -2,6 +2,7 @@
   "name": "apexedge",
   "version": "1.1.0",
   "private": true,
+  "description": "ApexEdge micro intelligence — CommonJS serverless APIs",
   "dependencies": {
     "web-push": "^3.6.7"
   }
