@@ -1,20 +1,16 @@
 /**
- * Real OHLC candles — XAUUSD + BTCUSD only.
- * Spot sources only. No Yahoo. No GC=F futures.
- *
- * Coinbase-first (fast, no API key / daily credit burn):
- *   BTCUSD → Coinbase BTC-USD
- *   XAUUSD → Coinbase PAXG-USD (Coinbase has no XAU-USD product)
- *            Twelve Data only if Coinbase fails
- *
- * Coinbase granularities only: 60, 300, 900, 3600, 21600, 86400
- * M30 (1800) and H4 (14400) are aggregated from M15 / H1.
+ * Real OHLC — XAUUSD + BTCUSD only. Spot only. No Yahoo.
+ * Coinbase-first:
+ *   BTCUSD → BTC-USD
+ *   XAUUSD → PAXG-USD (Coinbase has no XAU-USD)
+ * Twelve only if Coinbase fails.
+ * Coinbase native gran: 60,300,900,3600,21600,86400
+ * H4/M30 aggregated from H1/M15.
  */
 const ALLOWED = { XAUUSD: true, BTCUSD: true };
 const GRANULARITY = {
   M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400
 };
-// Native Coinbase-supported seconds
 const CB_NATIVE = { 60: true, 300: true, 900: true, 3600: true, 21600: true, 86400: true };
 const TWELVE_INTERVAL = {
   M1: "1min", M5: "5min", M15: "15min", M30: "30min", H1: "1h", H4: "4h", D1: "1day"
@@ -70,7 +66,6 @@ function setCached(symbol, tf, payload) {
   CACHE.set(cacheKey(symbol, tf), { at: Date.now(), payload: payload });
 }
 
-/** Aggregate lower-TF bars into higher TF (e.g. H1 → H4, M15 → M30). */
 function aggregateBars(bars, targetSec) {
   if (!bars || !bars.length) return [];
   var out = [];
@@ -101,28 +96,7 @@ function aggregateBars(bars, targetSec) {
   return out;
 }
 
-async function coinbaseCandlesRaw(product, gran) {
-  var end = Math.floor(Date.now() / 1000);
-  var start = end - gran * 320;
-  var url =
-    "https://api.exchange.coinbase.com/products/" +
-    encodeURIComponent(product) +
-    "/candles?granularity=" +
-    gran +
-    "&start=" +
-    new Date(start * 1000).toISOString() +
-    "&end=" +
-    new Date(end * 1000).toISOString();
-  var r = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "ApexEdge/1.1" }
-  });
-  if (!r.ok) {
-    var body = "";
-    try { body = await r.text(); } catch (e) {}
-    throw new Error("Coinbase candles HTTP " + r.status + (body ? " " + body.slice(0, 80) : ""));
-  }
-  var rows = await r.json();
-  if (!Array.isArray(rows) || !rows.length) throw new Error("Coinbase candles empty");
+function mapCoinbaseRows(rows) {
   return rows
     .map(function (row) {
       return {
@@ -142,10 +116,26 @@ async function coinbaseCandlesRaw(product, gran) {
     });
 }
 
-/**
- * Fetch Coinbase candles for any of our TFs.
- * Unsupported granularities are built by aggregation.
- */
+/** Recent candles only — avoids Coinbase "granularity too small for range". */
+async function coinbaseCandlesRaw(product, gran) {
+  var url =
+    "https://api.exchange.coinbase.com/products/" +
+    encodeURIComponent(product) +
+    "/candles?granularity=" +
+    gran;
+  var r = await fetch(url, {
+    headers: { Accept: "application/json", "User-Agent": "ApexEdge/1.1" }
+  });
+  if (!r.ok) {
+    var body = "";
+    try { body = await r.text(); } catch (e) {}
+    throw new Error("Coinbase candles HTTP " + r.status + (body ? " " + body.slice(0, 100) : ""));
+  }
+  var rows = await r.json();
+  if (!Array.isArray(rows) || !rows.length) throw new Error("Coinbase candles empty");
+  return mapCoinbaseRows(rows);
+}
+
 async function coinbaseCandles(product, tf) {
   var target = GRANULARITY[tf];
   if (!target) throw new Error("Invalid tf");
@@ -154,10 +144,9 @@ async function coinbaseCandles(product, tf) {
     return coinbaseCandlesRaw(product, target);
   }
 
-  // Aggregate from a native lower TF
   var baseGran;
-  if (tf === "H4") baseGran = 3600;       // 4 × H1
-  else if (tf === "M30") baseGran = 900;  // 2 × M15
+  if (tf === "H4") baseGran = 3600;
+  else if (tf === "M30") baseGran = 900;
   else throw new Error("No Coinbase aggregation path for " + tf);
 
   var base = await coinbaseCandlesRaw(product, baseGran);
@@ -251,7 +240,6 @@ module.exports = async function handler(req, res) {
     var keys = collectTwelveKeys();
     var product = symbol === "BTCUSD" ? "BTC-USD" : "PAXG-USD";
 
-    // Coinbase first for both symbols
     try {
       candles = await coinbaseCandles(product, tf);
       source = "coinbase:" + product + (tf === "H4" || tf === "M30" ? ":agg" : "");
@@ -259,7 +247,6 @@ module.exports = async function handler(req, res) {
       errors.push("coinbase:" + product + " " + (eCb.message || "failed"));
     }
 
-    // Twelve only as backup (XAU or BTC if Coinbase down)
     if (!candles.length && keys.length) {
       var tdSym = symbol === "BTCUSD" ? "BTC/USD" : "XAU/USD";
       try {
