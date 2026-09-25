@@ -29,11 +29,9 @@
   }
 
   async function refresh() {
-    if (!$("view-scalper") || !$("view-scalper").classList.contains("active")) return;
     try {
       var sym = state.symbol;
       var tfs = ["M1", "M5", "M15", "H1"];
-      // allSettled-style: one TF failure must not blank the whole scalper
       var settled = await Promise.all(tfs.map(function (tf) {
         return fetchTf(sym, tf)
           .then(function (d) { return { tf: tf, ok: true, d: d }; })
@@ -76,14 +74,16 @@
 
   function heatRow(label, cell) {
     if (!cell) return "";
-    var bar = window.ApexMomentumScalper.barHtml(cell.score, cell.strength);
+    var bar = window.ApexMomentumScalper && window.ApexMomentumScalper.barHtml
+      ? window.ApexMomentumScalper.barHtml(cell.score, cell.strength)
+      : "";
     var cls = cell.dir === "BUY" ? "buy" : cell.dir === "SELL" ? "sell" : "text-muted";
     return '<div class="flex items-center gap-2 text-xs mono py-1 border-b border-border/40">' +
       '<span class="w-8 text-muted">' + label + '</span>' +
       '<span class="flex-1 tracking-tighter text-accent/80">' + bar + '</span>' +
-      '<span class="w-20 ' + cls + '">' + cell.strength + '</span>' +
-      '<span class="w-10 text-right ' + cls + '">' + cell.dir + '</span>' +
-      '<span class="w-8 text-right text-muted">' + cell.score + '</span>' +
+      '<span class="w-20 ' + cls + '">' + (cell.strength || "—") + '</span>' +
+      '<span class="w-10 text-right ' + cls + '">' + (cell.dir || "—") + '</span>' +
+      '<span class="w-8 text-right text-muted">' + (cell.score != null ? cell.score : "—") + '</span>' +
       '</div>';
   }
 
@@ -95,10 +95,10 @@
     t("ms-momentum", a.momentum || "—");
     t("ms-direction", a.direction || "—");
     t("ms-score", a.score != null ? a.score + "/100" : "—");
-    t("ms-market-state", a.marketState || "—");
+    t("ms-market", a.marketState || a.market || "—");
     t("ms-model", a.model || "—");
-    t("ms-extension", a.extensionLabel || "—");
-    t("ms-entry-status", a.status || "—");
+    t("ms-extension", a.extensionLabel || a.extension || "—");
+    t("ms-status", a.status || "—");
     t("ms-entry", a.entry != null ? a.entry : "—");
     t("ms-sl", a.sl != null ? a.sl : "—");
     t("ms-tp1", a.tp1 != null ? a.tp1 : "—");
@@ -113,29 +113,59 @@
         heatRow("M15", a.heatmap.M15) +
         heatRow("H1", a.heatmap.H1);
     }
+
+    var conf = $("ms-confirms");
+    if (conf) {
+      var lines = (a.confirms || a.why || []).slice(0, 8);
+      conf.innerHTML = lines.length
+        ? lines.map(function (x) { return '<div class="text-xs text-muted py-0.5">• ' + x + '</div>'; }).join("")
+        : '<div class="text-xs text-muted">No confirms yet</div>';
+    }
+  }
+
+  function showWhy() {
+    var a = state.analysis;
+    var box = $("ms-why-box") || $("ms-confirms");
+    if (!a) {
+      alert("No analysis yet — wait for LIVE data.");
+      return;
+    }
+    var lines = [].concat(a.why || [], a.confirms || [], a.blockers || []);
+    if (!lines.length) lines = ["Status: " + (a.status || "—"), "Score: " + (a.score || 0), "Direction: " + (a.direction || "—")];
+    if (box) {
+      box.innerHTML = lines.map(function (x) { return '<div class="text-xs py-0.5">• ' + x + '</div>'; }).join("");
+      box.classList.remove("hidden");
+    } else {
+      alert(lines.join("\n"));
+    }
+  }
+
+  function setSymButtons() {
+    document.querySelectorAll(".ms-sym-btn").forEach(function (b) {
+      var sym = b.getAttribute("data-ms-sym");
+      b.classList.toggle("active", sym === state.symbol);
+    });
   }
 
   function bind() {
-    var xau = $("ms-btn-xau");
-    var btc = $("ms-btn-btc");
-    if (xau) xau.addEventListener("click", function () {
-      state.symbol = "XAUUSD";
-      if (xau.classList) { xau.classList.add("active"); }
-      if (btc && btc.classList) btc.classList.remove("active");
-      refresh();
+    document.querySelectorAll(".ms-sym-btn").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var sym = b.getAttribute("data-ms-sym");
+        if (!sym) return;
+        state.symbol = sym;
+        setSymButtons();
+        refresh();
+      });
     });
-    if (btc) btc.addEventListener("click", function () {
-      state.symbol = "BTCUSD";
-      if (btc.classList) { btc.classList.add("active"); }
-      if (xau && xau.classList) xau.classList.remove("active");
-      refresh();
-    });
-    var ref = $("ms-refresh");
+    var ref = $("ms-btn-refresh") || $("ms-refresh");
     if (ref) ref.addEventListener("click", function () { refresh(); });
+    var why = $("ms-btn-why");
+    if (why) why.addEventListener("click", showWhy);
   }
 
   function start() {
     bind();
+    setSymButtons();
     refresh();
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(refresh, 30000);
@@ -148,4 +178,5 @@
   }
 
   window.ApexMomentumScalperUI = { refresh: refresh, state: state };
+  window.ApexMSUI = window.ApexMomentumScalperUI;
 })();
