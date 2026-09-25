@@ -60,8 +60,12 @@
         return;
       }
       state.analysis = window.ApexMomentumScalper.analyze({ symbol: sym, bags: bags });
+      if (state.analysis) state.analysis.symbol = sym;
       setLive(true, src || ("partial " + okCount + "/4"));
       render();
+      if (window.ApexPWA && typeof window.ApexPWA.maybeNotify === "function") {
+        try { window.ApexPWA.maybeNotify(state.analysis, "scalper"); } catch (eN) {}
+      }
     } catch (e) {
       setLive(false, e.message || "DISCONNECTED");
     }
