@@ -1,6 +1,5 @@
 /**
- * Momentum Scalper UI — dashboard for ApexMomentumScalper
- * XAUUSD | BTCUSD only
+ * Momentum Scalper UI + bootstrap Signal Intelligence loader
  */
 (function () {
   var state = {
@@ -167,9 +166,19 @@
     if (why) why.addEventListener("click", showWhy);
   }
 
+  function ensureSignalIntel() {
+    if (window.ApexSignalsLive || document.querySelector("script[data-ae-signals]")) return;
+    var s = document.createElement("script");
+    s.src = "/signals-live.js?v=2704";
+    s.async = true;
+    s.setAttribute("data-ae-signals", "1");
+    document.head.appendChild(s);
+  }
+
   function start() {
     bind();
     setSymButtons();
+    ensureSignalIntel();
     refresh();
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(refresh, 30000);
