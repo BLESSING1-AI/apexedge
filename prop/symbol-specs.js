@@ -9,9 +9,9 @@
       symbol: "XAUUSD",
       name: "Gold",
       digits: 2,
-      contractSize: 100,
+      contractSize: 100, // ounces per lot (standard gold CFD/futures-style; editable)
       tickSize: 0.01,
-      tickValuePerLot: 1.0,
+      tickValuePerLot: 1.0, // $ per 0.01 move per 1.00 lot when contractSize=100 → $1
       minVolume: 0.01,
       maxVolume: 50,
       volumeStep: 0.01,
@@ -22,9 +22,9 @@
       symbol: "BTCUSD",
       name: "Bitcoin",
       digits: 2,
-      contractSize: 1,
+      contractSize: 1, // 1 BTC per lot (common CFD style; editable)
       tickSize: 0.01,
-      tickValuePerLot: 0.01,
+      tickValuePerLot: 0.01, // $0.01 per 0.01 move per 1 lot when CS=1
       minVolume: 0.01,
       maxVolume: 10,
       volumeStep: 0.01,
@@ -83,6 +83,10 @@
     save();
   }
 
+  /**
+   * Monetary value of a 1.0 lot for a price move of `distance` (absolute).
+   * Prefer tickValue * (distance/tickSize); fallback contractSize * distance.
+   */
   function valuePerLot(symbol, distance) {
     var s = get(symbol);
     if (!s || distance == null || isNaN(distance)) return null;
