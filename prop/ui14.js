@@ -1,1 +1,34 @@
-mber") +\n'<button type="button" id="pt-run" class="w-full py-2.5 text-sm font-semibold bg-accent text-black rounded">Validate trade</button>' +\n'<div id="pt-out" class="text-xs space-y-2"><'+'/div><'+'/div>';\n$("pt-run").onclick = function () {\nvar riskPct = $("pt-risk").value;\nvar trade = {\nsymbol: $("pt-sym").value,\ndirection: $("pt-dir").value,\nentry: $("pt-entry").value,\nsl: $("pt-sl").value,\ntp: $("pt-tp").value,\nriskPct: riskPct === "" ? snap.recommendedRiskPct : Number(riskPct)\n};\nvar newsPhase = "NORMAL";\nif (window.ApexSignalIntel && window.ApexSignalIntel.last && window.ApexSignalIntel.last.news)\nnewsPhase = window.ApexSignalIntel.last.news.phase || "NORMAL";\nvar setupStatus = "UNKNOWN";\nif (window.ApexSignalIntel && window.ApexSignalIntel.last && window.ApexSignalIntel.last.setups) {\nvar s = window.ApexSignalIntel.last.setups.filter(function (x) {\nreturn x.symbol === trade.symbol;\n})[0];\nif (s) setupStatus = (s.actionable ? "SIGNAL READY" : s.status) || "UNKNOWN";\n}\nvar market = {\ndataStatus: "LIVE",\nnewsPhase: newsPhase,\nsetupStatus: setupStatus\n};\nvar res = window.ApexPropFirm.validateTrade(profile(), trade, market);\nvar badge =\nres.finalStatus === "VALID"\n? "bg-accent text-black"\n: res.finalStatus === "WAIT"\n? "b"
+mber") +
+'<button type="button" id="pt-run" class="w-full py-2.5 text-sm font-semibold bg-accent text-black rounded">Validate trade</button>' +
+'<div id="pt-out" class="text-xs space-y-2"></div></div>';
+$("pt-run").onclick = function () {
+var riskPct = $("pt-risk").value;
+var trade = {
+symbol: $("pt-sym").value,
+direction: $("pt-dir").value,
+entry: $("pt-entry").value,
+sl: $("pt-sl").value,
+tp: $("pt-tp").value,
+riskPct: riskPct === "" ? snap.recommendedRiskPct : Number(riskPct)
+};
+var newsPhase = "NORMAL";
+if (window.ApexSignalIntel && window.ApexSignalIntel.last && window.ApexSignalIntel.last.news)
+newsPhase = window.ApexSignalIntel.last.news.phase || "NORMAL";
+var setupStatus = "UNKNOWN";
+if (window.ApexSignalIntel && window.ApexSignalIntel.last && window.ApexSignalIntel.last.setups) {
+var s = window.ApexSignalIntel.last.setups.filter(function (x) {
+return x.symbol === trade.symbol;
+})[0];
+if (s) setupStatus = (s.actionable ? "SIGNAL READY" : s.status) || "UNKNOWN";
+}
+var market = {
+dataStatus: "LIVE",
+newsPhase: newsPhase,
+setupStatus: setupStatus
+};
+var res = window.ApexPropFirm.validateTrade(profile(), trade, market);
+var badge =
+res.finalStatus === "VALID"
+? "bg-accent text-black"
+: res.finalStatus === "WAIT"
+? "b"
