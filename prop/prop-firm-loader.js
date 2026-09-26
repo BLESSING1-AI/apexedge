@@ -12,17 +12,25 @@
     var ab = await new Response(stream).arrayBuffer();
     return new TextDecoder().decode(ab);
   }
+  async function loadParts(prefix, n){
+    var parts = [];
+    for (var i=0;i<n;i++){
+      var r = await fetch("/prop/"+prefix+"."+i+".txt?v=2801");
+      parts.push(await r.text());
+    }
+    return parts.join("");
+  }
   async function boot(){
     try {
-      var er = await fetch("/prop/engine.zlib.b64?v=2801");
-      var ur = await fetch("/prop/ui.zlib.b64?v=2801");
-      var ej = await inflate(await er.text());
-      var uj = await inflate(await ur.text());
+      var eb = await loadParts("e", 3);
+      var ub = await loadParts("u", 3);
+      var ej = await inflate(eb);
+      var uj = await inflate(ub);
       var s1 = document.createElement("script"); s1.text = ej; document.head.appendChild(s1);
       var s2 = document.createElement("script"); s2.text = uj; document.head.appendChild(s2);
       if (window.ApexPropFirmUI) window.ApexPropFirmUI.refresh();
-    } catch (e) {
-      console.error("Prop Firm inflate failed", e);
+    } catch (err) {
+      console.error("Prop Firm load failed", err);
     }
   }
   if (document.readyState==="loading") document.addEventListener("DOMContentLoaded", boot);
