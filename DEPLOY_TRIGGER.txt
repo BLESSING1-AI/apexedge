@@ -1,3 +1,2 @@
-trigger-2026-09-25-18-33
-coinbase-paxg-first
-hobby-5-functions
+trigger-2026-09-26-prop-firm-v2810
+eng0-19 + ui0-19 + loader + inject
