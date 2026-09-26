@@ -2,7 +2,7 @@
   async function loadJoin(prefix,n){
     var a=[];
     for(var i=0;i<n;i++){
-      var r=await fetch("/prop/"+prefix+i+".txt?v=2802");
+      var r=await fetch("/prop/"+prefix+i+".txt?v=2804");
       a.push(await r.text());
     }
     return a.join("");
