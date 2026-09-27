@@ -1,5 +1,3 @@
-trigger-2026-09-26-20-16-SAST
-prop-firm-complete
-inject-via-symbols-js
-eng0-19-ui0-19
-PLEASE-DEPLOY
+force-deploy-2026-09-27
+apexedge-live needs latest main
+inject+ui+symbols-boot
