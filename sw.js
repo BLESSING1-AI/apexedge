@@ -2,7 +2,7 @@
  * ApexEdge Service Worker
  * Caching + Web Push. Never serve stale market prices as LIVE.
  */
-const CACHE_VERSION = "ae-pwa-v1";
+const CACHE_VERSION = "ae-pwa-v2";
 const STATIC_CACHE = CACHE_VERSION + "-static";
 const SHELL_URLS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/offline.html"];
 
@@ -69,6 +69,22 @@ self.addEventListener("fetch", function (event) {
         return caches.match(req).then(function (cached) {
           return cached || caches.match("/offline.html") || caches.match("/");
         });
+      })
+    );
+    return;
+  }
+
+  // Network-first for JS so UI updates (e.g. nav) are not stuck on old cache
+  if (isStaticAsset(url) && url.pathname.endsWith(".js")) {
+    event.respondWith(
+      fetch(req).then(function (res) {
+        if (res && res.ok) {
+          var clone = res.clone();
+          caches.open(STATIC_CACHE).then(function (c) { c.put(req, clone); });
+        }
+        return res;
+      }).catch(function () {
+        return caches.match(req);
       })
     );
     return;
