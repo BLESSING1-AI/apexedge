@@ -31,4 +31,4 @@ var badge =
 res.finalStatus === "VALID"
 ? "bg-accent text-black"
 : res.finalStatus === "WAIT"
-? "b"
+? "b
