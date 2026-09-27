@@ -175,8 +175,9 @@
   }
   function fixBottomNav() {
     var nav = document.querySelector("nav.bottom-nav");
-    if (!nav || nav.querySelector('button[data-view="signals"]')) return;
-    nav.innerHTML = '<button type="button" data-view="terminal" class="active"><span class="icon">▣</span>Chart</button><button type="button" data-view="scalper"><span class="icon">⚡</span>Momentum</button><button type="button" data-view="signals"><span class="icon">📡</span>Signals</button><button type="button" data-view="notifications"><span class="icon">🔔</span>Alerts</button><button type="button" data-view="risk"><span class="icon">⚙</span>Risk</button>';
+    if (!nav) return;
+    // Always set canonical mobile nav (no Risk tab)
+    nav.innerHTML = '<button type="button" data-view="terminal" class="active"><span class="icon">▣</span>Chart</button><button type="button" data-view="scalper"><span class="icon">⚡</span>Momentum</button><button type="button" data-view="signals"><span class="icon">📡</span>Signals</button><button type="button" data-view="prop"><span class="icon">◇</span>Prop</button><button type="button" data-view="notifications"><span class="icon">🔔</span>Alerts</button>';
     nav.querySelectorAll("button").forEach(function (b) {
       b.addEventListener("click", function () {
         var name = b.getAttribute("data-view");
@@ -267,8 +268,8 @@
     var when = isNaN(mins) ? "" : (mins >= 0 ? mins + "m" : Math.abs(mins) + "m ago");
     text.textContent = (next.currency ? next.currency + " · " : "") + next.event + (when ? " · " + when : "");
     if (phaseEl) {
-      phaseEl.textContent = phase;
       phaseEl.style.color = phase.indexOf("EVENT") >= 0 ? "#f87171" : phase.indexOf("PRE") >= 0 ? "#facc15" : "#6b7a6b";
+      phaseEl.textContent = phase;
     }
     if (typeof window.updateCountdown === "function") try { window.updateCountdown(); } catch (e) {}
     if (typeof window.updateActionAlert === "function") try { window.updateActionAlert(); } catch (e) {}
