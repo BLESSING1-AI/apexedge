@@ -86,6 +86,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
     <button type="button" data-view="goldbot" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gold 03:00</button>
     <button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
     <button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
+    <button type="button" data-view="prop" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Prop Firm</button>
     <button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
   </nav>
 </header>
@@ -200,7 +201,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
           <div class="grid grid-cols-2 gap-2 text-sm">
             <div><div class="text-[9px] text-muted">SYMBOL</div><div id="ms-sym" class="font-semibold">XAUUSD</div></div>
             <div><div class="text-[9px] text-muted">DIRECTION</div><div id="ms-direction" class="font-semibold">—</div></div>
-            <div><div class="text-[9px] text-muted">MOMENTUM</div><div id="ms-momentum" class="font-semibold">—</div></div>
+            <div><div class="text-[9px] text-muted">MOMENTUM</div><div id="ms-momentum" class="font-semibold mono">—</div></div>
             <div><div class="text-[9px] text-muted">SCORE</div><div id="ms-score" class="font-semibold mono">—</div></div>
             <div><div class="text-[9px] text-muted">MARKET STATE</div><div id="ms-market" class="text-xs">—</div></div>
             <div><div class="text-[9px] text-muted">MODEL</div><div id="ms-model" class="text-xs">—</div></div>
@@ -330,6 +331,8 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
   <div id="view-events" class="view space-y-3"><div id="events-root"></div></div>
   <div id="view-gap" class="view space-y-3"><div id="gap-root"></div></div>
 
+  <div id="view-prop" class="view space-y-3"></div>
+
   <div id="view-journal" class="view space-y-3">
     <div class="panel p-3 rounded-lg grid grid-cols-2 sm:grid-cols-5 gap-2 text-sm">
       <div>Trades <span id="j-trades">0</span></div>
@@ -352,23 +355,26 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
 <nav class="bottom-nav" aria-label="Primary">
   <button type="button" data-view="terminal" class="active"><span class="icon">▣</span>Chart</button>
   <button type="button" data-view="scalper"><span class="icon">⚡</span>Momentum</button>
+  <button type="button" data-view="signals"><span class="icon">📡</span>Signals</button>
+  <button type="button" data-view="prop"><span class="icon">◇</span>Prop</button>
   <button type="button" data-view="notifications"><span class="icon">🔔</span>Alerts</button>
-  <button type="button" data-view="journal"><span class="icon">≡</span>More</button>
 </nav>
 
-<script src="/config/symbols.js?v=2701"></script>
-<script src="/entry-engine.js?v=2701"></script>
-<script src="/app.js?v=2701"></script>
-<script src="/terminal.js?v=2701"></script>
-<script src="/momentum-scalper.js?v=2701"></script>
-<script src="/momentum-scalper-ui.js?v=2701"></script>
-<script src="/gap-desk.js?v=2701"></script>
-<script src="/journal.js?v=2701"></script>
-<script src="/strategy-desk.js?v=2701"></script>
-<script src="/event-trade.js?v=2701"></script>
-<script src="/gold-robot.js?v=2701"></script>
-<script src="/apex-ops.js?v=2701"></script>
-<script src="/pwa.js?v=2701"></script>
+<script src="/config/symbols.js?v=2901"></script>
+<script src="/entry-engine.js?v=2901"></script>
+<script src="/app.js?v=2901"></script>
+<script src="/terminal.js?v=2901"></script>
+<script src="/momentum-scalper.js?v=2901"></script>
+<script src="/momentum-scalper-ui.js?v=2901"></script>
+<script src="/gap-desk.js?v=2901"></script>
+<script src="/journal.js?v=2901"></script>
+<script src="/strategy-desk.js?v=2901"></script>
+<script src="/event-trade.js?v=2901"></script>
+<script src="/gold-robot.js?v=2901"></script>
+<script src="/apex-ops.js?v=2901"></script>
+<script src="/pwa.js?v=2901"></script>
+<script src="/signals-live.js?v=2901"></script>
+<script src="/prop/inject.js?v=2901"></script>
 <script>
 (function(){
   function showView(name){
@@ -385,6 +391,12 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
     }
     if(name==='notifications' && window.ApexPWA && typeof window.ApexPWA.runDiagnostics==='function'){
       setTimeout(function(){ window.ApexPWA.runDiagnostics(); }, 80);
+    }
+    if(name==='prop' && window.ApexPropFirmUI && typeof window.ApexPropFirmUI.refresh==='function'){
+      setTimeout(function(){ window.ApexPropFirmUI.refresh(); }, 80);
+    }
+    if(name==='signals' && window.ApexSignalsLive && typeof window.ApexSignalsLive.refresh==='function'){
+      setTimeout(function(){ window.ApexSignalsLive.refresh(); }, 80);
     }
   }
   document.querySelectorAll('.tab-btn').forEach(function(b){
