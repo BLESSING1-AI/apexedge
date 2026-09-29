@@ -23,7 +23,7 @@ window.apexIsSupported = function (sym) {
 /* Prop Firm boot — injects Prop tab + loads modules */
 (function(){
   var s=document.createElement('script');
-  s.src='/prop/inject.js?v=2810';
+  s.src='/prop/inject.js?v=2901';
   s.async=true;
   document.head.appendChild(s);
 })();

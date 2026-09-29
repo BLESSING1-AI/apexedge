@@ -2,7 +2,7 @@
  * ApexEdge Service Worker
  * Caching + Web Push. Never serve stale market prices as LIVE.
  */
-const CACHE_VERSION = "ae-pwa-v2";
+const CACHE_VERSION = "ae-pwa-v3";
 const STATIC_CACHE = CACHE_VERSION + "-static";
 const SHELL_URLS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/offline.html"];
 
