@@ -58,16 +58,8 @@
       panel.innerHTML =
         '<div class="panel rounded-lg p-4 space-y-3">' +
         '<p class="text-sm">No prop account configured yet.</p>' +
-        '<p class="text-xs text-muted">Apply your The5ers preset or configure manually.</p>' +
-        '<button type="button" id="prop-preset-the5ers" class="w-full px-4 py-2.5 text-sm font-semibold bg-accent text-black rounded">Apply The5ers Hyper Growth $10k (funded · 0.5%)</button>' +
-        '<button type="button" id="prop-go-setup" class="w-full px-4 py-2 text-sm border border-border rounded">Configure manually</button></div>';
-      if ($("prop-preset-the5ers"))
-        $("prop-preset-the5ers").onclick = function () {
-          if (window.ApexPropFirm.applyPreset) {
-            window.ApexPropFirm.applyPreset("the5ers-hyper-funded-10k");
-            refresh();
-          }
-        };
+        '<p class="text-xs text-muted">Enter your firm rules, targets, and risk limits. Calculations use only your inputs.</p>' +
+        '<button type="button" id="prop-go-setup" class="w-full px-4 py-2.5 text-sm font-semibold bg-accent text-black rounded">Configure account</button></div>';
       if ($("prop-go-setup"))
         $("prop-go-setup").onclick = function () {
           var t = document.querySelector('.prop-tab[data-prop-tab="setup"]');
@@ -100,47 +92,46 @@
       (!snap.canTrade ? '<p class="text-sm text-red-400 font-semibold">No new risk — ' + snap.state + '</p>' : '') +
       '</div>';
   }
+  function field(label, id, val, type) {
+    return '<label class="block text-xs">' + label +
+      '<input id="' + id + '" type="' + (type || "text") + '" value="' + (val != null ? val : "") +
+      '" class="w-full mt-0.5 bg-black border border-border rounded px-2 py-1.5"/></label>';
+  }
   function renderSetup(panel) {
     var p = profile();
     panel.innerHTML =
       '<div class="panel rounded-lg p-3 space-y-3">' +
       '<div class="text-[10px] uppercase text-accent font-semibold">Account setup</div>' +
-      '<button type="button" id="prop-preset-btn" class="w-full px-3 py-2 text-xs font-semibold bg-accent text-black rounded">Apply The5ers Hyper Growth $10k funded</button>' +
+      '<p class="text-[11px] text-muted">Enter your prop firm rules manually. Nothing is sent off-device.</p>' +
       '<div class="grid grid-cols-2 gap-2 text-xs">' +
-      field("Firm", "prop-firm", p.firmName) +
-      field("Phase", "prop-phase", p.phase) +
+      field("Firm name", "prop-firm", p.firmName || "") +
+      field("Phase (evaluation/funded)", "prop-phase", p.phase || "evaluation") +
       field("Start balance", "prop-start", p.startingBalance, "number") +
       field("Current balance", "prop-bal", p.currentBalance, "number") +
       field("Current equity", "prop-eq", p.currentEquity, "number") +
       field("Profit target %", "prop-pt", p.profitTargetValue, "number") +
       field("Daily loss %", "prop-dl", p.dailyLossValue, "number") +
       field("Max loss %", "prop-ml", p.maxLossValue, "number") +
-      field("Risk %", "prop-risk", p.preferredRiskPct, "number") +
+      field("Risk % per trade", "prop-risk", p.preferredRiskPct, "number") +
       field("Min R:R", "prop-rr", p.minRR, "number") +
       '</div>' +
       '<button type="button" id="prop-save" class="w-full px-4 py-2 text-sm font-semibold bg-accent text-black rounded">Save account</button></div>';
-    function field(label, id, val, type) {
-      return '<label class="block">' + label + '<input id="' + id + '" type="' + (type || "text") + '" value="' + (val != null ? val : "") + '" class="w-full mt-0.5 bg-black border border-border rounded px-2 py-1.5"/></label>';
-    }
-    if ($("prop-preset-btn"))
-      $("prop-preset-btn").onclick = function () {
-        window.ApexPropFirm.applyPreset("the5ers-hyper-funded-10k");
-        refresh();
-      };
     if ($("prop-save"))
       $("prop-save").onclick = function () {
         var p2 = profile();
         p2.configured = true;
         p2.firmName = ($("prop-firm") || {}).value || "";
-        p2.phase = ($("prop-phase") || {}).value || "funded";
+        p2.phase = ($("prop-phase") || {}).value || "evaluation";
         p2.startingBalance = Number(($("prop-start") || {}).value) || 0;
         p2.accountSize = p2.startingBalance;
         p2.currentBalance = Number(($("prop-bal") || {}).value) || p2.startingBalance;
         p2.currentEquity = Number(($("prop-eq") || {}).value) || p2.currentBalance;
         p2.highWaterMark = Math.max(p2.highWaterMark || 0, p2.currentEquity, p2.startingBalance);
+        p2.dayStartBalance = p2.currentBalance;
+        p2.dayStartEquity = p2.currentEquity;
         p2.profitTargetValue = Number(($("prop-pt") || {}).value) || 10;
-        p2.dailyLossValue = Number(($("prop-dl") || {}).value) || 3;
-        p2.maxLossValue = Number(($("prop-ml") || {}).value) || 6;
+        p2.dailyLossValue = Number(($("prop-dl") || {}).value) || 5;
+        p2.maxLossValue = Number(($("prop-ml") || {}).value) || 10;
         p2.preferredRiskPct = Number(($("prop-risk") || {}).value) || 0.5;
         p2.minRR = Number(($("prop-rr") || {}).value) || 1.5;
         p2.drawdownModel = "static";
@@ -155,6 +146,10 @@
   }
   function renderChecker(panel) {
     var p = profile();
+    if (!p.configured) {
+      panel.innerHTML = '<div class="panel rounded-lg p-3 text-sm text-muted">Configure an account first.</div>';
+      return;
+    }
     var snap = window.ApexPropFirm.computeState(p);
     var v = window.ApexPropFirm.validateTrade(p, { riskPct: p.preferredRiskPct, rr: p.minRR });
     panel.innerHTML =

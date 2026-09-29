@@ -183,31 +183,6 @@ function dailyPlan(p) {
 }
 function behaviorFlags() { return { ok: true }; }
 function runSelfTests() { return { passed: 0, failed: 0, results: [] }; }
-var PRESETS = {
-  "the5ers-hyper-funded-10k": {
-    configured: true, firmName: "The5ers Hyper Growth", phase: "funded",
-    accountSize: 10000, currency: "USD",
-    profitTargetMode: "percent", profitTargetValue: 10,
-    dailyLossMode: "percent", dailyLossValue: 3,
-    maxLossMode: "percent", maxLossValue: 6,
-    drawdownModel: "static", minTradingDays: 0, maxTradingDays: null,
-    newsTrading: "allowed", newsBlackoutMinutes: 0,
-    weekendHolding: "allowed", overnightHolding: "allowed",
-    preferredRiskPct: 0.5, minRR: 1.5, timezone: "Europe/Athens",
-    startingBalance: 10000, currentBalance: 10000, currentEquity: 10000,
-    highWaterMark: 10000, eodHighWaterMark: 10000,
-    dayStartBalance: 10000, dayStartEquity: 10000,
-    notes: "The5ers Hyper Growth funded $10k · 0.5% risk · 3% daily pause · 6% max"
-  }
-};
-function listPresets() { return Object.keys(PRESETS); }
-function applyPreset(id) {
-  var pre = PRESETS[id];
-  if (!pre) return null;
-  var p = Object.assign(defaultProfile(), pre, { updatedAt: new Date().toISOString() });
-  saveProfile(p);
-  return p;
-}
 global.ApexPropFirm = {
   STORAGE_KEY: STORAGE_KEY, JOURNAL_KEY: JOURNAL_KEY,
   defaultProfile: defaultProfile, loadProfile: loadProfile, saveProfile: saveProfile,
@@ -215,7 +190,6 @@ global.ApexPropFirm = {
   computeState: computeState, computePosition: computePosition, validateTrade: validateTrade,
   loadJournal: loadJournal, saveJournal: saveJournal, addJournalEntry: addJournalEntry, journalStats: journalStats,
   recoveryPlan: recoveryPlan, whatIf: whatIf, dailyPlan: dailyPlan, behaviorFlags: behaviorFlags,
-  firmDayKey: firmDayKey, ensureDayRoll: ensureDayRoll, money: money, runSelfTests: runSelfTests,
-  listPresets: listPresets, applyPreset: applyPreset, PRESETS: PRESETS
+  firmDayKey: firmDayKey, ensureDayRoll: ensureDayRoll, money: money, runSelfTests: runSelfTests
 };
 })(typeof window !== "undefined" ? window : global);
