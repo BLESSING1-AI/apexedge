@@ -1,6 +1,7 @@
 /**
  * ApexEdge Event Desk
- * Playbook: enter ~1m before → ride 1 with first direction → close → ride 2
+ * Playbook: ~1m pre-entry → ride 1 → close → ride 2
+ * + Overall event direction
  */
 (function () {
   var state = { lastFetch: 0, events: [], preferredDir: null, locked: null, autoRanFor: null, analysing: false };
@@ -15,13 +16,17 @@
       '<div class="space-y-3">' +
       '<div class="flex flex-wrap items-center justify-between gap-2">' +
       '<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Event Desk</div>' +
-      '<div class="text-xs text-muted">~1m pre-entry · ride 1 · close · ride 2</div></div>' +
+      '<div class="text-xs text-muted">Overall direction · ~1m pre-entry · ride 1 · ride 2</div></div>' +
       '<button type="button" id="evt-refresh" class="tf-btn text-xs">Refresh calendar</button></div>' +
       '<div class="panel rounded-lg p-3 space-y-2" id="evt-next-card">' +
       '<div class="text-[10px] text-muted uppercase">Next high-impact</div>' +
       '<div class="text-lg font-bold" id="evt-title">Loading…</div>' +
       '<div class="text-xs text-muted mono" id="evt-when">—</div>' +
       '<div class="text-2xl font-bold mt-1" id="evt-bias">—</div>' +
+      '<div class="rounded border border-border px-3 py-2 mt-1">' +
+      '<div class="text-[9px] uppercase text-muted">Overall event direction</div>' +
+      '<div class="text-xl font-bold" id="evt-overall">—</div>' +
+      '<div class="text-[11px] text-muted" id="evt-overall-note">—</div></div>' +
       '<div class="text-sm" id="evt-detail">—</div>' +
       '<div class="grid grid-cols-2 gap-2 text-xs mt-2" id="evt-print-stats"></div>' +
       '<div class="text-[11px] text-muted border-t border-border pt-2" id="evt-plan">—</div>' +
@@ -32,12 +37,12 @@
       '<div class="panel rounded-lg p-3 space-y-1 border border-accent/30">' +
       '<div class="text-[10px] uppercase text-accent font-semibold">Your playbook · pre-entry + two rides</div>' +
       '<ol class="text-[11px] text-muted space-y-0.5 list-decimal list-inside">' +
-      '<li><span class="text-white">~1 minute before</span> — enter small in the pre-set bias (or stand by if no bias).</li>' +
-      '<li><span class="text-white">Ride 1</span> — go with the first direction price pushes after the print.</li>' +
-      '<li><span class="text-white">Close ride 1</span> — exit when that impulse stalls (do not hold the day).</li>' +
-      '<li><span class="text-white">Ride 2</span> — after ride 1 is done, take the next clean leg (continuation or reverse), then out again.</li>' +
+      '<li><span class="text-white">~1 minute before</span> — enter small in overall direction (or stand by if NO LEAN).</li>' +
+      '<li><span class="text-white">Ride 1</span> — go with the first direction after the print (prefer overall if it agrees).</li>' +
+      '<li><span class="text-white">Close ride 1</span> — exit when that impulse stalls.</li>' +
+      '<li><span class="text-white">Ride 2</span> — next clean leg only, then out again.</li>' +
       '</ol>' +
-      '<p class="text-[10px] text-muted pt-1">Pre-entry can get spiked against you — hard stop, one small size only.</p>' +
+      '<p class="text-[10px] text-muted pt-1">Overall direction is a lean, not a guarantee. Hard stop always.</p>' +
       '</div></div>';
     root.setAttribute("data-ready", "1");
     var btn = $("evt-refresh");
@@ -156,10 +161,10 @@
         : null;
 
     if (higherStrongerUsd === true) {
-      if (beat) return { dir: "SELL", note: "Print beat → firmer USD tendency → ride 1 on gold often SELL after the spike settles." };
-      if (miss) return { dir: "BUY", note: "Print miss → softer USD tendency → ride 1 on gold often BUY after the spike settles." };
+      if (beat) return { dir: "SELL", note: "Print beat → firmer USD tendency → overall lean SELL on gold for ride 1." };
+      if (miss) return { dir: "BUY", note: "Print miss → softer USD tendency → overall lean BUY on gold for ride 1." };
     }
-    return { dir: "NEUTRAL", note: "In line or unclear — stay with the first clear price direction for ride 1." };
+    return { dir: "NEUTRAL", note: "In line or unclear — overall follows price reaction only." };
   }
 
   function phaseLabel(mins) {
@@ -197,6 +202,8 @@
       if (detail) detail.textContent = "Stay with Chart / Signals until the feed has a next event.";
       if (plan) plan.textContent = "—";
       if (stats) stats.innerHTML = "";
+      var o1 = $("evt-overall"); if (o1) { o1.textContent = "—"; o1.className = "text-xl font-bold text-muted"; }
+      var o2 = $("evt-overall-note"); if (o2) o2.textContent = "—";
     } else {
       var t = new Date(next.datetime).getTime();
       var mins = Math.round((t - Date.now()) / 60000);
@@ -218,39 +225,39 @@
 
       if (mins > 5) {
         dir = "PREPARE";
-        note = "Mark levels. Decide bias from structure (" + struct + "). Ready one small size for ~1m pre-entry.";
+        note = "Mark levels. Overall direction will guide ~1m pre-entry.";
         cls = "text-yellow-400";
       } else if (mins > 1) {
         dir = "ARM · " + (struct !== "NEUTRAL" ? struct : "STAND BY");
-        note = "Under 5m to print. Prepare order. Enter only in the last ~1 minute if bias is clear.";
+        note = "Under 5m. Prepare order using overall direction below.";
         cls = "text-yellow-400";
       } else if (mins > 0) {
         if (struct !== "NEUTRAL") {
           dir = "ENTER NOW · " + struct;
-          note = "Your window: ~1m before release. Small size only. Hard stop. After print, ride the first direction — flip only if clearly wrong.";
+          note = "~1m window. Enter with overall direction. Hard stop. Ride 1 after print.";
           cls = struct === "BUY" ? "text-accent" : "text-red-400";
         } else {
           dir = "ENTER ON FIRST PUSH";
-          note = "No structure bias — wait for the print's first clear push, then enter with it (still small size).";
+          note = "No overall lean — enter only with the first clear push after the print.";
           cls = "text-yellow-400";
         }
       } else if (mins > -8) {
         if (g && g.dir && g.dir !== "NEUTRAL") {
           dir = "RIDE 1 · " + g.dir;
-          note = g.note + " Stay with the first direction. Close when the impulse stalls — that ends ride 1.";
+          note = g.note + " Close when impulse stalls.";
           cls = g.dir === "BUY" ? "text-accent" : "text-red-400";
         } else {
           dir = "RIDE 1 · FOLLOW PRICE";
-          note = "Print is out — hold/enter with the first directional burst. Exit at first stall. That closes ride 1.";
+          note = "Stay with first directional burst. Exit at stall.";
           cls = "text-accent";
         }
       } else if (mins > -25) {
         dir = "RIDE 2 WINDOW";
-        note = "Ride 1 should be closed. Take the next clean leg only (continuation or reverse), same small size, then out again.";
+        note = "Ride 1 closed. Next clean leg only, then out.";
         cls = "text-yellow-400";
       } else {
         dir = "SESSION";
-        note = "Two-ride event window closed — back to Chart / Signals.";
+        note = "Event window closed — Chart / Signals.";
       }
 
       if (bias) {
@@ -258,10 +265,48 @@
         bias.className = "text-2xl font-bold " + cls;
       }
       if (detail) detail.textContent = note;
+
+      var overallEl = $("evt-overall");
+      var overallNote = $("evt-overall-note");
+      var overallDir = "WAIT";
+      var overallCls = "text-muted";
+      var overallTxt = "";
+      if (mins > 0) {
+        if (struct === "BUY" || struct === "SELL") {
+          overallDir = struct;
+          overallCls = struct === "BUY" ? "text-accent" : "text-red-400";
+          overallTxt = "Pre-print lean from structure. Use for ~1m pre-entry. After print, prefer ride 1 if price agrees.";
+        } else {
+          overallDir = "NO LEAN";
+          overallTxt = "No clear structure bias — skip forced pre-entry; take first clear push after print.";
+        }
+      } else if (g && g.dir && g.dir !== "NEUTRAL") {
+        overallDir = g.dir;
+        overallCls = g.dir === "BUY" ? "text-accent" : "text-red-400";
+        overallTxt = "Post-print overall from actual vs forecast. Ride 1 prefers this; ride 2 only if price confirms.";
+      } else if (mins > -25) {
+        if (struct === "BUY" || struct === "SELL") {
+          overallDir = struct;
+          overallCls = struct === "BUY" ? "text-accent" : "text-red-400";
+          overallTxt = "Print unclear/in-line — overall follows live structure.";
+        } else {
+          overallDir = "REACTION ONLY";
+          overallTxt = "No textbook lean — trade only clear impulses, both rides small.";
+        }
+      } else {
+        overallDir = "SESSION";
+        overallTxt = "Event window done — use Chart / Signals for direction.";
+      }
+      if (overallEl) {
+        overallEl.textContent = overallDir;
+        overallEl.className = "text-xl font-bold " + overallCls;
+      }
+      if (overallNote) overallNote.textContent = overallTxt;
+
       if (plan) {
         plan.textContent =
-          "Two-ride plan: enter ~1m before · ride 1 with first direction · close at stall · ride 2 after · expected " +
-          (next.move || "—") + " · fakeout " + (next.fakeout || "HIGH") + " · hard stop · one small size.";
+          "Overall " + overallDir + " · enter ~1m before · ride 1 · close · ride 2 · expected " +
+          (next.move || "—") + " · fakeout " + (next.fakeout || "HIGH") + " · hard stop · small size.";
       }
       if (stats) {
         function cell(k, v) {
