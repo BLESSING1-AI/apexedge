@@ -27,6 +27,7 @@
   var lastSetups = [];
   var lastFetchAt = 0;
   var fetchBusy = false;
+  var lastPropNotifyKey = {};
 
   async function fetchOhlc(symbol, tf) {
     var r = await fetch("/api/ohlc?symbol=" + encodeURIComponent(symbol) + "&tf=" + encodeURIComponent(tf) + "&_=" + Date.now());
@@ -40,6 +41,35 @@
     if (s.indexOf("SIGNAL") >= 0 || s.indexOf("HIGH-CONFLUENCE") >= 0) return true;
     if (score >= 62 && (s.indexOf("NO TRADE") < 0)) return true;
     return false;
+  }
+
+  function notifyPropSetups(setups) {
+    if (!window.ApexPWA || typeof window.ApexPWA.maybeNotify !== "function") return;
+    if (!window.ApexPropFirm) return;
+    var p = window.ApexPropFirm.loadProfile();
+    if (!p || !p.configured) return;
+    var snap = window.ApexPropFirm.computeState(p);
+    if (!snap.canTrade) return;
+    setups.forEach(function (a) {
+      if (!a.actionable) return;
+      if (a.rr != null && a.rr < Number(p.minRR || 1.5)) return;
+      var key = [a.symbol, a.bias, a.model, Math.floor(Date.now() / 600000)].join("|");
+      if (lastPropNotifyKey[a.symbol + a.model] === key) return;
+      lastPropNotifyKey[a.symbol + a.model] = key;
+      window.ApexPWA.maybeNotify({
+        symbol: a.symbol,
+        bias: a.bias,
+        direction: a.bias,
+        score: a.score,
+        status: "ENTRY CONFIRMED",
+        entryTrigger: true,
+        entry: a.entry,
+        sl: a.sl,
+        tp1: a.tp1,
+        model: (a.model || "Prop") + " · PROP OK",
+        confirms: a.confirms || []
+      }, a.model === "Momentum" ? "scalper" : "entry");
+    });
   }
 
   async function collectSetups() {
@@ -106,10 +136,10 @@
         out.push({ symbol: sym, model: "—", bias: "NEUTRAL", score: 0, status: "Data error", actionable: false, watch: false, confirms: [] });
       }
     }
-    // best per symbol
     out.sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
     lastSetups = out;
     lastFetchAt = Date.now();
+    try { notifyPropSetups(out); } catch (eN) {}
     return out;
   }
 
@@ -367,10 +397,29 @@
     if (tab === "dash" || tab === "check") loadAndRender(tab);
   }
 
+  var propPollTimer = null;
+  function startPropPoll() {
+    if (propPollTimer) return;
+    propPollTimer = setInterval(function () {
+      try {
+        var p = window.ApexPropFirm && window.ApexPropFirm.loadProfile();
+        if (!p || !p.configured) return;
+        collectSetups();
+      } catch (e) {}
+    }, 120000);
+    setTimeout(function () {
+      try {
+        var p = window.ApexPropFirm && window.ApexPropFirm.loadProfile();
+        if (p && p.configured) collectSetups();
+      } catch (e2) {}
+    }, 4000);
+  }
+
   function start() {
     ensureMount();
     var view = $("view-prop");
     if (view && view.classList.contains("active")) refresh();
+    startPropPoll();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
