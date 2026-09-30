@@ -1,577 +1,354 @@
 /**
- * ApexEdge Event trade — best practical stack
- * - Structure-scaled SL / Partial / TP from event expected move + opposite risk
- * - Post-print reaction: MATCH / FAKE / NEUTRAL vs locked entry
- * - Add after confirm when move matches DIR
- * - SAST countdown · auto-analyse under 25m
+ * ApexEdge Event Desk
+ * - Live /api/calendar → window.ALL_EVENTS
+ * - Events UI in #events-root
+ * - Directional guidance from print (actual vs forecast) + gold structure
+ * NOT a guarantee — high-impact events can fake either way.
  */
-var eventTradeState = {
-  lastGemini: null,
-  preferredDir: null,
-  locked: null,
-  autoRanFor: null,
-  analysing: false,
-  printSnapshot: null, // { price, at } first tick after release
-  added: false,
-  reaction: null // MATCH | FAKE | NEUTRAL
-};
-
-function eventPhase(mins) {
-  if (mins == null) return "NONE";
-  if (mins > 45) return "PREPARE";
-  if (mins > 5) return "GET_READY";
-  if (mins > 1) return "ARM";
-  if (mins > 0) return "ENTRY_WINDOW";
-  if (mins > -3) return "RELEASE";
-  if (mins > -25) return "MANAGE";
-  return "DONE";
-}
-
-function goldLive() {
-  if (typeof liveBias === "function") return liveBias("XAUUSD");
-  return { price: null, pct: null, bias: "NEUTRAL", detail: "—" };
-}
-
-function parseExpectedPts(moveStr) {
-  if (!moveStr) return 40;
-  var m = String(moveStr).match(/(\d+)\s*\+?/);
-  if (m) {
-    var n = parseInt(m[1], 10);
-    if (n >= 200) return Math.min(80, Math.round(n * 0.12)); // scale huge labels to tradeable targets
-    if (n >= 50) return Math.min(60, Math.round(n * 0.5));
-    return Math.max(25, n);
-  }
-  return 40;
-}
-
-/** Structure-style levels: SL beyond event noise, partial first extension, TP main leg */
-function buildStructureEventLevels(dir, px, opts) {
-  if (px == null || isNaN(px)) return null;
-  opts = opts || {};
-  var expected = opts.expectedPts || 40;
-  var opposite = opts.oppositeFirst || "HIGH";
-  var wide = opposite !== "LOW";
-
-  // Noise band that often stops early holders on FOMC/NFP-style events
-  var noise =
-    opposite === "HIGH" ? Math.max(28, Math.round(expected * 0.45)) :
-    opposite === "MEDIUM" ? Math.max(20, Math.round(expected * 0.35)) :
-    Math.max(14, Math.round(expected * 0.25));
-
-  var partialDist = Math.max(18, Math.round(expected * 0.55));
-  var tpDist = Math.max(partialDist + 12, Math.round(expected * 1.1));
-
-  var entry = Number(px);
-  if (dir === "BUY") {
-    return {
-      entry: Math.round(entry * 100) / 100,
-      sl: Math.round((entry - noise) * 100) / 100,
-      partial: Math.round((entry + partialDist) * 100) / 100,
-      tp: Math.round((entry + tpDist) * 100) / 100,
-      noise: noise,
-      expected: expected
-    };
-  }
-  return {
-    entry: Math.round(entry * 100) / 100,
-    sl: Math.round((entry + noise) * 100) / 100,
-    partial: Math.round((entry - partialDist) * 100) / 100,
-    tp: Math.round((entry - tpDist) * 100) / 100,
-    noise: noise,
-    expected: expected
+(function () {
+  var state = {
+    lastFetch: 0,
+    events: [],
+    preferredDir: null,
+    locked: null,
+    autoRanFor: null,
+    analysing: false
   };
-}
 
-function fmtCountdown(ms) {
-  var neg = ms < 0;
-  var t = Math.abs(ms);
-  var h = Math.floor(t / 3600000);
-  var m = Math.floor((t % 3600000) / 60000);
-  var s = Math.floor((t % 60000) / 1000);
-  var str =
-    (h > 0 ? (h < 10 ? "0" : "") + h + "h " : "") +
-    (m < 10 ? "0" : "") +
-    m +
-    "m " +
-    (s < 10 ? "0" : "") +
-    s +
-    "s";
-  return neg ? "+" + str + " past" : str;
-}
+  function $(id) { return document.getElementById(id); }
 
-function updateEventCountdownSast() {
-  var next = typeof getNextEvent === "function" ? getNextEvent() : null;
-  var el = document.getElementById("event-countdown-sast");
-  var timeEl = document.getElementById("event-time");
-  if (!next) {
-    if (el) el.textContent = "—";
-    return;
-  }
-  var when = new Date(next.datetime).getTime();
-  var diff = when - Date.now();
-  var sast = new Date(when + 2 * 3600000);
-  var sastStr =
-    ("0" + sast.getUTCHours()).slice(-2) +
-    ":" +
-    ("0" + sast.getUTCMinutes()).slice(-2) +
-    " SAST";
-  if (timeEl) {
-    timeEl.textContent =
-      next.date + " · " + next.time + " ET  ·  " + sastStr;
-  }
-  if (el) {
-    el.textContent =
-      diff > 0
-        ? "Countdown: " + fmtCountdown(diff) + " (to " + sastStr + ")"
-        : "Released · " + fmtCountdown(diff);
-  }
-}
-
-function lineNum(text, label) {
-  var re = new RegExp(label + "\\s*[:\\-]?\\s*([0-9]+(?:\\.[0-9]+)?)", "i");
-  var m = String(text).match(re);
-  return m ? parseFloat(m[1]) : null;
-}
-
-function lineWord(text, label, opts) {
-  var re = new RegExp(label + "\\s*[:\\-]?\\s*(" + opts + ")", "i");
-  var m = String(text).match(re);
-  return m ? m[1].toUpperCase() : null;
-}
-
-function parseAction(text) {
-  var t = String(text).toUpperCase();
-  if (t.indexOf("ENTER NOW AND HOLD") !== -1) return "ENTER NOW AND HOLD TO EVENT";
-  if (t.indexOf("ENTER 1 LOT WIDE") !== -1 || t.indexOf("WIDE SL") !== -1)
-    return "ENTER 1 LOT WIDE SL";
-  if (t.indexOf("WAIT FOR RELEASE") !== -1) return "WAIT FOR RELEASE";
-  return null;
-}
-
-function parseEventCall(text, livePx, next) {
-  if (!text) return null;
-  var t = String(text);
-  var dir = lineWord(t, "DIR", "BUY|SELL");
-  if (!dir) {
-    var dm = t.toUpperCase().match(/\bDIR\s*[:\-]?\s*(BUY|SELL)\b/);
-    if (dm) dir = dm[1];
-  }
-  if (!dir) return null;
-
-  var opposite =
-    lineWord(t, "OPPOSITE_FIRST", "HIGH|MEDIUM|LOW") ||
-    lineWord(t, "FAKEOUT", "HIGH|MEDIUM|LOW") ||
-    (next && next.fakeout) ||
-    "HIGH";
-
-  var action = parseAction(t);
-  if (opposite === "HIGH" || opposite === "MEDIUM") {
-    if (action === "ENTER NOW AND HOLD TO EVENT") action = "WAIT FOR RELEASE";
-  }
-  if (!action) {
-    action =
-      opposite === "LOW" ? "ENTER NOW AND HOLD TO EVENT" : "WAIT FOR RELEASE";
+  function ensureShell() {
+    var root = $("events-root");
+    if (!root) return null;
+    if (root.getAttribute("data-ready")) return root;
+    root.innerHTML =
+      '<div class="space-y-3">' +
+      '<div class="flex flex-wrap items-center justify-between gap-2">' +
+      '<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Event Desk</div>' +
+      '<div class="text-xs text-muted">Live calendar · print reaction · XAUUSD context</div></div>' +
+      '<button type="button" id="evt-refresh" class="tf-btn text-xs">Refresh calendar</button></div>' +
+      '<div class="panel rounded-lg p-3 space-y-2" id="evt-next-card">' +
+      '<div class="text-[10px] text-muted uppercase">Next high-impact</div>' +
+      '<div class="text-lg font-bold" id="evt-title">Loading…</div>' +
+      '<div class="text-xs text-muted mono" id="evt-when">—</div>' +
+      '<div class="text-2xl font-bold mt-1" id="evt-bias">—</div>' +
+      '<div class="text-sm" id="evt-detail">—</div>' +
+      '<div class="grid grid-cols-2 gap-2 text-xs mt-2" id="evt-print-stats"></div>' +
+      '<div class="text-[11px] text-muted border-t border-border pt-2" id="evt-plan">—</div>' +
+      '</div>' +
+      '<div class="panel rounded-lg p-3">' +
+      '<div class="text-[10px] uppercase text-accent font-semibold mb-2">Upcoming (USD / high impact)</div>' +
+      '<div id="evt-list" class="space-y-2 text-sm"></div></div>' +
+      '<p class="text-[10px] text-muted">Guidance is probabilistic. NFP/CPI/PPI often fake first. Size small or wait for post-print confirmation — never "always win".</p>' +
+      '</div>';
+    root.setAttribute("data-ready", "1");
+    var btn = $("evt-refresh");
+    if (btn) btn.onclick = function () { pullCalendar(true).then(renderAll); };
+    return root;
   }
 
-  var expected = parseExpectedPts(next && next.move);
-  var entry = lineNum(t, "ENTRY");
-  if (entry == null && livePx != null) entry = Number(livePx);
-
-  var levels =
-    entry != null
-      ? buildStructureEventLevels(dir, entry, {
-          expectedPts: expected,
-          oppositeFirst: opposite
-        })
-      : null;
-
-  // Prefer structure over raw Gemini numbers unless Gemini SL is wider (safer)
-  var gSl = lineNum(t, "SL");
-  var gTp = lineNum(t, "TP");
-  var gPa = lineNum(t, "PARTIAL");
-  if (levels) {
-    if (gSl != null) {
-      if (dir === "BUY" && gSl < levels.sl) levels.sl = Math.round(gSl * 100) / 100;
-      if (dir === "SELL" && gSl > levels.sl) levels.sl = Math.round(gSl * 100) / 100;
-    }
-    if (gPa != null) levels.partial = Math.round(gPa * 100) / 100;
-    if (gTp != null) levels.tp = Math.round(gTp * 100) / 100;
+  function importanceRank(imp) {
+    var u = String(imp || "").toUpperCase();
+    if (u === "HIGH" || u === "3") return 3;
+    if (u === "MEDIUM" || u === "2") return 2;
+    return 1;
   }
 
-  return {
-    dir: dir,
-    oppositeFirst: opposite,
-    action: action,
-    entry: levels ? levels.entry : entry,
-    sl: levels ? levels.sl : gSl,
-    partial: levels ? levels.partial : gPa,
-    tp: levels ? levels.tp : gTp,
-    noise: levels ? levels.noise : null,
-    expected: expected
-  };
-}
-
-/** Post-print: does price confirm DIR or spike opposite first? */
-function evaluateReaction(L, livePx, mins) {
-  if (!L || L.entry == null || livePx == null || mins == null || mins > 0) {
-    return { state: "PRE", note: "", add: false, reverse: false };
-  }
-
-  if (!eventTradeState.printSnapshot) {
-    eventTradeState.printSnapshot = { price: Number(livePx), at: Date.now() };
-  }
-
-  var entry = Number(L.entry);
-  var px = Number(livePx);
-  var delta = px - entry;
-  var confirmPts = Math.max(6, (L.noise || 20) * 0.35);
-  var fakePts = confirmPts;
-
-  var inDir =
-    (L.dir === "BUY" && delta >= confirmPts) ||
-    (L.dir === "SELL" && delta <= -confirmPts);
-  var against =
-    (L.dir === "BUY" && delta <= -fakePts) ||
-    (L.dir === "SELL" && delta >= fakePts);
-
-  if (inDir) {
-    eventTradeState.reaction = "MATCH";
-    var add =
-      !eventTradeState.added &&
-      ((L.dir === "BUY" && delta >= confirmPts * 1.4) ||
-        (L.dir === "SELL" && delta <= -confirmPts * 1.4));
+  function mapApiEvent(ev) {
+    var t = new Date(ev.time || ev.datetime || 0).getTime();
+    if (!t || isNaN(t)) return null;
+    var dt = new Date(t);
+    var name = ev.name || ev.event || ev.title || "Event";
+    var imp = String(ev.importance || ev.impact || "").toUpperCase() || "MEDIUM";
+    var fakeout = /NFP|NONFARM|CPI|PPI|FOMC|INTEREST RATE|PAYROLL|EMPLOYMENT|GDP|PCE|RETAIL|ISM|CLAIM/i.test(name)
+      ? "HIGH"
+      : imp === "HIGH"
+        ? "MEDIUM"
+        : "LOW";
+    var move = /NFP|NONFARM|CPI|FOMC|PAYROLL/i.test(name)
+      ? "80-200 pts"
+      : /PPI|GDP|PCE|RETAIL|ISM/i.test(name)
+        ? "40-120 pts"
+        : "20-60 pts";
     return {
-      state: "MATCH",
-      note:
-        "Price confirms " +
-        L.dir +
-        " (" +
-        (delta > 0 ? "+" : "") +
-        Math.round(delta * 10) / 10 +
-        " from entry)." +
-        (add ? " ADD 2nd lot now." : " Hold / take partials at Partial.") ,
-      add: add,
-      reverse: false
+      date: dt.toISOString().slice(0, 10),
+      time: dt.toISOString().slice(11, 16),
+      event: name,
+      datetime: dt.toISOString(),
+      fakeout: fakeout,
+      move: move,
+      currency: ev.currency || ev.country || "",
+      importance: imp,
+      actual: ev.actual,
+      forecast: ev.forecast,
+      previous: ev.previous,
+      unit: ev.unit || "",
+      source: ev.source || "calendar"
     };
   }
 
-  if (against) {
-    eventTradeState.reaction = "FAKE";
-    // Exhaust heuristic: still against after ~90s → prepare reverse
-    var age = Date.now() - (eventTradeState.printSnapshot.at || Date.now());
-    var reverse = age > 90000;
-    return {
-      state: "FAKE",
-      note:
-        "Opposite spike first (" +
-        (delta > 0 ? "+" : "") +
-        Math.round(delta * 10) / 10 +
-        "). Do not add. " +
-        (reverse
-          ? "Exhaust window — consider REVERSE to " +
-            (L.dir === "BUY" ? "SELL" : "BUY") +
-            " after stall."
-          : "Wait exhaust before reverse."),
-      add: false,
-      reverse: reverse
-    };
-  }
-
-  eventTradeState.reaction = "NEUTRAL";
-  return {
-    state: "NEUTRAL",
-    note: "No clear confirm yet — hold plan, size still 1.",
-    add: false,
-    reverse: false
-  };
-}
-
-function renderEventTradeCard() {
-  updateEventCountdownSast();
-  var card = document.getElementById("event-trade-card");
-  if (!card) return;
-
-  var next = typeof getNextEvent === "function" ? getNextEvent() : null;
-  var mins = typeof minutesToNextEvent === "function" ? minutesToNextEvent() : null;
-  var phase = eventPhase(mins);
-  var lb = goldLive();
-  var L = eventTradeState.locked;
-
-  if (
-    next &&
-    mins != null &&
-    mins <= 25 &&
-    mins > -5 &&
-    !L &&
-    !eventTradeState.analysing &&
-    eventTradeState.autoRanFor !== next.event + next.datetime
-  ) {
-    eventTradeState.autoRanFor = next.event + next.datetime;
-    runEventAnalyseWithTrade();
-  }
-
-  // Reset reaction state for a new event
-  if (L && next && L.eventName && L.eventName !== next.event) {
-    eventTradeState.locked = null;
-    eventTradeState.printSnapshot = null;
-    eventTradeState.added = false;
-    eventTradeState.reaction = null;
-    L = null;
-  }
-
-  var actionTitle = "WAIT";
-  var actionCls = "wait";
-  var actionDetail = "Tap Analyse Event (auto under 25m).";
-  var sizeLine = "SIZE: 1";
-  var modeLine = "—";
-  var entryLine = "—";
-  var reactionLine = "—";
-
-  if (!next) {
-    actionTitle = "NO EVENT";
-    actionDetail = "No upcoming high-impact event.";
-  } else if (L && L.dir) {
-    var rx = evaluateReaction(L, lb.price, mins);
-
-    if (mins != null && mins <= 0) {
-      // Post-print management
-      if (rx.state === "MATCH") {
-        actionTitle = rx.add ? "ADD · " + L.dir : "HOLD " + L.dir;
-        actionCls = L.dir === "BUY" ? "buy" : "sell";
-        actionDetail = rx.note;
-        sizeLine = rx.add ? "SIZE: add 2nd lot" : "SIZE: hold 1 (+ partials)";
-        modeLine = "CONFIRMED " + L.dir;
-        if (rx.add) eventTradeState.added = true;
-      } else if (rx.state === "FAKE") {
-        actionTitle = rx.reverse
-          ? "REVERSE READY · " + (L.dir === "BUY" ? "SELL" : "BUY")
-          : "FAKE SPIKE · WAIT";
-        actionCls = "high";
-        actionDetail = rx.note;
-        sizeLine = "SIZE: 1 — no add";
-        modeLine = "OPPOSITE FIRST";
-      } else {
-        actionTitle = "MANAGE · " + L.dir;
-        actionCls = "high";
-        actionDetail = rx.note;
-        modeLine = "WATCH REACTION";
-      }
-      reactionLine = "Reaction: " + rx.state + " · " + rx.note;
-    } else if (L.action && L.action.indexOf("ENTER NOW") === 0) {
-      actionTitle = L.dir + " — ENTER NOW";
-      actionCls = L.dir === "BUY" ? "buy" : "sell";
-      actionDetail =
-        "Hold into event. Opposite-first: " + (L.oppositeFirst || "?") + ".";
-      modeLine = "MARKET " + L.dir + (L.entry != null ? " @ " + L.entry : "");
-    } else if (L.action && L.action.indexOf("WIDE") !== -1) {
-      actionTitle = L.dir + " — 1 LOT WIDE SL";
-      actionCls = L.dir === "BUY" ? "buy" : "sell";
-      actionDetail = "Structure SL accounts for opposite noise.";
-      modeLine = "MARKET " + L.dir;
-    } else {
-      actionTitle = "WAIT → then " + L.dir;
-      actionCls = "high";
-      actionDetail =
-        "Opposite-first " +
-        (L.oppositeFirst || "HIGH") +
-        ". Enter 30–60s before / on print. Size 1.";
-      modeLine = "STANDBY · " + L.dir;
-      if (mins != null && mins <= 1 && mins > 0) {
-        actionTitle = L.dir + " NOW";
-        actionCls = L.dir === "BUY" ? "buy" : "sell";
-        actionDetail =
-          "Entry window — market " +
-          L.dir +
-          " size 1. SL structure @ " +
-          (L.sl != null ? L.sl : "—");
-        modeLine = "ENTRY WINDOW · " + L.dir;
-      }
-    }
-
-    if (L.entry != null) {
-      entryLine =
-        "Entry @ " +
-        L.entry +
-        (L.sl != null ? "  ·  SL @ " + L.sl : "") +
-        (L.partial != null ? "  ·  Partial @ " + L.partial : "") +
-        (L.tp != null ? "  ·  TP @ " + L.tp : "");
-    }
-  } else if (phase === "DONE") {
-    actionTitle = "IDLE";
-    actionDetail = "Event window passed.";
-  } else if (eventTradeState.analysing) {
-    actionTitle = "ANALYSING…";
-    actionCls = "high";
-    actionDetail = "Structure levels + direction…";
-  } else {
-    actionTitle = "NEED ANALYSIS";
-    actionCls = "high";
-    actionDetail =
-      next.event +
-      " — Analyse Event" +
-      (mins != null && mins <= 25 ? " (auto under 25m)" : "");
-  }
-
-  var dirEl = document.getElementById("evt-action");
-  if (dirEl) {
-    dirEl.textContent = actionTitle;
-    dirEl.className = "text-xl font-bold " + actionCls;
-  }
-  setEvt("evt-action-detail", actionDetail);
-  setEvt("evt-size", sizeLine);
-  setEvt("evt-mode", modeLine);
-  setEvt("evt-levels", entryLine);
-  setEvt("evt-live", lb.detail || "—");
-  setEvt("evt-phase", phase.replace(/_/g, " "));
-  setEvt("evt-reaction", reactionLine);
-  setEvt("event-plan", actionTitle);
-  setEvt(
-    "event-plan-text",
-    actionDetail + (entryLine !== "—" ? " · " + entryLine : "")
-  );
-  setEvt(
-    "event-post",
-    reactionLine !== "—"
-      ? reactionLine
-      : "After spike: MATCH → hold/add · FAKE → wait exhaust then reverse."
-  );
-}
-
-function setEvt(id, v) {
-  var el = document.getElementById(id);
-  if (el) el.textContent = v;
-}
-
-async function runEventAnalyseWithTrade() {
-  if (eventTradeState.analysing) return;
-  var resultEl = document.getElementById("ai-event-result");
-  var btn = document.getElementById("btn-ai-event");
-  var next = typeof getNextEvent === "function" ? getNextEvent() : null;
-  if (!next) return;
-  eventTradeState.analysing = true;
-  eventTradeState.printSnapshot = null;
-  eventTradeState.added = false;
-  eventTradeState.reaction = null;
-  if (resultEl) resultEl.textContent = "Hard analysis + structure levels…";
-  if (btn) btn.disabled = true;
-  renderEventTradeCard();
-  try {
-    var lb = goldLive();
-    var mins = typeof minutesToNextEvent === "function" ? minutesToNextEvent() : null;
-    var r = await fetch(window.location.origin + "/api/ai", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        task: "event_playbook",
-        context: {
-          event: next.event,
-          time: next.date + " " + next.time + " ET",
-          fakeout: next.fakeout || "HIGH",
-          move: next.move,
-          mins: mins,
-          gold: lb.detail,
-          goldPrice: lb.price,
-          goldPct: lb.pct
-        }
-      })
-    });
-    var text = await r.text();
-    var data = null;
+  async function pullCalendar(force) {
+    var now = Date.now();
+    if (!force && now - state.lastFetch < 60000 && state.events.length) return state.events;
     try {
-      data = JSON.parse(text);
-    } catch (e) {
-      throw new Error("AI non-JSON");
-    }
-    if (!r.ok) throw new Error((data && (data.message || data.error)) || "Gemini failed");
-    var reply = (data && data.reply) || "No reply";
-    eventTradeState.lastGemini = reply;
-
-    var call = parseEventCall(reply, lb.price, next);
-    if (call && call.dir) {
-      eventTradeState.preferredDir = call.dir;
-      var entryPx = lb.price != null ? Number(lb.price) : call.entry;
-      var levels = buildStructureEventLevels(call.dir, entryPx, {
-        expectedPts: call.expected || parseExpectedPts(next.move),
-        oppositeFirst: call.oppositeFirst
+      var r = await fetch("/api/calendar?_=" + now);
+      var d = await r.json();
+      var raw = (d && (d.events || d.items)) || [];
+      var mapped = raw.map(mapApiEvent).filter(Boolean);
+      mapped.sort(function (a, b) { return new Date(a.datetime) - new Date(b.datetime); });
+      state.events = mapped;
+      state.lastFetch = now;
+      // Feed app.js helpers
+      window.ALL_EVENTS = mapped.map(function (e) {
+        return {
+          date: e.date,
+          time: e.time,
+          event: e.event,
+          datetime: e.datetime,
+          fakeout: e.fakeout,
+          move: e.move
+        };
       });
-      // Merge safer structure
-      if (levels) {
-        if (call.sl != null) {
-          if (call.dir === "BUY") levels.sl = Math.min(levels.sl, call.sl);
-          else levels.sl = Math.max(levels.sl, call.sl);
-        }
-      }
-      eventTradeState.locked = {
-        dir: call.dir,
-        action: call.action,
-        oppositeFirst: call.oppositeFirst,
-        entry: levels ? levels.entry : call.entry,
-        sl: levels ? levels.sl : call.sl,
-        partial: levels ? levels.partial : call.partial,
-        tp: levels ? levels.tp : call.tp,
-        noise: levels ? levels.noise : null,
-        expected: call.expected,
-        at: Date.now(),
-        eventName: next.event
+      window.getUpcomingEvents = function () {
+        var n = Date.now();
+        return (window.ALL_EVENTS || []).filter(function (e) {
+          return new Date(e.datetime).getTime() > n - 30 * 60000;
+        });
       };
+      window.getNextEvent = function () {
+        var u = window.getUpcomingEvents();
+        return u.length ? u[0] : null;
+      };
+      if (typeof window.renderCalendar === "function") try { window.renderCalendar(); } catch (e) {}
+      if (typeof window.renderEventMode === "function") try { window.renderEventMode(); } catch (e2) {}
+      if (typeof window.updateCountdown === "function") try { window.updateCountdown(); } catch (e3) {}
+      return mapped;
+    } catch (e) {
+      console.error("calendar pull", e);
+      return state.events;
+    }
+  }
+
+  function nextHighImpact() {
+    var now = Date.now();
+    var list = state.events.filter(function (e) {
+      var t = new Date(e.datetime).getTime();
+      if (t < now - 45 * 60000) return false;
+      var usd = !e.currency || /USD|US/i.test(e.currency);
+      return usd && importanceRank(e.importance) >= 2;
+    });
+    list.sort(function (a, b) { return new Date(a.datetime) - new Date(b.datetime); });
+    return list[0] || null;
+  }
+
+  function goldBias() {
+    try {
+      if (window.ApexEntryEngine && window.ApexTerminal && window.ApexTerminal.state) {
+        // light: read live bias text if any
+      }
+    } catch (e) {}
+    var el = document.getElementById("intel-bias") || document.getElementById("setup-bias");
+    var t = el ? String(el.textContent || "").toUpperCase() : "";
+    if (t.indexOf("BUY") >= 0) return "BUY";
+    if (t.indexOf("SELL") >= 0) return "SELL";
+    return "NEUTRAL";
+  }
+
+  /** Print interpretation for USD data → XAUUSD tendency (not a guarantee). */
+  function printGuidance(ev) {
+    if (ev.actual == null || ev.forecast == null || isNaN(Number(ev.actual)) || isNaN(Number(ev.forecast))) {
+      return null;
+    }
+    var actual = Number(ev.actual);
+    var forecast = Number(ev.forecast);
+    var prev = ev.previous != null && !isNaN(Number(ev.previous)) ? Number(ev.previous) : null;
+    var name = String(ev.event || "");
+    var beat = actual > forecast;
+    var miss = actual < forecast;
+    var delta = actual - forecast;
+
+    // Higher = stronger USD for these (typical textbook mapping)
+    var higherStrongerUsd = /NFP|NONFARM|PAYROLL|EMPLOYMENT|ADP|GDP|RETAIL|ISM|PMI|CONFIDENCE|CLAIM/i.test(name)
+      ? !/CLAIM|UNEMPLOY/i.test(name) // claims: higher = weaker USD
+      : /CPI|PPI|PCE|INFLATION|CORE/i.test(name)
+        ? true
+        : null;
+
+    if (/CLAIM|UNEMPLOY/i.test(name)) {
+      // Higher claims = weaker labor = weaker USD → gold tends BUY bias
+      if (beat) return { dir: "BUY", note: "Claims above forecast → softer USD tendency → gold often bid (wait for structure)." };
+      if (miss) return { dir: "SELL", note: "Claims below forecast → firmer USD tendency → gold often offered." };
     }
 
-    var L = eventTradeState.locked;
-    if (resultEl) {
-      if (L) {
-        resultEl.textContent =
-          "DIR: " +
-          L.dir +
-          "\nOPPOSITE_FIRST: " +
-          (L.oppositeFirst || "?") +
-          "\nACTION: " +
-          L.action +
-          "\nENTRY: " +
-          (L.entry != null ? L.entry : "n/a") +
-          "\nSL: " +
-          (L.sl != null ? L.sl : "n/a") +
-          " (structure noise)\nPARTIAL: " +
-          (L.partial != null ? L.partial : "n/a") +
-          "\nTP: " +
-          (L.tp != null ? L.tp : "n/a") +
-          "\nSIZE: 1\nPOST: MATCH→hold/add · FAKE→wait exhaust→reverse\n\n" +
-          reply;
+    if (higherStrongerUsd === true) {
+      if (beat) return { dir: "SELL", note: "Print beat forecast → firmer USD tendency → gold often sold after the spike settles." };
+      if (miss) return { dir: "BUY", note: "Print missed forecast → softer USD tendency → gold often bought after the spike settles." };
+    }
+
+    if (higherStrongerUsd === null) {
+      return { dir: "NEUTRAL", note: "Print is out — trade the reaction on chart structure, not the headline alone." };
+    }
+
+    return { dir: "NEUTRAL", note: "In line with forecast — expect chop; wait for direction from price." };
+  }
+
+  function phaseLabel(mins) {
+    if (mins == null) return "—";
+    if (mins > 120) return "PREPARE";
+    if (mins > 30) return "GET READY";
+    if (mins > 5) return "ARM";
+    if (mins > 0) return "ENTRY WINDOW";
+    if (mins > -30) return "RELEASE";
+    return "POST";
+  }
+
+  function renderAll() {
+    ensureShell();
+    var next = nextHighImpact() || (typeof window.getNextEvent === "function" ? window.getNextEvent() : null);
+    // Prefer mapped event with actual/forecast
+    if (next && next.datetime) {
+      var match = state.events.filter(function (e) { return e.datetime === next.datetime || e.event === next.event; })[0];
+      if (match) next = match;
+    }
+
+    var title = $("evt-title");
+    var when = $("evt-when");
+    var bias = $("evt-bias");
+    var detail = $("evt-detail");
+    var plan = $("evt-plan");
+    var stats = $("evt-print-stats");
+    var list = $("evt-list");
+
+    if (!next) {
+      if (title) title.textContent = "No upcoming high-impact USD events in feed";
+      if (when) when.textContent = "Calendar last pull: " + (state.lastFetch ? new Date(state.lastFetch).toLocaleString() : "—");
+      if (bias) { bias.textContent = "FLAT"; bias.className = "text-2xl font-bold text-muted"; }
+      if (detail) detail.textContent = "Stay with Chart / Signals until the feed has a next event.";
+      if (plan) plan.textContent = "—";
+      if (stats) stats.innerHTML = "";
+    } else {
+      var t = new Date(next.datetime).getTime();
+      var mins = Math.round((t - Date.now()) / 60000);
+      var phase = phaseLabel(mins);
+      if (title) title.textContent = next.event;
+      if (when) {
+        when.textContent =
+          next.date + " · " + next.time + " UTC · " +
+          (mins >= 0 ? mins + "m to release" : Math.abs(mins) + "m ago") +
+          " · " + phase +
+          (next.currency ? " · " + next.currency : "");
+      }
+
+      var g = printGuidance(next);
+      var struct = goldBias();
+      var dir = "WAIT";
+      var note = "";
+      var cls = "text-muted";
+
+      if (mins > 5) {
+        dir = "WAIT / PREPARE";
+        note = "Do not guess NFP/PPI/CPI. Mark levels, cut size, wait for the print. Structure bias now: " + struct + ".";
+        cls = "text-yellow-400";
+      } else if (mins > 0) {
+        dir = "WAIT FOR RELEASE";
+        note = "Entry window — prefer no new risk until actual prints. Fakeout risk: " + (next.fakeout || "HIGH") + ".";
+        cls = "text-yellow-400";
+      } else if (g && g.dir && g.dir !== "NEUTRAL") {
+        dir = g.dir + " BIAS (post-print)";
+        note = g.note + " Confirm with 1–5m structure; first spike is often faded.";
+        cls = g.dir === "BUY" ? "text-accent" : "text-red-400";
+      } else if (mins > -30) {
+        dir = struct !== "NEUTRAL" ? struct + " (structure)" : "TRADE REACTION";
+        note = (g && g.note) || "Print out or in-line — follow price acceptance, not the headline alone.";
+        cls = struct === "BUY" ? "text-accent" : struct === "SELL" ? "text-red-400" : "text-muted";
       } else {
-        resultEl.textContent = reply;
+        dir = "SESSION";
+        note = "Event window passed — back to normal Chart / Signals process.";
+      }
+
+      if (bias) {
+        bias.textContent = dir;
+        bias.className = "text-2xl font-bold " + cls;
+      }
+      if (detail) detail.textContent = note;
+      if (plan) {
+        plan.textContent =
+          "Plan: size ≤ prop risk · expected move " + (next.move || "—") +
+          " · fakeout " + (next.fakeout || "—") +
+          " · Never martingale the release.";
+      }
+      if (stats) {
+        function cell(k, v) {
+          return '<div class="rounded border border-border px-2 py-1"><div class="text-[9px] text-muted">' + k + '</div><div class="font-semibold mono">' + (v != null && v !== "" ? v : "—") + '</div></div>';
+        }
+        stats.innerHTML =
+          cell("Actual", next.actual) +
+          cell("Forecast", next.forecast) +
+          cell("Previous", next.previous) +
+          cell("Impact", next.importance || next.fakeout);
       }
     }
-  } catch (e) {
-    if (resultEl) resultEl.textContent = e.message || "Error";
-  } finally {
-    eventTradeState.analysing = false;
-    if (btn) btn.disabled = false;
-    renderEventTradeCard();
-  }
-}
 
-function installEventTrade() {
-  if (typeof renderEventMode === "function") {
-    var orig = renderEventMode;
-    renderEventMode = function () {
-      orig.apply(this, arguments);
-      renderEventTradeCard();
-    };
+    if (list) {
+      var now = Date.now();
+      var rows = state.events.filter(function (e) {
+        var tt = new Date(e.datetime).getTime();
+        return tt > now - 60 * 60000 && importanceRank(e.importance) >= 2;
+      }).slice(0, 16);
+      if (!rows.length) {
+        list.innerHTML = '<p class="text-xs text-muted">No events loaded. Tap Refresh calendar.</p>';
+      } else {
+        list.innerHTML = rows.map(function (e) {
+          var tt = new Date(e.datetime).getTime();
+          var m = Math.round((tt - now) / 60000);
+          var when = m >= 0 ? m + "m" : Math.abs(m) + "m ago";
+          var g2 = printGuidance(e);
+          var tip = g2 && g2.dir && g2.dir !== "NEUTRAL" && m <= 0 ? g2.dir : phaseLabel(m);
+          return (
+            '<div class="flex justify-between gap-2 border-b border-border py-1.5">' +
+            '<div class="min-w-0"><div class="font-medium truncate">' + e.event + '</div>' +
+            '<div class="text-[10px] text-muted mono">' + e.date + " " + e.time + " UTC · " + (e.currency || "") + '</div></div>' +
+            '<div class="text-right shrink-0"><div class="text-[11px] font-semibold">' + tip + '</div>' +
+            '<div class="text-[10px] text-muted">' + when + '</div></div></div>'
+          );
+        }).join("");
+      }
+    }
   }
-  var btn = document.getElementById("btn-ai-event");
-  if (btn) {
-    btn.addEventListener("click", function (e) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      runEventAnalyseWithTrade();
+
+  function boot() {
+    ensureShell();
+    pullCalendar(true).then(function () {
+      renderAll();
+      // app.js event mode elements if present
+      if (typeof window.renderEventMode === "function") try { window.renderEventMode(); } catch (e) {}
+      if (typeof window.renderCalendar === "function") try { window.renderCalendar(); } catch (e2) {}
     });
+    setInterval(function () {
+      pullCalendar(false).then(renderAll);
+    }, 120000);
+    setInterval(renderAll, 15000);
   }
-  renderEventTradeCard();
-  setInterval(function () {
-    updateEventCountdownSast();
-    renderEventTradeCard();
-  }, 1000);
-}
 
-document.addEventListener("DOMContentLoaded", function () {
-  setTimeout(installEventTrade, 400);
-});
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+
+  // Hook showView so Events tab always refreshes
+  var tries = 0;
+  var hook = setInterval(function () {
+    tries++;
+    if (typeof window.showView === "function" && !window._evtShowHook) {
+      window._evtShowHook = true;
+      var orig = window.showView;
+      window.showView = function (name) {
+        orig(name);
+        if (name === "events") {
+          ensureShell();
+          pullCalendar(false).then(renderAll);
+        }
+      };
+      clearInterval(hook);
+    }
+    if (tries > 40) clearInterval(hook);
+  }, 250);
+})();
