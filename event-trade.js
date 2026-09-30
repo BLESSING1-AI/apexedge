@@ -1,18 +1,9 @@
 /**
  * ApexEdge Event Desk
- * - Live /api/calendar → window.ALL_EVENTS
- * - First-impulse scalp playbook (in → out → optional 2nd leg)
- * NOT a guarantee — high-impact events can fake either way.
+ * Playbook: enter ~1m before → ride 1 with first direction → close → ride 2
  */
 (function () {
-  var state = {
-    lastFetch: 0,
-    events: [],
-    preferredDir: null,
-    locked: null,
-    autoRanFor: null,
-    analysing: false
-  };
+  var state = { lastFetch: 0, events: [], preferredDir: null, locked: null, autoRanFor: null, analysing: false };
 
   function $(id) { return document.getElementById(id); }
 
@@ -24,7 +15,7 @@
       '<div class="space-y-3">' +
       '<div class="flex flex-wrap items-center justify-between gap-2">' +
       '<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Event Desk</div>' +
-      '<div class="text-xs text-muted">Live calendar · first impulse scalp · XAUUSD</div></div>' +
+      '<div class="text-xs text-muted">~1m pre-entry · ride 1 · close · ride 2</div></div>' +
       '<button type="button" id="evt-refresh" class="tf-btn text-xs">Refresh calendar</button></div>' +
       '<div class="panel rounded-lg p-3 space-y-2" id="evt-next-card">' +
       '<div class="text-[10px] text-muted uppercase">Next high-impact</div>' +
@@ -39,14 +30,14 @@
       '<div class="text-[10px] uppercase text-accent font-semibold mb-2">Upcoming (USD / high impact)</div>' +
       '<div id="evt-list" class="space-y-2 text-sm"></div></div>' +
       '<div class="panel rounded-lg p-3 space-y-1 border border-accent/30">' +
-      '<div class="text-[10px] uppercase text-accent font-semibold">Your playbook · first impulse</div>' +
+      '<div class="text-[10px] uppercase text-accent font-semibold">Your playbook · pre-entry + two rides</div>' +
       '<ol class="text-[11px] text-muted space-y-0.5 list-decimal list-inside">' +
-      '<li><span class="text-white">Wait for the print</span> — no guess before release.</li>' +
-      '<li><span class="text-white">Trade the first big spike</span> in the direction price accepts (1–3 min).</li>' +
-      '<li><span class="text-white">Exit into the first stall</span> — take the quick move, do not hold for the day.</li>' +
-      '<li><span class="text-white">Optional second leg</span> — only if a clean reverse or continuation sets up; in and out again.</li>' +
+      '<li><span class="text-white">~1 minute before</span> — enter small in the pre-set bias (or stand by if no bias).</li>' +
+      '<li><span class="text-white">Ride 1</span> — go with the first direction price pushes after the print.</li>' +
+      '<li><span class="text-white">Close ride 1</span> — exit when that impulse stalls (do not hold the day).</li>' +
+      '<li><span class="text-white">Ride 2</span> — after ride 1 is done, take the next clean leg (continuation or reverse), then out again.</li>' +
       '</ol>' +
-      '<p class="text-[10px] text-muted pt-1">Not a guarantee. First spike can be a fake — hard stop always.</p>' +
+      '<p class="text-[10px] text-muted pt-1">Pre-entry can get spiked against you — hard stop, one small size only.</p>' +
       '</div></div>';
     root.setAttribute("data-ready", "1");
     var btn = $("evt-refresh");
@@ -68,10 +59,7 @@
     var name = ev.name || ev.event || ev.title || "Event";
     var imp = String(ev.importance || ev.impact || "").toUpperCase() || "MEDIUM";
     var fakeout = /NFP|NONFARM|CPI|PPI|FOMC|INTEREST RATE|PAYROLL|EMPLOYMENT|GDP|PCE|RETAIL|ISM|CLAIM/i.test(name)
-      ? "HIGH"
-      : imp === "HIGH"
-        ? "MEDIUM"
-        : "LOW";
+      ? "HIGH" : imp === "HIGH" ? "MEDIUM" : "LOW";
     var move = /NFP|NONFARM|CPI|FOMC|PAYROLL/i.test(name)
       ? "80-200 pts"
       : /PPI|GDP|PCE|RETAIL|ISM/i.test(name)
@@ -106,14 +94,7 @@
       state.events = mapped;
       state.lastFetch = now;
       window.ALL_EVENTS = mapped.map(function (e) {
-        return {
-          date: e.date,
-          time: e.time,
-          event: e.event,
-          datetime: e.datetime,
-          fakeout: e.fakeout,
-          move: e.move
-        };
+        return { date: e.date, time: e.time, event: e.event, datetime: e.datetime, fakeout: e.fakeout, move: e.move };
       });
       window.getUpcomingEvents = function () {
         var n = Date.now();
@@ -156,9 +137,7 @@
   }
 
   function printGuidance(ev) {
-    if (ev.actual == null || ev.forecast == null || isNaN(Number(ev.actual)) || isNaN(Number(ev.forecast))) {
-      return null;
-    }
+    if (ev.actual == null || ev.forecast == null || isNaN(Number(ev.actual)) || isNaN(Number(ev.forecast))) return null;
     var actual = Number(ev.actual);
     var forecast = Number(ev.forecast);
     var name = String(ev.event || "");
@@ -166,8 +145,8 @@
     var miss = actual < forecast;
 
     if (/CLAIM|UNEMPLOY/i.test(name)) {
-      if (beat) return { dir: "BUY", note: "Claims above forecast → softer USD tendency → gold often bid on first impulse." };
-      if (miss) return { dir: "SELL", note: "Claims below forecast → firmer USD tendency → gold often offered on first impulse." };
+      if (beat) return { dir: "BUY", note: "Claims above forecast → softer USD tendency → gold often bid on ride 1." };
+      if (miss) return { dir: "SELL", note: "Claims below forecast → firmer USD tendency → gold often offered on ride 1." };
     }
 
     var higherStrongerUsd = /NFP|NONFARM|PAYROLL|EMPLOYMENT|ADP|GDP|RETAIL|ISM|PMI|CONFIDENCE/i.test(name)
@@ -177,11 +156,10 @@
         : null;
 
     if (higherStrongerUsd === true) {
-      if (beat) return { dir: "SELL", note: "Print beat → firmer USD tendency → first gold impulse often SELL after the spike settles." };
-      if (miss) return { dir: "BUY", note: "Print miss → softer USD tendency → first gold impulse often BUY after the spike settles." };
+      if (beat) return { dir: "SELL", note: "Print beat → firmer USD tendency → ride 1 on gold often SELL after the spike settles." };
+      if (miss) return { dir: "BUY", note: "Print miss → softer USD tendency → ride 1 on gold often BUY after the spike settles." };
     }
-
-    return { dir: "NEUTRAL", note: "In line or unclear — follow the first clear price burst only." };
+    return { dir: "NEUTRAL", note: "In line or unclear — stay with the first clear price direction for ride 1." };
   }
 
   function phaseLabel(mins) {
@@ -189,9 +167,10 @@
     if (mins > 120) return "PREPARE";
     if (mins > 30) return "GET READY";
     if (mins > 5) return "ARM";
-    if (mins > 0) return "ENTRY WINDOW";
-    if (mins > -8) return "IMPULSE";
-    if (mins > -25) return "2ND LEG";
+    if (mins > 1) return "PRE-ENTRY SOON";
+    if (mins > 0) return "ENTER ~1M";
+    if (mins > -8) return "RIDE 1";
+    if (mins > -25) return "RIDE 2";
     return "POST";
   }
 
@@ -238,30 +217,40 @@
       var cls = "text-muted";
 
       if (mins > 5) {
-        dir = "WAIT / PREPARE";
-        note = "No entry before the print. Mark levels, ready one small position. Structure context: " + struct + ".";
+        dir = "PREPARE";
+        note = "Mark levels. Decide bias from structure (" + struct + "). Ready one small size for ~1m pre-entry.";
+        cls = "text-yellow-400";
+      } else if (mins > 1) {
+        dir = "ARM · " + (struct !== "NEUTRAL" ? struct : "STAND BY");
+        note = "Under 5m to print. Prepare order. Enter only in the last ~1 minute if bias is clear.";
         cls = "text-yellow-400";
       } else if (mins > 0) {
-        dir = "WAIT FOR PRINT";
-        note = "Finger on the trigger only after actual posts. First impulse scalp mode — not a hold.";
-        cls = "text-yellow-400";
+        if (struct !== "NEUTRAL") {
+          dir = "ENTER NOW · " + struct;
+          note = "Your window: ~1m before release. Small size only. Hard stop. After print, ride the first direction — flip only if clearly wrong.";
+          cls = struct === "BUY" ? "text-accent" : "text-red-400";
+        } else {
+          dir = "ENTER ON FIRST PUSH";
+          note = "No structure bias — wait for the print's first clear push, then enter with it (still small size).";
+          cls = "text-yellow-400";
+        }
       } else if (mins > -8) {
         if (g && g.dir && g.dir !== "NEUTRAL") {
-          dir = "IMPULSE · " + g.dir;
-          note = g.note + " Ride the first big push only. Exit at first stall / opposite wick. Do not hold.";
+          dir = "RIDE 1 · " + g.dir;
+          note = g.note + " Stay with the first direction. Close when the impulse stalls — that ends ride 1.";
           cls = g.dir === "BUY" ? "text-accent" : "text-red-400";
         } else {
-          dir = "IMPULSE · FOLLOW PRICE";
-          note = "Print is out — take the first clear directional burst on 1m/5m, then exit. Skip if two-way chaos.";
+          dir = "RIDE 1 · FOLLOW PRICE";
+          note = "Print is out — hold/enter with the first directional burst. Exit at first stall. That closes ride 1.";
           cls = "text-accent";
         }
       } else if (mins > -25) {
-        dir = "SECOND LEG?";
-        note = "First impulse done. Only re-enter if a clean continuation or reverse sets up — in and out again, same small size.";
+        dir = "RIDE 2 WINDOW";
+        note = "Ride 1 should be closed. Take the next clean leg only (continuation or reverse), same small size, then out again.";
         cls = "text-yellow-400";
       } else {
         dir = "SESSION";
-        note = "Event impulse window closed — back to Chart / Signals.";
+        note = "Two-ride event window closed — back to Chart / Signals.";
       }
 
       if (bias) {
@@ -271,8 +260,8 @@
       if (detail) detail.textContent = note;
       if (plan) {
         plan.textContent =
-          "Impulse plan: 1 small size · first spike only · exit into stall · optional 2nd leg · expected " +
-          (next.move || "—") + " · fakeout " + (next.fakeout || "HIGH") + " · hard stop always.";
+          "Two-ride plan: enter ~1m before · ride 1 with first direction · close at stall · ride 2 after · expected " +
+          (next.move || "—") + " · fakeout " + (next.fakeout || "HIGH") + " · hard stop · one small size.";
       }
       if (stats) {
         function cell(k, v) {
@@ -320,9 +309,7 @@
       if (typeof window.renderEventMode === "function") try { window.renderEventMode(); } catch (e) {}
       if (typeof window.renderCalendar === "function") try { window.renderCalendar(); } catch (e2) {}
     });
-    setInterval(function () {
-      pullCalendar(false).then(renderAll);
-    }, 120000);
+    setInterval(function () { pullCalendar(false).then(renderAll); }, 120000);
     setInterval(renderAll, 15000);
   }
 
