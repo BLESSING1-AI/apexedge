@@ -1,5 +1,7 @@
 /**
- * ApexEdge notification guard — stops spam on every app open
+ * Stops notification spam every time the app is opened.
+ * - Silent for first 8 seconds after open
+ * - Same setup will not re-alert for 6 hours
  */
 (function () {
   "use strict";
@@ -10,8 +12,7 @@
     try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {}
   }
   var sessionSeen = {};
-  var bootAt = Date.now();
-  var armAfter = bootAt + 8000;
+  var armAfter = Date.now() + 8000;
 
   function makeId(analysis, type) {
     if (!analysis) return "";
@@ -26,8 +27,7 @@
     window.ApexPWA.maybeNotify = function (analysis, source) {
       if (!analysis) return;
       if (Date.now() < armAfter) {
-        var id0 = makeId(analysis, "boot");
-        store[id0] = Date.now();
+        store[makeId(analysis, "boot")] = Date.now();
         save();
         return;
       }
