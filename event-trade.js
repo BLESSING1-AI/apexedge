@@ -1,8 +1,7 @@
 /**
  * ApexEdge Event Desk
  * - Live /api/calendar → window.ALL_EVENTS
- * - Events UI in #events-root
- * - Directional guidance from print (actual vs forecast) + gold structure
+ * - First-impulse scalp playbook (in → out → optional 2nd leg)
  * NOT a guarantee — high-impact events can fake either way.
  */
 (function () {
@@ -25,7 +24,7 @@
       '<div class="space-y-3">' +
       '<div class="flex flex-wrap items-center justify-between gap-2">' +
       '<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Event Desk</div>' +
-      '<div class="text-xs text-muted">Live calendar · print reaction · XAUUSD context</div></div>' +
+      '<div class="text-xs text-muted">Live calendar · first impulse scalp · XAUUSD</div></div>' +
       '<button type="button" id="evt-refresh" class="tf-btn text-xs">Refresh calendar</button></div>' +
       '<div class="panel rounded-lg p-3 space-y-2" id="evt-next-card">' +
       '<div class="text-[10px] text-muted uppercase">Next high-impact</div>' +
@@ -39,8 +38,16 @@
       '<div class="panel rounded-lg p-3">' +
       '<div class="text-[10px] uppercase text-accent font-semibold mb-2">Upcoming (USD / high impact)</div>' +
       '<div id="evt-list" class="space-y-2 text-sm"></div></div>' +
-      '<p class="text-[10px] text-muted">Guidance is probabilistic. NFP/CPI/PPI often fake first. Size small or wait for post-print confirmation — never "always win".</p>' +
-      '</div>';
+      '<div class="panel rounded-lg p-3 space-y-1 border border-accent/30">' +
+      '<div class="text-[10px] uppercase text-accent font-semibold">Your playbook · first impulse</div>' +
+      '<ol class="text-[11px] text-muted space-y-0.5 list-decimal list-inside">' +
+      '<li><span class="text-white">Wait for the print</span> — no guess before release.</li>' +
+      '<li><span class="text-white">Trade the first big spike</span> in the direction price accepts (1–3 min).</li>' +
+      '<li><span class="text-white">Exit into the first stall</span> — take the quick move, do not hold for the day.</li>' +
+      '<li><span class="text-white">Optional second leg</span> — only if a clean reverse or continuation sets up; in and out again.</li>' +
+      '</ol>' +
+      '<p class="text-[10px] text-muted pt-1">Not a guarantee. First spike can be a fake — hard stop always.</p>' +
+      '</div></div>';
     root.setAttribute("data-ready", "1");
     var btn = $("evt-refresh");
     if (btn) btn.onclick = function () { pullCalendar(true).then(renderAll); };
@@ -98,7 +105,6 @@
       mapped.sort(function (a, b) { return new Date(a.datetime) - new Date(b.datetime); });
       state.events = mapped;
       state.lastFetch = now;
-      // Feed app.js helpers
       window.ALL_EVENTS = mapped.map(function (e) {
         return {
           date: e.date,
@@ -142,11 +148,6 @@
   }
 
   function goldBias() {
-    try {
-      if (window.ApexEntryEngine && window.ApexTerminal && window.ApexTerminal.state) {
-        // light: read live bias text if any
-      }
-    } catch (e) {}
     var el = document.getElementById("intel-bias") || document.getElementById("setup-bias");
     var t = el ? String(el.textContent || "").toUpperCase() : "";
     if (t.indexOf("BUY") >= 0) return "BUY";
@@ -154,42 +155,33 @@
     return "NEUTRAL";
   }
 
-  /** Print interpretation for USD data → XAUUSD tendency (not a guarantee). */
   function printGuidance(ev) {
     if (ev.actual == null || ev.forecast == null || isNaN(Number(ev.actual)) || isNaN(Number(ev.forecast))) {
       return null;
     }
     var actual = Number(ev.actual);
     var forecast = Number(ev.forecast);
-    var prev = ev.previous != null && !isNaN(Number(ev.previous)) ? Number(ev.previous) : null;
     var name = String(ev.event || "");
     var beat = actual > forecast;
     var miss = actual < forecast;
-    var delta = actual - forecast;
 
-    // Higher = stronger USD for these (typical textbook mapping)
-    var higherStrongerUsd = /NFP|NONFARM|PAYROLL|EMPLOYMENT|ADP|GDP|RETAIL|ISM|PMI|CONFIDENCE|CLAIM/i.test(name)
-      ? !/CLAIM|UNEMPLOY/i.test(name) // claims: higher = weaker USD
+    if (/CLAIM|UNEMPLOY/i.test(name)) {
+      if (beat) return { dir: "BUY", note: "Claims above forecast → softer USD tendency → gold often bid on first impulse." };
+      if (miss) return { dir: "SELL", note: "Claims below forecast → firmer USD tendency → gold often offered on first impulse." };
+    }
+
+    var higherStrongerUsd = /NFP|NONFARM|PAYROLL|EMPLOYMENT|ADP|GDP|RETAIL|ISM|PMI|CONFIDENCE/i.test(name)
+      ? true
       : /CPI|PPI|PCE|INFLATION|CORE/i.test(name)
         ? true
         : null;
 
-    if (/CLAIM|UNEMPLOY/i.test(name)) {
-      // Higher claims = weaker labor = weaker USD → gold tends BUY bias
-      if (beat) return { dir: "BUY", note: "Claims above forecast → softer USD tendency → gold often bid (wait for structure)." };
-      if (miss) return { dir: "SELL", note: "Claims below forecast → firmer USD tendency → gold often offered." };
-    }
-
     if (higherStrongerUsd === true) {
-      if (beat) return { dir: "SELL", note: "Print beat forecast → firmer USD tendency → gold often sold after the spike settles." };
-      if (miss) return { dir: "BUY", note: "Print missed forecast → softer USD tendency → gold often bought after the spike settles." };
+      if (beat) return { dir: "SELL", note: "Print beat → firmer USD tendency → first gold impulse often SELL after the spike settles." };
+      if (miss) return { dir: "BUY", note: "Print miss → softer USD tendency → first gold impulse often BUY after the spike settles." };
     }
 
-    if (higherStrongerUsd === null) {
-      return { dir: "NEUTRAL", note: "Print is out — trade the reaction on chart structure, not the headline alone." };
-    }
-
-    return { dir: "NEUTRAL", note: "In line with forecast — expect chop; wait for direction from price." };
+    return { dir: "NEUTRAL", note: "In line or unclear — follow the first clear price burst only." };
   }
 
   function phaseLabel(mins) {
@@ -198,14 +190,14 @@
     if (mins > 30) return "GET READY";
     if (mins > 5) return "ARM";
     if (mins > 0) return "ENTRY WINDOW";
-    if (mins > -30) return "RELEASE";
+    if (mins > -8) return "IMPULSE";
+    if (mins > -25) return "2ND LEG";
     return "POST";
   }
 
   function renderAll() {
     ensureShell();
     var next = nextHighImpact() || (typeof window.getNextEvent === "function" ? window.getNextEvent() : null);
-    // Prefer mapped event with actual/forecast
     if (next && next.datetime) {
       var match = state.events.filter(function (e) { return e.datetime === next.datetime || e.event === next.event; })[0];
       if (match) next = match;
@@ -247,23 +239,29 @@
 
       if (mins > 5) {
         dir = "WAIT / PREPARE";
-        note = "Do not guess NFP/PPI/CPI. Mark levels, cut size, wait for the print. Structure bias now: " + struct + ".";
+        note = "No entry before the print. Mark levels, ready one small position. Structure context: " + struct + ".";
         cls = "text-yellow-400";
       } else if (mins > 0) {
-        dir = "WAIT FOR RELEASE";
-        note = "Entry window — prefer no new risk until actual prints. Fakeout risk: " + (next.fakeout || "HIGH") + ".";
+        dir = "WAIT FOR PRINT";
+        note = "Finger on the trigger only after actual posts. First impulse scalp mode — not a hold.";
         cls = "text-yellow-400";
-      } else if (g && g.dir && g.dir !== "NEUTRAL") {
-        dir = g.dir + " BIAS (post-print)";
-        note = g.note + " Confirm with 1–5m structure; first spike is often faded.";
-        cls = g.dir === "BUY" ? "text-accent" : "text-red-400";
-      } else if (mins > -30) {
-        dir = struct !== "NEUTRAL" ? struct + " (structure)" : "TRADE REACTION";
-        note = (g && g.note) || "Print out or in-line — follow price acceptance, not the headline alone.";
-        cls = struct === "BUY" ? "text-accent" : struct === "SELL" ? "text-red-400" : "text-muted";
+      } else if (mins > -8) {
+        if (g && g.dir && g.dir !== "NEUTRAL") {
+          dir = "IMPULSE · " + g.dir;
+          note = g.note + " Ride the first big push only. Exit at first stall / opposite wick. Do not hold.";
+          cls = g.dir === "BUY" ? "text-accent" : "text-red-400";
+        } else {
+          dir = "IMPULSE · FOLLOW PRICE";
+          note = "Print is out — take the first clear directional burst on 1m/5m, then exit. Skip if two-way chaos.";
+          cls = "text-accent";
+        }
+      } else if (mins > -25) {
+        dir = "SECOND LEG?";
+        note = "First impulse done. Only re-enter if a clean continuation or reverse sets up — in and out again, same small size.";
+        cls = "text-yellow-400";
       } else {
         dir = "SESSION";
-        note = "Event window passed — back to normal Chart / Signals process.";
+        note = "Event impulse window closed — back to Chart / Signals.";
       }
 
       if (bias) {
@@ -273,9 +271,8 @@
       if (detail) detail.textContent = note;
       if (plan) {
         plan.textContent =
-          "Plan: size ≤ prop risk · expected move " + (next.move || "—") +
-          " · fakeout " + (next.fakeout || "—") +
-          " · Never martingale the release.";
+          "Impulse plan: 1 small size · first spike only · exit into stall · optional 2nd leg · expected " +
+          (next.move || "—") + " · fakeout " + (next.fakeout || "HIGH") + " · hard stop always.";
       }
       if (stats) {
         function cell(k, v) {
@@ -301,7 +298,7 @@
         list.innerHTML = rows.map(function (e) {
           var tt = new Date(e.datetime).getTime();
           var m = Math.round((tt - now) / 60000);
-          var when = m >= 0 ? m + "m" : Math.abs(m) + "m ago";
+          var whenStr = m >= 0 ? m + "m" : Math.abs(m) + "m ago";
           var g2 = printGuidance(e);
           var tip = g2 && g2.dir && g2.dir !== "NEUTRAL" && m <= 0 ? g2.dir : phaseLabel(m);
           return (
@@ -309,7 +306,7 @@
             '<div class="min-w-0"><div class="font-medium truncate">' + e.event + '</div>' +
             '<div class="text-[10px] text-muted mono">' + e.date + " " + e.time + " UTC · " + (e.currency || "") + '</div></div>' +
             '<div class="text-right shrink-0"><div class="text-[11px] font-semibold">' + tip + '</div>' +
-            '<div class="text-[10px] text-muted">' + when + '</div></div></div>'
+            '<div class="text-[10px] text-muted">' + whenStr + '</div></div></div>'
           );
         }).join("");
       }
@@ -320,7 +317,6 @@
     ensureShell();
     pullCalendar(true).then(function () {
       renderAll();
-      // app.js event mode elements if present
       if (typeof window.renderEventMode === "function") try { window.renderEventMode(); } catch (e) {}
       if (typeof window.renderCalendar === "function") try { window.renderCalendar(); } catch (e2) {}
     });
@@ -333,7 +329,6 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 
-  // Hook showView so Events tab always refreshes
   var tries = 0;
   var hook = setInterval(function () {
     tries++;
