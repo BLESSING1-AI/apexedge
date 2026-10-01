@@ -1,6 +1,6 @@
 /**
  * ApexEdge Event Harvest
- * Bias ONLY from Entry Engine analysis — never invented from headlines.
+ * Bias ONLY from Entry Engine analysis. Prefer USD HIGH/CRITICAL for XAUUSD.
  */
 (function (global) {
   "use strict";
@@ -40,17 +40,26 @@
   function relevance(symbol, ev) {
     if (global.ApexEventIntelligence && global.ApexEventIntelligence.assetRelevance)
       return global.ApexEventIntelligence.assetRelevance(symbol, (ev && (ev.currency || ev.country)) || "USD");
-    return { relevance: symbol === "XAUUSD" ? "HIGH" : "MEDIUM", note: "" };
+    var cur = String((ev && (ev.currency || ev.country)) || "").toUpperCase();
+    if (symbol === "XAUUSD") {
+      if (/USD|US\b|UNITED/.test(cur) || !cur) return { relevance: "HIGH", note: "USD macro" };
+      return { relevance: "MEDIUM", note: "Cross macro" };
+    }
+    return { relevance: "MEDIUM", note: "" };
   }
 
-  /** Bias only from live Entry Engine — never generated. */
+  function isUsd(ev) {
+    var cur = String((ev && (ev.currency || ev.country)) || "").toUpperCase();
+    return !cur || /USD|US\b|UNITED STATES/.test(cur);
+  }
+
   function analyzedBias(symbol, analysis) {
     symbol = String(symbol || "XAUUSD").toUpperCase();
     if (!analysis) {
       return {
         lean: "NEUTRAL", label: "NO ANALYZED BIAS", confidence: 0,
         status: "ENGINE OFFLINE / NO SNAPSHOT", source: "none", evidence: [],
-        why: ["No analysis from Terminal/Entry Engine. Open Terminal so OHLC analysis can run."],
+        why: ["Open Terminal so Entry Engine can analyze OHLC."],
         usdStory: "No analyzed direction"
       };
     }
@@ -72,8 +81,8 @@
       return {
         lean: "NEUTRAL", label: "NO ANALYZED BIAS", confidence: score,
         status: "ANALYZED · NEUTRAL / WAIT", source: "entry-engine", evidence: evidence,
-        why: ["Entry Engine bias is " + bias + " — no directional harvest lean.", "Status: " + status].concat(evidence.slice(0, 4)),
-        usdStory: "Chart analysis does not support a directional pre-event lean"
+        why: ["Entry Engine bias is " + bias + ".", "Status: " + status].concat(evidence.slice(0, 4)),
+        usdStory: "No directional lean from chart"
       };
     }
     var conf = Math.min(85, Math.max(score, 15));
@@ -86,12 +95,13 @@
       lean: bias, label: label, confidence: conf,
       status: "FROM ENTRY ENGINE · NOT A NEWS PREDICTION",
       source: "entry-engine", evidence: evidence,
-      why: ["Direction from Entry Engine on live OHLC.", "Bias " + bias + " · score " + score + " · " + status].concat(evidence.slice(0, 5)),
+      why: ["Direction from Entry Engine on live OHLC.", "Bias " + bias + " · score " + score].concat(evidence.slice(0, 5)),
       usdStory: "Chart analysis into the event — not a forecast of the print"
     };
   }
 
   function fakeoutRisk(cls) {
+    if (!cls) return { level: "MEDIUM", note: "—" };
     if (cls.level === "CRITICAL") return { level: "HIGH", note: "Opposite spike common on CPI/NFP/FOMC" };
     return { level: "MEDIUM", note: "Volatility may expand either side" };
   }
@@ -139,7 +149,7 @@
           ? "Optional 30–60s before only while Entry Engine still shows " + aDir
           : "Do not pre-load — wait for first impulse from price",
         manage: "Scalp first impulse · tight invalidation",
-        kill: fakeout.level === "HIGH" ? "Opposite spike → exit, watch Plan B" : "Structure break → flat",
+        kill: fakeout && fakeout.level === "HIGH" ? "Opposite spike → exit, watch Plan B" : "Structure break → flat",
         invalidation: inv
       },
       planB: {
@@ -153,18 +163,19 @@
   }
 
   function actionLine(phase, soft, fakeout) {
-    if (phase === "STANDBY") return "Mark event · dual plans · wait for analyzed bias from chart";
+    if (phase === "NO EVENT") return "No linked HIGH/CRITICAL event — chart bias still shown below";
+    if (phase === "STANDBY") return "Mark event · dual plans · wait for closer window";
     if (phase === "PREPARE") return "Prep · risk half size · bias only if Entry Engine has BUY/SELL";
     if (phase === "ARM") return soft.lean === "NEUTRAL"
       ? "Armed · no analyzed bias yet — prefer wait for print"
       : "Armed · analyzed " + soft.label + " · high fakeout risk";
     if (phase === "ENTRY WINDOW") return soft.lean === "NEUTRAL"
       ? "ENTRY WINDOW · no analyzed bias — wait for print direction"
-      : "ENTRY WINDOW · " + soft.label + " · " + soft.status + " · fakeout " + fakeout.level;
+      : "ENTRY WINDOW · " + soft.label + " · fakeout " + (fakeout && fakeout.level);
     if (phase === "FIRST IMPULSE") return "Trade impulse as scalp · watch sweep/fakeout";
     if (phase === "SECOND RIDE WATCH") return "Hunt acceptance for second ride";
     if (phase === "POST HARVEST") return "Back to Main Engine setups";
-    return "No harvest action";
+    return "Monitor";
   }
 
   function maybeNotify(phase, plan) {
@@ -197,43 +208,88 @@
       var full = Object.assign({}, e, { name: e.event || e.name, timestamp: ts });
       var cls = classify(full), rel = relevance(symbol, full);
       if ((cls.level === "HIGH" || cls.level === "CRITICAL") && rel.relevance !== "LOW")
-        cands.push({ ev: full, cls: cls, rel: rel, ts: ts });
+        cands.push({ ev: full, cls: cls, rel: rel, ts: ts, usd: isUsd(full) });
     }
-    cands.sort(function (a, b) { return a.ts - b.ts; });
+    /* Prefer USD for gold, then soonest */
+    cands.sort(function (a, b) {
+      if (symbol === "XAUUSD" || symbol === "BTCUSD") {
+        if (a.usd !== b.usd) return a.usd ? -1 : 1;
+      }
+      return a.ts - b.ts;
+    });
     return cands[0] || null;
   }
 
   function buildPlan(opts) {
     opts = opts || {};
-    var symbol = opts.symbol || "XAUUSD";
-    var analysis = opts.analysis || null;
-    var candles = opts.candles || null;
-    var price = opts.price != null ? Number(opts.price) : null;
+    var symbol = opts.symbol || (global.ApexTerminal && global.ApexTerminal.state && global.ApexTerminal.state.symbol) || "XAUUSD";
+    var analysis = opts.analysis || (global.ApexTerminal && global.ApexTerminal.state && global.ApexTerminal.state.analysis) || null;
+    var candles = opts.candles || (global.ApexTerminal && global.ApexTerminal.state && global.ApexTerminal.state.candles) || null;
+    var price = opts.price != null ? Number(opts.price) : (global.ApexTerminal && global.ApexTerminal.state && global.ApexTerminal.state.quote && global.ApexTerminal.state.quote.price);
     var picked = opts.event
       ? { ev: opts.event, cls: classify(opts.event), rel: relevance(symbol, opts.event), ts: eventTs(opts.event) }
       : pickEvent(symbol);
+
+    var soft = analyzedBias(symbol, analysis);
+    var calCount = (global._aeLastCalendarEvents || global.ALL_EVENTS || []).length;
+
     if (!picked) {
-      state.lastPlan = { ok: false, symbol: symbol, reason: "No HIGH/CRITICAL event in window.", phase: "NO EVENT" };
-      return state.lastPlan;
+      var emptyPlan = {
+        ok: true,
+        noEvent: true,
+        symbol: symbol,
+        price: price,
+        event: null,
+        eventTs: 0,
+        classification: null,
+        relevance: null,
+        minutesToEvent: null,
+        countdownMs: null,
+        phase: "NO EVENT",
+        soft: soft,
+        fakeout: { level: "—", note: "No HIGH/CRITICAL event linked" },
+        plans: buildPlans(soft, { level: "MEDIUM" }, analysis),
+        spike: null,
+        action: calCount
+          ? "Calendar loaded (" + calCount + " events) but no HIGH/CRITICAL in the next 72h window for " + symbol
+          : "Calendar empty — open News tab and tap Refresh calendar",
+        riskNote: "Harvest needs calendar + Terminal analysis.",
+        disclaimer: "Bias below is from Entry Engine only when available."
+      };
+      state.lastPlan = emptyPlan;
+      return emptyPlan;
     }
+
     var mins = (picked.ts - Date.now()) / 60000;
     var phase = phaseFromMins(mins);
-    var soft = analyzedBias(symbol, analysis);
     var fake = fakeoutRisk(picked.cls);
     var plans = buildPlans(soft, fake, analysis);
     var spike = mins <= 0 ? detectSpike(candles, picked.ts) : null;
     var action = actionLine(phase, soft, fake);
     var plan = {
-      ok: true, symbol: symbol, price: price,
+      ok: true,
+      noEvent: false,
+      symbol: symbol,
+      price: price,
       event: {
         name: picked.ev.name || picked.ev.event,
         currency: picked.ev.currency || "USD",
-        actual: picked.ev.actual, forecast: picked.ev.forecast, previous: picked.ev.previous,
+        actual: picked.ev.actual,
+        forecast: picked.ev.forecast,
+        previous: picked.ev.previous,
         time: picked.ev.datetime || picked.ev.time
       },
-      eventTs: picked.ts, classification: picked.cls, relevance: picked.rel,
-      minutesToEvent: mins, countdownMs: picked.ts - Date.now(), phase: phase,
-      soft: soft, fakeout: fake, plans: plans, spike: spike, action: action,
+      eventTs: picked.ts,
+      classification: picked.cls,
+      relevance: picked.rel,
+      minutesToEvent: mins,
+      countdownMs: picked.ts - Date.now(),
+      phase: phase,
+      soft: soft,
+      fakeout: fake,
+      plans: plans,
+      spike: spike,
+      action: action,
       riskNote: "Reduced size in event window. Not financial advice.",
       disclaimer: "Bias is from Entry Engine chart analysis only. Headline does not set direction."
     };
@@ -245,47 +301,58 @@
   function render(plan, rootId) {
     var root = $(rootId || "event-harvest-root");
     if (!root) return;
-    if (!plan || !plan.ok) {
-      root.innerHTML = '<div class="panel p-4"><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Event Harvest</div><div class="text-sm text-muted mt-1">' +
-        (plan && plan.reason ? plan.reason : "Waiting for calendar + Terminal analysis…") + "</div></div>";
+    if (!plan) {
+      root.innerHTML = '<div class="panel p-4"><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Event Harvest</div><p class="text-sm text-muted mt-2">Loading…</p></div>';
       return;
     }
-    var softColor = plan.soft.lean === "BUY" ? "var(--buy)" : plan.soft.lean === "SELL" ? "var(--sell)" : "var(--muted)";
-    var when = plan.event.time ? new Date(plan.eventTs).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" }) : "—";
+
+    var soft = plan.soft || analyzedBias(plan.symbol, null);
+    var softColor = soft.lean === "BUY" ? "var(--buy)" : soft.lean === "SELL" ? "var(--sell)" : "var(--muted)";
+
     function card(title, body, sub, color) {
       return '<div class="rounded-lg border border-border p-3"><div class="text-[10px] uppercase text-muted mb-1">' + title +
         '</div><div class="text-lg font-bold" style="color:' + (color || "inherit") + '">' + body +
         '</div>' + (sub ? '<div class="text-xs text-muted mt-1">' + sub + '</div>' : '') + '</div>';
     }
-    var evHtml = (plan.soft.evidence && plan.soft.evidence.length)
+
+    var evHtml = (soft.evidence && soft.evidence.length)
       ? '<div class="rounded-lg border border-border p-3 text-xs space-y-1"><div class="text-[10px] uppercase text-muted mb-1">Evidence from Entry Engine</div>' +
-        plan.soft.evidence.slice(0, 8).map(function (e) { return '<div>• ' + e + '</div>'; }).join('') + '</div>'
+        soft.evidence.slice(0, 8).map(function (e) { return '<div>• ' + e + '</div>'; }).join('') + '</div>'
       : '';
+
+    var headerName = plan.event ? (plan.event.name || "Event") : "No HIGH/CRITICAL event in window";
+    var when = plan.event && plan.eventTs
+      ? new Date(plan.eventTs).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" })
+      : "Open News → Refresh calendar if this stays empty";
+    var lvl = plan.classification ? plan.classification.level : "—";
+    var rel = plan.relevance ? plan.relevance.relevance : "—";
+
     root.innerHTML =
       '<div class="panel p-4 space-y-3" style="border-color:rgba(239,68,68,.25)">' +
-      '<div class="flex flex-wrap justify-between gap-2"><div><div class="text-[10px] uppercase font-semibold" style="color:#f87171">● Next high-impact harvest</div>' +
-      '<div class="text-xl font-bold mt-1">' + (plan.event.name || "Event") + '</div>' +
-      '<div class="text-xs text-muted">' + when + ' · ' + plan.classification.level + ' · ' + plan.relevance.relevance + '</div></div>' +
+      '<div class="flex flex-wrap justify-between gap-2"><div><div class="text-[10px] uppercase font-semibold" style="color:#f87171">● Event Harvest</div>' +
+      '<div class="text-xl font-bold mt-1">' + headerName + '</div>' +
+      '<div class="text-xs text-muted">' + when + (plan.event ? ' · ' + lvl + ' · ' + rel : '') + '</div></div>' +
       '<div class="text-right"><div class="text-[10px] text-muted">COUNTDOWN</div><div class="mono text-lg font-semibold" id="eh-countdown">' +
-      fmtCountdown(plan.countdownMs) + '</div><div class="text-[10px] font-semibold" style="color:var(--warn)">' + plan.phase + '</div></div></div>' +
+      (plan.countdownMs != null ? fmtCountdown(plan.countdownMs) : "—") + '</div><div class="text-[10px] font-semibold" style="color:var(--warn)">' + plan.phase + '</div></div></div>' +
       '<div class="grid sm:grid-cols-2 gap-2">' +
-      card("Analyzed bias", plan.soft.label, plan.soft.status + " · " + plan.soft.confidence + "/100", softColor) +
+      card("Analyzed bias", soft.label, soft.status + " · " + soft.confidence + "/100", softColor) +
       card("Fakeout risk", plan.fakeout.level, plan.fakeout.note, plan.fakeout.level === "HIGH" ? "var(--warn)" : null) +
       card("Entry timing", "30–60s before", "Only if analyzed bias exists · high risk") +
-      card("Print", "A " + (plan.event.actual != null ? plan.event.actual : "—") + " · F " + (plan.event.forecast != null ? plan.event.forecast : "—"), "Prev " + (plan.event.previous != null ? plan.event.previous : "—")) +
+      card("Print", plan.event ? ("A " + (plan.event.actual != null ? plan.event.actual : "—") + " · F " + (plan.event.forecast != null ? plan.event.forecast : "—")) : "—",
+        plan.event ? ("Prev " + (plan.event.previous != null ? plan.event.previous : "—")) : "No event linked") +
       '</div>' +
       '<div class="rounded-lg border border-border p-3 text-sm"><div class="text-[10px] uppercase text-muted">Action now</div><div class="font-semibold">' +
-      plan.action + '</div><div class="text-[10px] text-muted mt-1">' + plan.disclaimer + '</div></div>' +
+      (plan.action || "—") + '</div><div class="text-[10px] text-muted mt-1">' + (plan.disclaimer || "") + '</div></div>' +
       (plan.spike ? '<div class="rounded-lg border border-border p-3 text-sm"><div class="text-[10px] uppercase text-muted">Post-print spike</div><div class="font-bold">' + plan.spike.direction + '</div></div>' : '') +
       evHtml +
-      '<div class="grid sm:grid-cols-2 gap-2 text-xs">' +
+      (plan.plans ? '<div class="grid sm:grid-cols-2 gap-2 text-xs">' +
       '<div class="rounded-lg border border-border p-3"><div class="font-semibold" style="color:var(--accent)">' + plan.plans.planA.name +
       '</div><div>Dir: ' + plan.plans.planA.direction + '</div><div>' + plan.plans.planA.trigger + '</div><div>' + plan.plans.planA.manage +
       '</div><div>Kill: ' + plan.plans.planA.kill + '</div></div>' +
       '<div class="rounded-lg border border-border p-3"><div class="font-semibold" style="color:var(--warn)">' + plan.plans.planB.name +
       '</div><div>Dir: ' + plan.plans.planB.direction + '</div><div>' + plan.plans.planB.trigger + '</div><div>' + plan.plans.planB.manage +
-      '</div><div>Kill: ' + plan.plans.planB.kill + '</div></div></div>' +
-      '<div class="text-[10px] text-muted">' + plan.riskNote + '</div></div>';
+      '</div><div>Kill: ' + plan.plans.planB.kill + '</div></div></div>' : '') +
+      '<div class="text-[10px] text-muted">' + (plan.riskNote || "") + '</div></div>';
   }
 
   function run(opts) {
@@ -293,11 +360,16 @@
     render(plan, "event-harvest-root");
     render(plan, "event-harvest-inline");
     var cd = $("eh-countdown");
-    if (cd && plan && plan.ok) cd.textContent = fmtCountdown(plan.countdownMs);
+    if (cd && plan && plan.countdownMs != null) cd.textContent = fmtCountdown(plan.countdownMs);
     return plan;
   }
 
   function boot() {
+    /* Placeholder so tab is never blank */
+    var root = $("event-harvest-root");
+    if (root && !root.innerHTML) {
+      root.innerHTML = '<div class="panel p-4"><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Event Harvest</div><p class="text-sm text-muted mt-2">Connecting to Terminal analysis + calendar…</p></div>';
+    }
     run({});
     setInterval(function () {
       var term = global.ApexTerminal && global.ApexTerminal.state;
@@ -307,7 +379,7 @@
         candles: term && term.candles,
         price: term && term.quote && term.quote.price
       });
-    }, 5000);
+    }, 4000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
