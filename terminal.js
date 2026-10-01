@@ -52,14 +52,11 @@
 
   function pickLinkedEvent() {
     var list = [];
-    if (window.ApexEventIntelligence && window.ApexEventIntelligence.getState) {
-      /* prefer events from event desk state via ALL_EVENTS */
-    }
-    var raw = window.ALL_EVENTS || [];
+    var raw = window._aeLastCalendarEvents || window.ALL_EVENTS || [];
     var now = Date.now();
     for (var i = 0; i < raw.length; i++) {
       var e = raw[i];
-      var ts = e.datetime ? new Date(e.datetime).getTime() : 0;
+      var ts = e.timestamp || (e.datetime ? new Date(e.datetime).getTime() : e.time ? new Date(e.time).getTime() : 0);
       if (!ts) continue;
       if (ts < now - 60 * 60000) continue;
       if (ts > now + 48 * 3600000) continue;
@@ -68,7 +65,6 @@
         time: e.datetime || e.time,
         timestamp: ts
       });
-      /* Enrich from event-trade state if available */
       if (window.ApexEventIntelligence && typeof window.ApexEventIntelligence.classifyEvent === "function") {
         var c = window.ApexEventIntelligence.classifyEvent(full);
         if (c.level === "HIGH" || c.level === "CRITICAL") list.push(full);
@@ -82,8 +78,32 @@
     return list[0] || null;
   }
 
+  function resolveEvent() {
+    var ev = null;
+    if (window._aeLastCalendarEvents && window._aeLastCalendarEvents.length) {
+      var now = Date.now();
+      var cands = window._aeLastCalendarEvents.filter(function (e) {
+        var ts = e.timestamp || (e.time ? new Date(e.time).getTime() : 0);
+        if (!ts || ts < now - 90 * 60000) return false;
+        if (!window.ApexEventIntelligence) return true;
+        var c = window.ApexEventIntelligence.classifyEvent(e);
+        var r = window.ApexEventIntelligence.assetRelevance(state.symbol, e.currency || e.country);
+        return (c.level === "HIGH" || c.level === "CRITICAL") && r.relevance !== "LOW";
+      });
+      cands.sort(function (a, b) {
+        return (a.timestamp || 0) - (b.timestamp || 0);
+      });
+      ev = cands[0] || null;
+    }
+    if (!ev) ev = pickLinkedEvent();
+    return ev;
+  }
+
   function runEventIntel() {
-    if (!window.ApexEventIntelligence || typeof window.ApexEventIntelligence.run !== "function") return;
+    if (!window.ApexEventIntelligence || typeof window.ApexEventIntelligence.run !== "function") {
+      runMarketDirector();
+      return;
+    }
     var price = state.quote && state.quote.price != null ? state.quote.price : null;
     var src = state.quote && state.quote.source;
     var age = state.quote && state.quote.age_ms;
@@ -97,22 +117,7 @@
     if (typeof window.ApexEventIntelligence.setMarketFeed === "function") {
       window.ApexEventIntelligence.setMarketFeed(mStatus, src || null);
     }
-    var ev = null;
-    if (window._aeLastCalendarEvents && window._aeLastCalendarEvents.length) {
-      var now = Date.now();
-      var cands = window._aeLastCalendarEvents.filter(function (e) {
-        var ts = e.timestamp || (e.time ? new Date(e.time).getTime() : 0);
-        if (!ts || ts < now - 90 * 60000) return false;
-        var c = window.ApexEventIntelligence.classifyEvent(e);
-        var r = window.ApexEventIntelligence.assetRelevance(state.symbol, e.currency || e.country);
-        return (c.level === "HIGH" || c.level === "CRITICAL") && r.relevance !== "LOW";
-      });
-      cands.sort(function (a, b) {
-        return (a.timestamp || 0) - (b.timestamp || 0);
-      });
-      ev = cands[0] || null;
-    }
-    if (!ev) ev = pickLinkedEvent();
+    var ev = resolveEvent();
     try {
       window.ApexEventIntelligence.run({
         symbol: state.symbol,
@@ -122,6 +127,28 @@
       });
     } catch (err) {
       console.warn("event intel", err);
+    }
+    runMarketDirector(ev, mStatus);
+  }
+
+  function runMarketDirector(ev, mStatus) {
+    if (!window.ApexMarketIntelligence || typeof window.ApexMarketIntelligence.run !== "function") return;
+    try {
+      window.ApexMarketIntelligence.run({
+        symbol: state.symbol,
+        analysis: state.analysis,
+        candles: state.candles,
+        quote: state.quote,
+        price: state.quote && state.quote.price,
+        event: ev || resolveEvent(),
+        events: window._aeLastCalendarEvents || [],
+        marketStatus: mStatus || (state.live ? "NEAR-LIVE" : "OFFLINE"),
+        newsStatus: (window.ApexEventIntelligence && window.ApexEventIntelligence.getState
+          ? (window.ApexEventIntelligence.getState().newsFeed || {}).status
+          : null) || "UNKNOWN"
+      });
+    } catch (e) {
+      console.warn("market intelligence", e);
     }
   }
 
@@ -347,7 +374,18 @@
     var box = $("why-box");
     if (!box) return;
     if (!a) { box.innerHTML = "<p>No analysis yet.</p>"; box.classList.remove("hidden"); return; }
+    var mid = window.ApexMarketIntelligence && window.ApexMarketIntelligence.getState
+      ? window.ApexMarketIntelligence.getState().lastPacket
+      : null;
     var title = (a.status && a.status.indexOf("NO TRADE") >= 0) ? "WHY NO TRADE?" : ("WHY " + (a.bias === "NEUTRAL" ? "WAIT" : a.bias) + "?");
+    var extra = "";
+    if (mid && mid.why && mid.why.length) {
+      extra =
+        "<h4 class='font-semibold mb-1 mt-3'>Market Intelligence</h4>" +
+        "<ul class='list-none space-y-1'>" +
+        mid.why.map(function (w) { return "<li class='text-sm'>• " + w + "</li>"; }).join("") +
+        "</ul>";
+    }
     box.innerHTML =
       "<h4 class='font-semibold mb-1'>" + title + "</h4>" +
       "<div class='text-[10px] text-muted mb-1'>Score " + a.score + "/100 · " + (a.model || "no model") + "</div>" +
@@ -355,7 +393,8 @@
         var isBlock = String(w).indexOf("BLOCK") >= 0;
         return "<li class='text-sm'" + (isBlock ? " style='color:#f59e0b'" : "") + ">" + (isBlock ? "✕ " : "✓ ") + String(w).replace(/^BLOCK:\\s*/, "") + "</li>";
       }).join("") + "</ul>" +
-      "<p class='text-muted text-xs mt-2'>Real OHLC multi-stage pipeline. Quality over frequency. Not a profit guarantee.</p>";
+      extra +
+      "<p class='text-muted text-xs mt-2'>Real OHLC multi-stage pipeline + event context. Not a profit guarantee.</p>";
     box.classList.remove("hidden");
   }
 
@@ -428,5 +467,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 
-  window.ApexTerminal = { state: state, loadOHLC: loadOHLC, switchSymbol: switchSymbol, runEventIntel: runEventIntel };
+  window.ApexTerminal = { state: state, loadOHLC: loadOHLC, switchSymbol: switchSymbol, runEventIntel: runEventIntel, runMarketDirector: runMarketDirector };
 })();
