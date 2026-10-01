@@ -9,6 +9,15 @@ function absoluteFromMode(base, mode, value) {
   if (mode === "absolute") return money(v);
   return money((num(base) * v) / 100);
 }
+/** Remove any legacy broker/program promo names from labels */
+function scrubPromoName(name) {
+  var s = String(name || "");
+  if (!s) return "";
+  if (/the\s*5\s*%?\s*ers|the5ers|5ers/i.test(s)) return "";
+  if (/hyper\s*growth|hypergrowth/i.test(s)) return "";
+  if (/high\s*stakes|bootcamp/i.test(s) && /5\s*%?\s*ers|the5ers/i.test(s)) return "";
+  return s;
+}
 function defaultProfile() {
   return {
     version: 1, configured: false, firmName: "", phase: "evaluation",
@@ -32,10 +41,17 @@ function loadProfile() {
   try {
     var raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (!raw || typeof raw !== "object") return defaultProfile();
-    return Object.assign(defaultProfile(), raw);
+    var p = Object.assign(defaultProfile(), raw);
+    var cleaned = scrubPromoName(p.firmName);
+    if (cleaned !== p.firmName) {
+      p.firmName = cleaned;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch (e0) {}
+    }
+    return p;
   } catch (e) { return defaultProfile(); }
 }
 function saveProfile(p) {
+  p.firmName = scrubPromoName(p.firmName);
   p.updatedAt = new Date().toISOString();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(p));
   return p;
@@ -56,7 +72,7 @@ function rulesSnapshot(p) {
     preferredRiskPct: num(p.preferredRiskPct, 0.5),
     minRR: num(p.minRR, 1.5),
     phase: p.phase || "evaluation",
-    firmName: p.firmName || ""
+    firmName: scrubPromoName(p.firmName || "")
   };
 }
 function firmDayKey(tz) {
@@ -190,6 +206,7 @@ global.ApexPropFirm = {
   computeState: computeState, computePosition: computePosition, validateTrade: validateTrade,
   loadJournal: loadJournal, saveJournal: saveJournal, addJournalEntry: addJournalEntry, journalStats: journalStats,
   recoveryPlan: recoveryPlan, whatIf: whatIf, dailyPlan: dailyPlan, behaviorFlags: behaviorFlags,
-  firmDayKey: firmDayKey, ensureDayRoll: ensureDayRoll, money: money, runSelfTests: runSelfTests
+  firmDayKey: firmDayKey, ensureDayRoll: ensureDayRoll, money: money, runSelfTests: runSelfTests,
+  scrubPromoName: scrubPromoName
 };
 })(typeof window !== "undefined" ? window : global);
