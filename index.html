@@ -49,7 +49,6 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
 </header>
 <main class="max-w-[1400px] mx-auto px-3 py-3 space-y-3">
 
-  <!-- MAIN ENGINE -->
   <div id="view-terminal" class="view active space-y-3">
     <div class="flex flex-wrap items-center gap-2 text-xs">
       <span id="term-sym" class="font-semibold">XAUUSD</span>
@@ -58,7 +57,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
       <span class="text-muted">Bid <span id="term-bid" class="mono">—</span> Ask <span id="term-ask" class="mono">—</span> Spread <span id="term-spread" class="mono">—</span></span>
     </div>
     <div class="flex flex-wrap gap-1">
-      <button type="button" class="tf-btn active" data-tf="M1">M1</button>
+      <button type="button" class="tf-btn" data-tf="M1">M1</button>
       <button type="button" class="tf-btn" data-tf="M5">M5</button>
       <button type="button" class="tf-btn" data-tf="M15">M15</button>
       <button type="button" class="tf-btn" data-tf="M30">M30</button>
@@ -71,6 +70,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
       <button type="button" id="btn-fs" class="tf-btn">Fullscreen</button>
     </div>
     <div id="chart-wrap" class="panel rounded-lg"><div id="ae-chart"></div></div>
+    <div id="market-intel-root"></div>
     <div id="event-intel-root"></div>
     <div class="grid md:grid-cols-2 gap-3">
       <div class="panel rounded-lg p-3 space-y-2">
@@ -107,7 +107,6 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
     <div id="daily-signals"></div>
   </div>
 
-  <!-- MOMENTUM SCALPER -->
   <div id="view-scalper" class="view space-y-3">
     <div class="panel rounded-lg p-3 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -154,7 +153,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
   </div>
 
   <div id="view-notifications" class="view">
-    <div class="panel rounded-lg p-4 text-sm text-muted">Notifications load via PWA module. If empty, enable alerts in browser settings after install.</div>
+    <div class="panel rounded-lg p-4 text-sm text-muted">Notifications load via PWA module.</div>
   </div>
   <div id="view-command" class="view">
     <div class="panel rounded-lg p-4 space-y-2 text-sm">
@@ -168,7 +167,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
       <div class="text-muted text-xs" id="cc-action-detail">—</div>
     </div>
   </div>
-  <div id="view-signals" class="view"><div id="daily-signals-view" class="panel rounded-lg p-4 text-sm text-muted">Signals view — main setups appear on Main Engine.</div></div>
+  <div id="view-signals" class="view"><div id="daily-signals-view" class="panel rounded-lg p-4 text-sm text-muted">Signals view</div></div>
   <div id="view-events" class="view"><div id="events-root"></div></div>
   <div id="view-prop" class="view"></div>
   <div id="view-journal" class="view"></div>
@@ -183,19 +182,20 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
   <button type="button" data-view="prop"><span class="icon">◇</span>Prop</button>
   <button type="button" data-view="notifications"><span class="icon">🔔</span>Alerts</button>
 </nav>
-<script src="/config/symbols.js?v=3105"></script>
-<script src="/entry-engine.js?v=3105"></script>
-<script src="/event-intelligence.js?v=3105"></script>
-<script src="/app.js?v=3105"></script>
-<script src="/terminal.js?v=3105"></script>
-<script src="/momentum-scalper.js?v=3105"></script>
-<script src="/momentum-scalper-ui.js?v=3105"></script>
-<script src="/event-trade.js?v=3105"></script>
-<script src="/journal.js?v=3105"></script>
-<script src="/pwa.js?v=3105"></script>
-<script src="/notif-guard.js?v=3105"></script>
-<script src="/signals-live.js?v=3105"></script>
-<script src="/prop/inject.js?v=3105"></script>
+<script src="/config/symbols.js?v=3201"></script>
+<script src="/entry-engine.js?v=3201"></script>
+<script src="/event-intelligence.js?v=3201"></script>
+<script src="/market-intelligence.js?v=3201"></script>
+<script src="/app.js?v=3201"></script>
+<script src="/terminal.js?v=3201"></script>
+<script src="/momentum-scalper.js?v=3201"></script>
+<script src="/momentum-scalper-ui.js?v=3201"></script>
+<script src="/event-trade.js?v=3201"></script>
+<script src="/journal.js?v=3201"></script>
+<script src="/pwa.js?v=3201"></script>
+<script src="/notif-guard.js?v=3201"></script>
+<script src="/signals-live.js?v=3201"></script>
+<script src="/prop/inject.js?v=3201"></script>
 <script>
 (function(){
   function showView(name){
