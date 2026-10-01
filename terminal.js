@@ -50,6 +50,81 @@
     };
   }
 
+  function pickLinkedEvent() {
+    var list = [];
+    if (window.ApexEventIntelligence && window.ApexEventIntelligence.getState) {
+      /* prefer events from event desk state via ALL_EVENTS */
+    }
+    var raw = window.ALL_EVENTS || [];
+    var now = Date.now();
+    for (var i = 0; i < raw.length; i++) {
+      var e = raw[i];
+      var ts = e.datetime ? new Date(e.datetime).getTime() : 0;
+      if (!ts) continue;
+      if (ts < now - 60 * 60000) continue;
+      if (ts > now + 48 * 3600000) continue;
+      var full = Object.assign({}, e, {
+        name: e.event || e.name,
+        time: e.datetime || e.time,
+        timestamp: ts
+      });
+      /* Enrich from event-trade state if available */
+      if (window.ApexEventIntelligence && typeof window.ApexEventIntelligence.classifyEvent === "function") {
+        var c = window.ApexEventIntelligence.classifyEvent(full);
+        if (c.level === "HIGH" || c.level === "CRITICAL") list.push(full);
+      } else {
+        list.push(full);
+      }
+    }
+    list.sort(function (a, b) {
+      return (a.timestamp || 0) - (b.timestamp || 0);
+    });
+    return list[0] || null;
+  }
+
+  function runEventIntel() {
+    if (!window.ApexEventIntelligence || typeof window.ApexEventIntelligence.run !== "function") return;
+    var price = state.quote && state.quote.price != null ? state.quote.price : null;
+    var src = state.quote && state.quote.source;
+    var age = state.quote && state.quote.age_ms;
+    var mStatus = "OFFLINE";
+    if (state.quote && state.quote.ok !== false && price != null) {
+      if (src === "bridge" && (age == null || age < 5000)) mStatus = "LIVE";
+      else if (src === "bridge") mStatus = "NEAR-LIVE";
+      else if (src === "twelvedata" || src === "coinbase") mStatus = "NEAR-LIVE";
+      else mStatus = "NEAR-LIVE";
+    }
+    if (typeof window.ApexEventIntelligence.setMarketFeed === "function") {
+      window.ApexEventIntelligence.setMarketFeed(mStatus, src || null);
+    }
+    var ev = null;
+    if (window._aeLastCalendarEvents && window._aeLastCalendarEvents.length) {
+      var now = Date.now();
+      var cands = window._aeLastCalendarEvents.filter(function (e) {
+        var ts = e.timestamp || (e.time ? new Date(e.time).getTime() : 0);
+        if (!ts || ts < now - 90 * 60000) return false;
+        var c = window.ApexEventIntelligence.classifyEvent(e);
+        var r = window.ApexEventIntelligence.assetRelevance(state.symbol, e.currency || e.country);
+        return (c.level === "HIGH" || c.level === "CRITICAL") && r.relevance !== "LOW";
+      });
+      cands.sort(function (a, b) {
+        return (a.timestamp || 0) - (b.timestamp || 0);
+      });
+      ev = cands[0] || null;
+    }
+    if (!ev) ev = pickLinkedEvent();
+    try {
+      window.ApexEventIntelligence.run({
+        symbol: state.symbol,
+        analysis: state.analysis,
+        price: price,
+        event: ev
+      });
+    } catch (err) {
+      console.warn("event intel", err);
+    }
+  }
+
   function notifyAnalysis() {
     if (window.ApexPWA && typeof window.ApexPWA.maybeNotify === "function" && state.analysis) {
       try {
@@ -57,6 +132,7 @@
         window.ApexPWA.maybeNotify(state.analysis, "entry");
       } catch (e) {}
     }
+    runEventIntel();
   }
 
   async function loadHtf() {
@@ -231,7 +307,7 @@
     }
     t("term-bid", q.bid != null ? Number(q.bid).toFixed(2) : "—");
     t("term-ask", q.ask != null ? Number(q.ask).toFixed(2) : "—");
-    t("term-spread", q.spread != null ? Number(q.spread).toFixed(2) : "—");
+    t("term-spread", q.spread != null ? Number(q.spread).toFixed(2) : (q.bid != null && q.ask != null ? Number(q.ask - q.bid).toFixed(2) : "—"));
     t("term-updated", q.at ? String(q.at).slice(11, 19) : "—");
   }
 
@@ -242,6 +318,7 @@
       var data = await r.json();
       if (!data.ok || !data.candles || !data.candles.length) {
         setFeedStatus(false, data.error || "No candles");
+        if (window.ApexEventIntelligence) window.ApexEventIntelligence.setMarketFeed("OFFLINE", data.error || "ohlc");
         return;
       }
       applyCandles(data.candles);
@@ -249,6 +326,7 @@
       loadHtf();
     } catch (e) {
       setFeedStatus(false, e.message || "OHLC error");
+      if (window.ApexEventIntelligence) window.ApexEventIntelligence.setMarketFeed("OFFLINE", e.message);
     }
   }
 
@@ -258,7 +336,10 @@
       var data = await r.json();
       var q = data && data.quotes && data.quotes[state.symbol];
       if (q && q.ok) updateLastCandle(q);
-    } catch (e) {}
+      else if (window.ApexEventIntelligence) window.ApexEventIntelligence.setMarketFeed("DELAYED", "quote incomplete");
+    } catch (e) {
+      if (window.ApexEventIntelligence) window.ApexEventIntelligence.setMarketFeed("OFFLINE", "price fetch");
+    }
   }
 
   function showWhy() {
@@ -347,5 +428,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 
-  window.ApexTerminal = { state: state, loadOHLC: loadOHLC, switchSymbol: switchSymbol };
+  window.ApexTerminal = { state: state, loadOHLC: loadOHLC, switchSymbol: switchSymbol, runEventIntel: runEventIntel };
 })();
