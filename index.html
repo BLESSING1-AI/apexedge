@@ -21,7 +21,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
 .sym-btn.active,.tf-btn.active{border-color:#22c55e;color:#22c55e;background:rgba(34,197,94,.08)}
 .live-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;background:#6b7280}
 .live-dot.on{background:#22c55e}.live-dot.off{background:#ef4444}
-#ae-chart{width:100%;height:min(58vh,520px);min-height:300px}
+#ae-chart{width:100%;height:min(48vh,420px);min-height:260px}
 .hidden{display:none!important}
 .bottom-nav{display:none;position:fixed;left:0;right:0;bottom:0;z-index:55;background:#0a0c0a;border-top:1px solid #1a221a;padding-bottom:env(safe-area-inset-bottom,0)}
 .bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px;font-size:10px;color:#6b7a6b;background:transparent;border:0}
@@ -47,12 +47,128 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
     <button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
   </nav>
 </header>
-<main class="max-w-[1400px] mx-auto px-3 py-3">
-  <div id="view-terminal" class="view active"><div id="chart-wrap" class="panel rounded-lg"><div id="ae-chart"></div></div><div id="event-intel-root"></div><div id="daily-signals"></div></div>
-  <div id="view-scalper" class="view"></div>
-  <div id="view-notifications" class="view"></div>
-  <div id="view-command" class="view"></div>
-  <div id="view-signals" class="view"><div id="daily-signals-view"></div></div>
+<main class="max-w-[1400px] mx-auto px-3 py-3 space-y-3">
+
+  <!-- MAIN ENGINE -->
+  <div id="view-terminal" class="view active space-y-3">
+    <div class="flex flex-wrap items-center gap-2 text-xs">
+      <span id="term-sym" class="font-semibold">XAUUSD</span>
+      <span id="term-price" class="mono text-lg font-bold">—</span>
+      <span id="term-pct" class="text-muted">—</span>
+      <span class="text-muted">Bid <span id="term-bid" class="mono">—</span> Ask <span id="term-ask" class="mono">—</span> Spread <span id="term-spread" class="mono">—</span></span>
+    </div>
+    <div class="flex flex-wrap gap-1">
+      <button type="button" class="tf-btn active" data-tf="M1">M1</button>
+      <button type="button" class="tf-btn" data-tf="M5">M5</button>
+      <button type="button" class="tf-btn" data-tf="M15">M15</button>
+      <button type="button" class="tf-btn" data-tf="M30">M30</button>
+      <button type="button" class="tf-btn active" data-tf="H1">H1</button>
+      <button type="button" class="tf-btn" data-tf="H4">H4</button>
+      <button type="button" class="tf-btn" data-tf="D1">D1</button>
+      <button type="button" class="tf-btn" data-overlay="ema21">EMA21</button>
+      <button type="button" class="tf-btn" data-overlay="ema50">EMA50</button>
+      <button type="button" class="tf-btn" data-overlay="levels">Levels</button>
+      <button type="button" id="btn-fs" class="tf-btn">Fullscreen</button>
+    </div>
+    <div id="chart-wrap" class="panel rounded-lg"><div id="ae-chart"></div></div>
+    <div id="event-intel-root"></div>
+    <div class="grid md:grid-cols-2 gap-3">
+      <div class="panel rounded-lg p-3 space-y-2">
+        <div class="text-[10px] uppercase text-accent font-semibold">ApexEdge Intelligence</div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div><div class="text-[9px] text-muted">REGIME</div><div id="intel-regime" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">BIAS</div><div id="intel-bias" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">STRATEGY</div><div id="intel-strategy" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">SCORE</div><div id="intel-score" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">MODEL</div><div id="intel-model" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">STATUS</div><div id="intel-status" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">MOMENTUM</div><div id="intel-momentum" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">STRUCTURE</div><div id="intel-structure" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">LIQUIDITY</div><div id="intel-liquidity" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">SESSION</div><div id="intel-session" class="font-semibold">—</div></div>
+        </div>
+      </div>
+      <div class="panel rounded-lg p-3 space-y-2">
+        <div class="text-[10px] uppercase text-accent font-semibold">ApexEdge Setup · <span id="setup-symbol">XAUUSD</span></div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div><div class="text-[9px] text-muted">BIAS</div><div id="setup-bias" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">STATUS</div><div id="setup-status" class="font-semibold">—</div></div>
+          <div><div class="text-[9px] text-muted">ENTRY</div><div id="setup-entry" class="font-semibold mono">—</div></div>
+          <div><div class="text-[9px] text-muted">SL</div><div id="setup-sl" class="font-semibold mono">—</div></div>
+          <div><div class="text-[9px] text-muted">TP1</div><div id="setup-tp1" class="font-semibold mono">—</div></div>
+          <div><div class="text-[9px] text-muted">TP2</div><div id="setup-tp2" class="font-semibold mono">—</div></div>
+          <div><div class="text-[9px] text-muted">R:R</div><div id="setup-rr" class="font-semibold">—</div></div>
+        </div>
+        <div id="setup-confirms" class="text-xs space-y-0.5"></div>
+        <button type="button" id="btn-why" class="tf-btn text-xs mt-1">WHY THIS SETUP?</button>
+        <div id="why-box" class="hidden text-xs mt-2 border-t border-border pt-2"></div>
+      </div>
+    </div>
+    <div id="daily-signals"></div>
+  </div>
+
+  <!-- MOMENTUM SCALPER -->
+  <div id="view-scalper" class="view space-y-3">
+    <div class="panel rounded-lg p-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-[10px] uppercase text-accent font-semibold">Momentum Scalper</div>
+          <div class="text-xs text-muted">Short-term · independent of Main Engine</div>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <span id="ms-live-dot" class="live-dot off"></span>
+          <span id="ms-live-text" class="mono text-muted">…</span>
+          <span id="ms-live-badge" class="text-muted">○ OFF</span>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-1">
+        <button type="button" class="sym-btn ms-sym-btn active" data-ms-sym="XAUUSD">XAUUSD</button>
+        <button type="button" class="sym-btn ms-sym-btn" data-ms-sym="BTCUSD">BTCUSD</button>
+        <button type="button" id="ms-btn-refresh" class="tf-btn">Refresh</button>
+        <button type="button" id="ms-btn-why" class="tf-btn">WHY?</button>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+        <div><div class="text-[9px] text-muted">SYMBOL</div><div id="ms-sym" class="font-semibold">XAUUSD</div></div>
+        <div><div class="text-[9px] text-muted">DIRECTION</div><div id="ms-direction" class="font-semibold">—</div></div>
+        <div><div class="text-[9px] text-muted">MOMENTUM</div><div id="ms-momentum" class="font-semibold">—</div></div>
+        <div><div class="text-[9px] text-muted">SCORE</div><div id="ms-score" class="font-semibold">—</div></div>
+        <div><div class="text-[9px] text-muted">MARKET STATE</div><div id="ms-market" class="font-semibold">—</div></div>
+        <div><div class="text-[9px] text-muted">MODEL</div><div id="ms-model" class="font-semibold">—</div></div>
+        <div><div class="text-[9px] text-muted">EXTENSION</div><div id="ms-extension" class="font-semibold">—</div></div>
+        <div><div class="text-[9px] text-muted">ENTRY STATUS</div><div id="ms-status" class="font-semibold">—</div></div>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase text-muted mb-1">Momentum Heatmap</div>
+        <div id="ms-heatmap" class="mono"></div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+        <div><div class="text-[9px] text-muted">ENTRY</div><div id="ms-entry" class="font-semibold mono">—</div></div>
+        <div><div class="text-[9px] text-muted">SL</div><div id="ms-sl" class="font-semibold mono">—</div></div>
+        <div><div class="text-[9px] text-muted">TP1</div><div id="ms-tp1" class="font-semibold mono">—</div></div>
+        <div><div class="text-[9px] text-muted">TP2</div><div id="ms-tp2" class="font-semibold mono">—</div></div>
+        <div><div class="text-[9px] text-muted">RR</div><div id="ms-rr" class="font-semibold">—</div></div>
+      </div>
+      <div id="ms-confirms" class="text-xs"></div>
+      <div id="ms-why-box" class="text-xs text-muted"></div>
+    </div>
+  </div>
+
+  <div id="view-notifications" class="view">
+    <div class="panel rounded-lg p-4 text-sm text-muted">Notifications load via PWA module. If empty, enable alerts in browser settings after install.</div>
+  </div>
+  <div id="view-command" class="view">
+    <div class="panel rounded-lg p-4 space-y-2 text-sm">
+      <div class="text-[10px] uppercase text-accent font-semibold">Command</div>
+      <div><span class="text-muted">Symbol</span> <span id="cc-symbol">—</span></div>
+      <div id="cc-name" class="text-muted">—</div>
+      <div><span class="text-muted">Session</span> <span id="cc-session">—</span></div>
+      <div><span class="text-muted">Event risk</span> <span id="cc-event-risk">—</span></div>
+      <div><span class="text-muted">Confidence</span> <span id="cc-confidence">—</span></div>
+      <div class="font-semibold" id="cc-action">—</div>
+      <div class="text-muted text-xs" id="cc-action-detail">—</div>
+    </div>
+  </div>
+  <div id="view-signals" class="view"><div id="daily-signals-view" class="panel rounded-lg p-4 text-sm text-muted">Signals view — main setups appear on Main Engine.</div></div>
   <div id="view-events" class="view"><div id="events-root"></div></div>
   <div id="view-prop" class="view"></div>
   <div id="view-journal" class="view"></div>
@@ -67,19 +183,19 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
   <button type="button" data-view="prop"><span class="icon">◇</span>Prop</button>
   <button type="button" data-view="notifications"><span class="icon">🔔</span>Alerts</button>
 </nav>
-<script src="/config/symbols.js?v=3101"></script>
-<script src="/entry-engine.js?v=3101"></script>
-<script src="/event-intelligence.js?v=3101"></script>
-<script src="/app.js?v=3101"></script>
-<script src="/terminal.js?v=3101"></script>
-<script src="/momentum-scalper.js?v=3101"></script>
-<script src="/momentum-scalper-ui.js?v=3101"></script>
-<script src="/event-trade.js?v=3101"></script>
-<script src="/journal.js?v=3101"></script>
-<script src="/pwa.js?v=3101"></script>
-<script src="/notif-guard.js?v=3101"></script>
-<script src="/signals-live.js?v=3101"></script>
-<script src="/prop/inject.js?v=3101"></script>
+<script src="/config/symbols.js?v=3105"></script>
+<script src="/entry-engine.js?v=3105"></script>
+<script src="/event-intelligence.js?v=3105"></script>
+<script src="/app.js?v=3105"></script>
+<script src="/terminal.js?v=3105"></script>
+<script src="/momentum-scalper.js?v=3105"></script>
+<script src="/momentum-scalper-ui.js?v=3105"></script>
+<script src="/event-trade.js?v=3105"></script>
+<script src="/journal.js?v=3105"></script>
+<script src="/pwa.js?v=3105"></script>
+<script src="/notif-guard.js?v=3105"></script>
+<script src="/signals-live.js?v=3105"></script>
+<script src="/prop/inject.js?v=3105"></script>
 <script>
 (function(){
   function showView(name){
@@ -89,6 +205,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5;mar
     document.querySelectorAll('.tab-btn,.bottom-nav button').forEach(function(b){
       b.classList.toggle('active', b.getAttribute('data-view')===name);
     });
+    try{ window.dispatchEvent(new Event('resize')); }catch(e){}
   }
   window.showView=showView;
   document.querySelectorAll('.tab-btn,.bottom-nav button').forEach(function(b){
