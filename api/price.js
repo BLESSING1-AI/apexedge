@@ -5,7 +5,7 @@
  *   Bridge first for all (if live)
  *   XAUUSD → Coinbase PAXG-USD only
  *   BTCUSD → Coinbase BTC-USD, then Twelve BTC/USD
- *   WTIUSD → Twelve Data WTI/USD via TWELVE_DATA_API_KEYoil first
+ *   WTIUSD → Twelve WTI/USD (TWELVE_DATA_API_KEYoil) → Yahoo CL=F
  */
 const store = require("../lib/market-store");
 const SYMBOLS = ["XAUUSD", "BTCUSD", "WTIUSD"];
@@ -21,7 +21,6 @@ function biasFromPct(pct) {
 }
 function plausible(our, price) { return store.plausible(our, price); }
 
-/** Oil-named keys first when forOil=true. */
 function collectTwelveKeys(forOil) {
   var oilFirst = [];
   var rest = [];
@@ -92,6 +91,37 @@ async function fetchCoinbaseSpot(ourSymbol, coinbasePair) {
   return { ok: true, price: price, prevClose: null, change: null, pct: null, bias: "NEUTRAL", feed: coinbasePair, source: "coinbase", age_ms: null, status: "LIVE" };
 }
 
+async function fetchYahooOil() {
+  var url = "https://query1.finance.yahoo.com/v8/finance/chart/CL=F?interval=1m&range=1d";
+  var r = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "Mozilla/5.0 (compatible; ApexEdge/1.1)"
+    }
+  });
+  if (!r.ok) throw new Error("Yahoo CL=F HTTP " + r.status);
+  var data = await r.json();
+  var result = data && data.chart && data.chart.result && data.chart.result[0];
+  var meta = result && result.meta;
+  var price = meta && (meta.regularMarketPrice != null ? meta.regularMarketPrice : meta.previousClose);
+  price = parseFloat(price);
+  if (!plausible("WTIUSD", price)) throw new Error("Yahoo oil price out of range");
+  var prev = meta && meta.previousClose != null ? parseFloat(meta.previousClose) : null;
+  var pct = prev ? ((price - prev) / prev) * 100 : (meta.regularMarketChangePercent != null ? parseFloat(meta.regularMarketChangePercent) : null);
+  return {
+    ok: true,
+    price: price,
+    prevClose: prev,
+    change: prev != null ? price - prev : null,
+    pct: pct,
+    bias: pct != null ? biasFromPct(pct) : "NEUTRAL",
+    feed: "CL=F",
+    source: "yahoo",
+    age_ms: null,
+    status: "LIVE"
+  };
+}
+
 async function fromBridge(sym) {
   var tick = await store.getTick(sym);
   if (!tick) return null;
@@ -138,26 +168,25 @@ module.exports = async function handler(req, res) {
     for (var j = 0; j < SYMBOLS.length; j++) {
       var s2 = SYMBOLS[j];
       if (quotes[s2] && quotes[s2].ok) continue;
-      if (!TWELVE_MAP[s2]) {
-        if (s2 === "XAUUSD" && !quotes[s2]) {
-          quotes[s2] = { ok: false, error: "Twelve skipped for gold", source: "twelvedata" };
-        }
-        continue;
-      }
+      if (!TWELVE_MAP[s2]) continue;
       var keys = collectTwelveKeys(s2 === "WTIUSD");
-      if (!keys.length) {
-        quotes[s2] = {
-          ok: false,
-          error: s2 === "WTIUSD" ? "set TWELVE_DATA_API_KEYoil on Vercel" : "no Twelve key",
-          source: "twelvedata"
-        };
-        continue;
+      if (keys.length) {
+        try {
+          quotes[s2] = await fetchTwelveWithKeys(keys, s2, TWELVE_MAP[s2]);
+          if (sourcesUsed.indexOf("twelvedata") === -1) sourcesUsed.push("twelvedata");
+          continue;
+        } catch (e) {
+          quotes[s2] = { ok: false, error: e.message || "fetch failed", source: "twelvedata" };
+        }
       }
+    }
+
+    if (!quotes.WTIUSD || !quotes.WTIUSD.ok) {
       try {
-        quotes[s2] = await fetchTwelveWithKeys(keys, s2, TWELVE_MAP[s2]);
-        if (sourcesUsed.indexOf("twelvedata") === -1) sourcesUsed.push("twelvedata");
+        quotes.WTIUSD = await fetchYahooOil();
+        if (sourcesUsed.indexOf("yahoo") === -1) sourcesUsed.push("yahoo");
       } catch (e) {
-        quotes[s2] = { ok: false, error: e.message || "fetch failed", source: "twelvedata" };
+        if (!quotes.WTIUSD) quotes.WTIUSD = { ok: false, error: e.message, source: "yahoo" };
       }
     }
 
