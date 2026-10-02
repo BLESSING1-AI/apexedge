@@ -2,9 +2,9 @@
  * Real OHLC — XAUUSD + BTCUSD + WTIUSD. Spot only. No Yahoo.
  *
  * Routing (quota-aware):
- *   XAUUSD → Coinbase PAXG-USD only (no Twelve — key reserved for oil)
+ *   XAUUSD → Coinbase PAXG-USD only (no Twelve)
  *   BTCUSD → Coinbase BTC-USD, Twelve BTC/USD only if Coinbase fails
- *   WTIUSD → Twelve Data WTI/USD (uses TWELVE_DATA_API_KEY; no Coinbase spot)
+ *   WTIUSD → Twelve Data WTI/USD via TWELVE_DATA_API_KEYoil (then other Twelve keys)
  *
  * Coinbase native gran: 60,300,900,3600,21600,86400
  * H4/M30 aggregated from H1/M15.
@@ -20,11 +20,9 @@ const TWELVE_INTERVAL = {
 const TWELVE_OUTPUT = {
   M1: 120, M5: 150, M15: 150, M30: 120, H1: 150, H4: 120, D1: 150
 };
-/** Symbols allowed to consume TWELVE_DATA_API_KEY */
 const TWELVE_SYMBOL = {
   WTIUSD: "WTI/USD",
   BTCUSD: "BTC/USD"
-  /* XAUUSD intentionally omitted — Coinbase-only so oil gets the Twelve quota */
 };
 const COINBASE_PRODUCT = {
   XAUUSD: "PAXG-USD",
@@ -42,24 +40,45 @@ function cors(res) {
   res.setHeader("Cache-Control", "no-store");
 }
 
-function collectTwelveKeys() {
-  var keys = [];
+/** All Twelve keys. Oil-named keys first when forOil=true. */
+function collectTwelveKeys(forOil) {
+  var oilFirst = [];
+  var rest = [];
+  var oilNames = [
+    "TWELVE_DATA_API_KEYoil",
+    "TWELVE_DATA_API_KEY_OIL",
+    "TWELVE_DATA_API_KEY_oil",
+    "TWELVEDATA_API_KEY_OIL"
+  ];
   var fixed = [
     "TWELVE_DATA_API_KEY", "TWELVE_DATA_API_KEY_", "TWELVEDATA_API_KEY",
     "TWELVE_DATA_API_KEY_2", "TWELVE_DATA_API_KEY_3"
   ];
-  for (var i = 0; i < fixed.length; i++) {
-    var v = (process.env[fixed[i]] || "").trim();
-    if (v && keys.indexOf(v) === -1) keys.push(v);
+
+  for (var i = 0; i < oilNames.length; i++) {
+    var ov = (process.env[oilNames[i]] || "").trim();
+    if (ov && oilFirst.indexOf(ov) === -1) oilFirst.push(ov);
+  }
+  for (var j = 0; j < fixed.length; j++) {
+    var v = (process.env[fixed[j]] || "").trim();
+    if (v && oilFirst.indexOf(v) === -1 && rest.indexOf(v) === -1) rest.push(v);
   }
   try {
     Object.keys(process.env || {}).forEach(function (name) {
       if (!/^TWELVE_?DATA_API_KEY/i.test(name)) return;
       var val = (process.env[name] || "").trim();
-      if (val && keys.indexOf(val) === -1) keys.push(val);
+      if (!val) return;
+      var isOil = /oil/i.test(name);
+      if (isOil) {
+        if (oilFirst.indexOf(val) === -1) oilFirst.push(val);
+      } else if (oilFirst.indexOf(val) === -1 && rest.indexOf(val) === -1) {
+        rest.push(val);
+      }
     });
   } catch (e) {}
-  return keys;
+
+  if (forOil) return oilFirst.concat(rest);
+  return rest.concat(oilFirst);
 }
 
 function cacheKey(symbol, tf) { return symbol + ":" + tf; }
@@ -255,10 +274,10 @@ module.exports = async function handler(req, res) {
     var candles = [];
     var source = "";
     var errors = [];
-    var keys = collectTwelveKeys();
+    var forOil = symbol === "WTIUSD";
+    var keys = collectTwelveKeys(forOil);
     var product = COINBASE_PRODUCT[symbol] || null;
 
-    /* 1) Coinbase path (gold + bitcoin) */
     if (product) {
       try {
         candles = await coinbaseCandles(product, tf);
@@ -268,7 +287,6 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    /* 2) Twelve path — WTI primary; BTC only if Coinbase failed; NEVER XAUUSD */
     if (!candles.length && TWELVE_SYMBOL[symbol] && keys.length) {
       var tdSym = TWELVE_SYMBOL[symbol];
       try {
@@ -283,9 +301,9 @@ module.exports = async function handler(req, res) {
         errors.push("twelve: " + (eTwelve.message || "failed"));
       }
     } else if (!candles.length && symbol === "XAUUSD") {
-      errors.push("twelve: skipped for XAUUSD (key reserved for WTIUSD; use Coinbase PAXG)");
+      errors.push("twelve: skipped for XAUUSD (use Coinbase PAXG)");
     } else if (!candles.length && symbol === "WTIUSD" && !keys.length) {
-      errors.push("twelve: no TWELVE_DATA_API_KEY configured");
+      errors.push("twelve: set TWELVE_DATA_API_KEYoil (or TWELVE_DATA_API_KEY) on Vercel");
     }
 
     if (!candles.length) {
