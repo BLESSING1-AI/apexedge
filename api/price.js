@@ -1,10 +1,11 @@
 /**
- * Live quotes — XAUUSD + BTCUSD only
- * Cascade: Bridge → Twelve → Coinbase
+ * Live quotes — XAUUSD + BTCUSD + WTIUSD
+ * Cascade: Bridge → Twelve → Coinbase (where available)
  */
 const store = require("../lib/market-store");
-const SYMBOLS = ["XAUUSD", "BTCUSD"];
-const TWELVE_MAP = { XAUUSD: "XAU/USD", BTCUSD: "BTC/USD" };
+const SYMBOLS = ["XAUUSD", "BTCUSD", "WTIUSD"];
+const TWELVE_MAP = { XAUUSD: "XAU/USD", BTCUSD: "BTC/USD", WTIUSD: "WTI/USD" };
+const COINBASE_SPOT = { XAUUSD: "XAU-USD", BTCUSD: "BTC-USD" };
 
 function biasFromPct(pct) {
   if (pct <= -0.35) return "SELL";
@@ -106,20 +107,16 @@ module.exports = async function handler(req, res) {
         }
       }
     }
-    if ((!quotes.XAUUSD || !quotes.XAUUSD.ok)) {
+    for (var k = 0; k < SYMBOLS.length; k++) {
+      var s3 = SYMBOLS[k];
+      if (quotes[s3] && quotes[s3].ok) continue;
+      var cbPair = COINBASE_SPOT[s3];
+      if (!cbPair) continue;
       try {
-        quotes.XAUUSD = await fetchCoinbaseSpot("XAUUSD", "XAU-USD");
+        quotes[s3] = await fetchCoinbaseSpot(s3, cbPair);
         if (sourcesUsed.indexOf("coinbase") === -1) sourcesUsed.push("coinbase");
       } catch (e) {
-        if (!quotes.XAUUSD) quotes.XAUUSD = { ok: false, error: e.message, source: "coinbase" };
-      }
-    }
-    if ((!quotes.BTCUSD || !quotes.BTCUSD.ok)) {
-      try {
-        quotes.BTCUSD = await fetchCoinbaseSpot("BTCUSD", "BTC-USD");
-        if (sourcesUsed.indexOf("coinbase") === -1) sourcesUsed.push("coinbase");
-      } catch (e) {
-        if (!quotes.BTCUSD) quotes.BTCUSD = { ok: false, error: e.message, source: "coinbase" };
+        if (!quotes[s3]) quotes[s3] = { ok: false, error: e.message, source: "coinbase" };
       }
     }
     const okCount = SYMBOLS.filter(function (s) { return quotes[s] && quotes[s].ok; }).length;
