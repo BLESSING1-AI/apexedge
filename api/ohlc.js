@@ -1,13 +1,14 @@
 /**
- * Real OHLC — XAUUSD + BTCUSD only. Spot only. No Yahoo.
- * Coinbase-first:
+ * Real OHLC — XAUUSD + BTCUSD + WTIUSD. Spot only. No Yahoo.
+ * Coinbase-first for crypto/gold proxy:
  *   BTCUSD → BTC-USD
  *   XAUUSD → PAXG-USD (Coinbase has no XAU-USD)
- * Twelve only if Coinbase fails.
+ * WTIUSD → Twelve Data WTI/USD (Coinbase oil is perp futures, not spot candles)
+ * Twelve fallback for all when Coinbase fails.
  * Coinbase native gran: 60,300,900,3600,21600,86400
  * H4/M30 aggregated from H1/M15.
  */
-const ALLOWED = { XAUUSD: true, BTCUSD: true };
+const ALLOWED = { XAUUSD: true, BTCUSD: true, WTIUSD: true };
 const GRANULARITY = {
   M1: 60, M5: 300, M15: 900, M30: 1800, H1: 3600, H4: 14400, D1: 86400
 };
@@ -17,6 +18,16 @@ const TWELVE_INTERVAL = {
 };
 const TWELVE_OUTPUT = {
   M1: 120, M5: 150, M15: 150, M30: 120, H1: 150, H4: 120, D1: 150
+};
+const TWELVE_SYMBOL = {
+  XAUUSD: "XAU/USD",
+  BTCUSD: "BTC/USD",
+  WTIUSD: "WTI/USD"
+};
+const COINBASE_PRODUCT = {
+  XAUUSD: "PAXG-USD",
+  BTCUSD: "BTC-USD"
+  /* WTIUSD: no spot product on Coinbase exchange candles API */
 };
 
 const CACHE = new Map();
@@ -209,6 +220,13 @@ async function twelveCandlesWithKeys(symbol, interval, outputsize, keys) {
   throw new Error(lastErr);
 }
 
+function priceSanity(symbol, lastClose) {
+  if (symbol === "XAUUSD") return lastClose >= 1500 && lastClose <= 8000;
+  if (symbol === "BTCUSD") return lastClose >= 10000 && lastClose <= 500000;
+  if (symbol === "WTIUSD") return lastClose >= 20 && lastClose <= 200;
+  return true;
+}
+
 module.exports = async function handler(req, res) {
   cors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
@@ -217,7 +235,7 @@ module.exports = async function handler(req, res) {
   var symbol = String((req.query && req.query.symbol) || "XAUUSD").toUpperCase();
   var tf = String((req.query && req.query.tf) || "H1").toUpperCase();
   if (!ALLOWED[symbol]) {
-    return res.status(400).json({ ok: false, error: "Symbol not supported. Use XAUUSD or BTCUSD." });
+    return res.status(400).json({ ok: false, error: "Symbol not supported. Use XAUUSD, BTCUSD, or WTIUSD." });
   }
   if (!GRANULARITY[tf]) {
     return res.status(400).json({ ok: false, error: "Invalid timeframe" });
@@ -238,17 +256,21 @@ module.exports = async function handler(req, res) {
     var source = "";
     var errors = [];
     var keys = collectTwelveKeys();
-    var product = symbol === "BTCUSD" ? "BTC-USD" : "PAXG-USD";
+    var product = COINBASE_PRODUCT[symbol] || null;
 
-    try {
-      candles = await coinbaseCandles(product, tf);
-      source = "coinbase:" + product + (tf === "H4" || tf === "M30" ? ":agg" : "");
-    } catch (eCb) {
-      errors.push("coinbase:" + product + " " + (eCb.message || "failed"));
+    if (product) {
+      try {
+        candles = await coinbaseCandles(product, tf);
+        source = "coinbase:" + product + (tf === "H4" || tf === "M30" ? ":agg" : "");
+      } catch (eCb) {
+        errors.push("coinbase:" + product + " " + (eCb.message || "failed"));
+      }
+    } else if (symbol === "WTIUSD") {
+      errors.push("coinbase: no spot oil product (use Twelve WTI/USD)");
     }
 
     if (!candles.length && keys.length) {
-      var tdSym = symbol === "BTCUSD" ? "BTC/USD" : "XAU/USD";
+      var tdSym = TWELVE_SYMBOL[symbol] || symbol;
       try {
         candles = await twelveCandlesWithKeys(
           tdSym,
@@ -267,23 +289,21 @@ module.exports = async function handler(req, res) {
         ok: false,
         symbol: symbol,
         tf: tf,
-        error: "OHLC unavailable (Coinbase-first). " + errors.join("; "),
+        error: "OHLC unavailable. " + errors.join("; "),
         candles: []
       });
     }
 
-    if (symbol === "XAUUSD") {
-      var lastC = candles[candles.length - 1].close;
-      if (lastC < 1500 || lastC > 8000) {
-        return res.status(502).json({
-          ok: false,
-          symbol: symbol,
-          tf: tf,
-          error: "Gold candle price out of spot range (" + lastC + ")",
-          source: source,
-          candles: []
-        });
-      }
+    var lastC = candles[candles.length - 1].close;
+    if (!priceSanity(symbol, lastC)) {
+      return res.status(502).json({
+        ok: false,
+        symbol: symbol,
+        tf: tf,
+        error: "Candle price out of expected spot range (" + lastC + ")",
+        source: source,
+        candles: []
+      });
     }
 
     var payload = {
