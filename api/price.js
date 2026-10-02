@@ -1,11 +1,17 @@
 /**
  * Live quotes — XAUUSD + BTCUSD + WTIUSD
- * Cascade: Bridge → Twelve → Coinbase (where available)
+ *
+ * Routing:
+ *   Bridge first for all (if live)
+ *   XAUUSD → Coinbase PAXG-USD only (no Twelve — key reserved for oil)
+ *   BTCUSD → Coinbase BTC-USD, then Twelve BTC/USD
+ *   WTIUSD → Twelve Data WTI/USD (TWELVE_DATA_API_KEY)
  */
 const store = require("../lib/market-store");
 const SYMBOLS = ["XAUUSD", "BTCUSD", "WTIUSD"];
-const TWELVE_MAP = { XAUUSD: "XAU/USD", BTCUSD: "BTC/USD", WTIUSD: "WTI/USD" };
-const COINBASE_SPOT = { XAUUSD: "XAU-USD", BTCUSD: "BTC-USD" };
+/** Only symbols that may hit Twelve Data */
+const TWELVE_MAP = { WTIUSD: "WTI/USD", BTCUSD: "BTC/USD" };
+const COINBASE_SPOT = { XAUUSD: "PAXG-USD", BTCUSD: "BTC-USD" };
 
 function biasFromPct(pct) {
   if (pct <= -0.35) return "SELL";
@@ -87,6 +93,8 @@ module.exports = async function handler(req, res) {
   try {
     const quotes = {};
     const sourcesUsed = [];
+
+    /* 1) Bridge for any symbol that has a live tick */
     for (var i = 0; i < SYMBOLS.length; i++) {
       var sym = SYMBOLS[i];
       var b = await fromBridge(sym);
@@ -95,18 +103,8 @@ module.exports = async function handler(req, res) {
         if (sourcesUsed.indexOf("bridge") === -1) sourcesUsed.push("bridge");
       }
     }
-    if (keys.length) {
-      for (var j = 0; j < SYMBOLS.length; j++) {
-        var s2 = SYMBOLS[j];
-        if (quotes[s2] && quotes[s2].ok) continue;
-        try {
-          quotes[s2] = await fetchTwelveWithKeys(keys, s2, TWELVE_MAP[s2]);
-          if (sourcesUsed.indexOf("twelvedata") === -1) sourcesUsed.push("twelvedata");
-        } catch (e) {
-          quotes[s2] = { ok: false, error: e.message || "fetch failed", source: "twelvedata" };
-        }
-      }
-    }
+
+    /* 2) Coinbase for gold + bitcoin (not oil) */
     for (var k = 0; k < SYMBOLS.length; k++) {
       var s3 = SYMBOLS[k];
       if (quotes[s3] && quotes[s3].ok) continue;
@@ -119,6 +117,29 @@ module.exports = async function handler(req, res) {
         if (!quotes[s3]) quotes[s3] = { ok: false, error: e.message, source: "coinbase" };
       }
     }
+
+    /* 3) Twelve — WTI primary; BTC only if still missing; never XAUUSD */
+    if (keys.length) {
+      for (var j = 0; j < SYMBOLS.length; j++) {
+        var s2 = SYMBOLS[j];
+        if (quotes[s2] && quotes[s2].ok) continue;
+        if (!TWELVE_MAP[s2]) {
+          if (s2 === "XAUUSD" && !quotes[s2]) {
+            quotes[s2] = { ok: false, error: "Twelve skipped for gold (key reserved for WTI)", source: "twelvedata" };
+          }
+          continue;
+        }
+        try {
+          quotes[s2] = await fetchTwelveWithKeys(keys, s2, TWELVE_MAP[s2]);
+          if (sourcesUsed.indexOf("twelvedata") === -1) sourcesUsed.push("twelvedata");
+        } catch (e) {
+          quotes[s2] = { ok: false, error: e.message || "fetch failed", source: "twelvedata" };
+        }
+      }
+    } else if (!quotes.WTIUSD || !quotes.WTIUSD.ok) {
+      quotes.WTIUSD = { ok: false, error: "no TWELVE_DATA_API_KEY", source: "twelvedata" };
+    }
+
     const okCount = SYMBOLS.filter(function (s) { return quotes[s] && quotes[s].ok; }).length;
     if (!okCount) {
       return res.status(502).json({ ok: false, error: "No valid quotes", provider: sourcesUsed[0] || "none", quotes: quotes });
