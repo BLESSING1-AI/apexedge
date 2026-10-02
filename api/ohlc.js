@@ -1,10 +1,11 @@
 /**
  * Real OHLC — XAUUSD + BTCUSD + WTIUSD. Spot only. No Yahoo.
- * Coinbase-first for crypto/gold proxy:
- *   BTCUSD → BTC-USD
- *   XAUUSD → PAXG-USD (Coinbase has no XAU-USD)
- * WTIUSD → Twelve Data WTI/USD (Coinbase oil is perp futures, not spot candles)
- * Twelve fallback for all when Coinbase fails.
+ *
+ * Routing (quota-aware):
+ *   XAUUSD → Coinbase PAXG-USD only (no Twelve — key reserved for oil)
+ *   BTCUSD → Coinbase BTC-USD, Twelve BTC/USD only if Coinbase fails
+ *   WTIUSD → Twelve Data WTI/USD (uses TWELVE_DATA_API_KEY; no Coinbase spot)
+ *
  * Coinbase native gran: 60,300,900,3600,21600,86400
  * H4/M30 aggregated from H1/M15.
  */
@@ -19,15 +20,15 @@ const TWELVE_INTERVAL = {
 const TWELVE_OUTPUT = {
   M1: 120, M5: 150, M15: 150, M30: 120, H1: 150, H4: 120, D1: 150
 };
+/** Symbols allowed to consume TWELVE_DATA_API_KEY */
 const TWELVE_SYMBOL = {
-  XAUUSD: "XAU/USD",
-  BTCUSD: "BTC/USD",
-  WTIUSD: "WTI/USD"
+  WTIUSD: "WTI/USD",
+  BTCUSD: "BTC/USD"
+  /* XAUUSD intentionally omitted — Coinbase-only so oil gets the Twelve quota */
 };
 const COINBASE_PRODUCT = {
   XAUUSD: "PAXG-USD",
   BTCUSD: "BTC-USD"
-  /* WTIUSD: no spot product on Coinbase exchange candles API */
 };
 
 const CACHE = new Map();
@@ -127,7 +128,6 @@ function mapCoinbaseRows(rows) {
     });
 }
 
-/** Recent candles only — avoids Coinbase "granularity too small for range". */
 async function coinbaseCandlesRaw(product, gran) {
   var url =
     "https://api.exchange.coinbase.com/products/" +
@@ -258,6 +258,7 @@ module.exports = async function handler(req, res) {
     var keys = collectTwelveKeys();
     var product = COINBASE_PRODUCT[symbol] || null;
 
+    /* 1) Coinbase path (gold + bitcoin) */
     if (product) {
       try {
         candles = await coinbaseCandles(product, tf);
@@ -265,12 +266,11 @@ module.exports = async function handler(req, res) {
       } catch (eCb) {
         errors.push("coinbase:" + product + " " + (eCb.message || "failed"));
       }
-    } else if (symbol === "WTIUSD") {
-      errors.push("coinbase: no spot oil product (use Twelve WTI/USD)");
     }
 
-    if (!candles.length && keys.length) {
-      var tdSym = TWELVE_SYMBOL[symbol] || symbol;
+    /* 2) Twelve path — WTI primary; BTC only if Coinbase failed; NEVER XAUUSD */
+    if (!candles.length && TWELVE_SYMBOL[symbol] && keys.length) {
+      var tdSym = TWELVE_SYMBOL[symbol];
       try {
         candles = await twelveCandlesWithKeys(
           tdSym,
@@ -282,6 +282,10 @@ module.exports = async function handler(req, res) {
       } catch (eTwelve) {
         errors.push("twelve: " + (eTwelve.message || "failed"));
       }
+    } else if (!candles.length && symbol === "XAUUSD") {
+      errors.push("twelve: skipped for XAUUSD (key reserved for WTIUSD; use Coinbase PAXG)");
+    } else if (!candles.length && symbol === "WTIUSD" && !keys.length) {
+      errors.push("twelve: no TWELVE_DATA_API_KEY configured");
     }
 
     if (!candles.length) {
