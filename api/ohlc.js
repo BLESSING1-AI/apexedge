@@ -1,13 +1,11 @@
 /**
- * Real OHLC — XAUUSD + BTCUSD + WTIUSD. Spot only. No Yahoo.
+ * Real OHLC — XAUUSD + BTCUSD + WTIUSD.
  *
- * Routing (quota-aware):
- *   XAUUSD → Coinbase PAXG-USD only (no Twelve)
- *   BTCUSD → Coinbase BTC-USD, Twelve BTC/USD only if Coinbase fails
- *   WTIUSD → Twelve Data WTI/USD via TWELVE_DATA_API_KEYoil (then other Twelve keys)
- *
- * Coinbase native gran: 60,300,900,3600,21600,86400
- * H4/M30 aggregated from H1/M15.
+ * Routing:
+ *   XAUUSD → Coinbase PAXG-USD only
+ *   BTCUSD → Coinbase BTC-USD, Twelve BTC/USD if Coinbase fails
+ *   WTIUSD → Twelve WTI/USD (TWELVE_DATA_API_KEYoil) → Yahoo CL=F fallback
+ *            (Twelve commodities often need Grow+ plan)
  */
 const ALLOWED = { XAUUSD: true, BTCUSD: true, WTIUSD: true };
 const GRANULARITY = {
@@ -28,6 +26,16 @@ const COINBASE_PRODUCT = {
   XAUUSD: "PAXG-USD",
   BTCUSD: "BTC-USD"
 };
+/** Yahoo interval + range for oil futures CL=F */
+const YAHOO_TF = {
+  M1: { interval: "1m", range: "1d" },
+  M5: { interval: "5m", range: "5d" },
+  M15: { interval: "15m", range: "5d" },
+  M30: { interval: "30m", range: "1mo" },
+  H1: { interval: "1h", range: "1mo" },
+  H4: { interval: "1h", range: "3mo" },
+  D1: { interval: "1d", range: "1y" }
+};
 
 const CACHE = new Map();
 const CACHE_TTL_MS = {
@@ -40,7 +48,6 @@ function cors(res) {
   res.setHeader("Cache-Control", "no-store");
 }
 
-/** All Twelve keys. Oil-named keys first when forOil=true. */
 function collectTwelveKeys(forOil) {
   var oilFirst = [];
   var rest = [];
@@ -54,7 +61,6 @@ function collectTwelveKeys(forOil) {
     "TWELVE_DATA_API_KEY", "TWELVE_DATA_API_KEY_", "TWELVEDATA_API_KEY",
     "TWELVE_DATA_API_KEY_2", "TWELVE_DATA_API_KEY_3"
   ];
-
   for (var i = 0; i < oilNames.length; i++) {
     var ov = (process.env[oilNames[i]] || "").trim();
     if (ov && oilFirst.indexOf(ov) === -1) oilFirst.push(ov);
@@ -68,15 +74,13 @@ function collectTwelveKeys(forOil) {
       if (!/^TWELVE_?DATA_API_KEY/i.test(name)) return;
       var val = (process.env[name] || "").trim();
       if (!val) return;
-      var isOil = /oil/i.test(name);
-      if (isOil) {
+      if (/oil/i.test(name)) {
         if (oilFirst.indexOf(val) === -1) oilFirst.push(val);
       } else if (oilFirst.indexOf(val) === -1 && rest.indexOf(val) === -1) {
         rest.push(val);
       }
     });
   } catch (e) {}
-
   if (forOil) return oilFirst.concat(rest);
   return rest.concat(oilFirst);
 }
@@ -169,16 +173,9 @@ async function coinbaseCandlesRaw(product, gran) {
 async function coinbaseCandles(product, tf) {
   var target = GRANULARITY[tf];
   if (!target) throw new Error("Invalid tf");
-
-  if (CB_NATIVE[target]) {
-    return coinbaseCandlesRaw(product, target);
-  }
-
-  var baseGran;
-  if (tf === "H4") baseGran = 3600;
-  else if (tf === "M30") baseGran = 900;
-  else throw new Error("No Coinbase aggregation path for " + tf);
-
+  if (CB_NATIVE[target]) return coinbaseCandlesRaw(product, target);
+  var baseGran = tf === "H4" ? 3600 : tf === "M30" ? 900 : null;
+  if (!baseGran) throw new Error("No Coinbase aggregation path for " + tf);
   var base = await coinbaseCandlesRaw(product, baseGran);
   var agg = aggregateBars(base, target);
   if (!agg.length) throw new Error("Coinbase aggregate empty for " + tf);
@@ -237,6 +234,51 @@ async function twelveCandlesWithKeys(symbol, interval, outputsize, keys) {
     }
   }
   throw new Error(lastErr);
+}
+
+/** WTI continuous futures via Yahoo CL=F — works without paid commodity plan */
+async function yahooOilCandles(tf) {
+  var conf = YAHOO_TF[tf] || YAHOO_TF.H1;
+  var url =
+    "https://query1.finance.yahoo.com/v8/finance/chart/CL=F?interval=" +
+    encodeURIComponent(conf.interval) +
+    "&range=" +
+    encodeURIComponent(conf.range);
+  var r = await fetch(url, {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "Mozilla/5.0 (compatible; ApexEdge/1.1)"
+    }
+  });
+  if (!r.ok) throw new Error("Yahoo CL=F HTTP " + r.status);
+  var data = await r.json();
+  var result = data && data.chart && data.chart.result && data.chart.result[0];
+  if (!result || !result.timestamp || !result.indicators || !result.indicators.quote) {
+    throw new Error("Yahoo CL=F empty");
+  }
+  var ts = result.timestamp;
+  var q = result.indicators.quote[0];
+  var out = [];
+  for (var i = 0; i < ts.length; i++) {
+    var o = Number(q.open[i]);
+    var h = Number(q.high[i]);
+    var l = Number(q.low[i]);
+    var c = Number(q.close[i]);
+    if (!ts[i] || !o || !h || !l || !c) continue;
+    out.push({
+      time: ts[i],
+      open: o,
+      high: h,
+      low: l,
+      close: c,
+      volume: Number((q.volume && q.volume[i]) || 0)
+    });
+  }
+  if (!out.length) throw new Error("Yahoo CL=F parse empty");
+  if (tf === "H4") {
+    out = aggregateBars(out, 14400);
+  }
+  return out;
 }
 
 function priceSanity(symbol, lastClose) {
@@ -301,9 +343,17 @@ module.exports = async function handler(req, res) {
         errors.push("twelve: " + (eTwelve.message || "failed"));
       }
     } else if (!candles.length && symbol === "XAUUSD") {
-      errors.push("twelve: skipped for XAUUSD (use Coinbase PAXG)");
-    } else if (!candles.length && symbol === "WTIUSD" && !keys.length) {
-      errors.push("twelve: set TWELVE_DATA_API_KEYoil (or TWELVE_DATA_API_KEY) on Vercel");
+      errors.push("twelve: skipped for XAUUSD");
+    }
+
+    /* Oil-only: Yahoo CL=F when Twelve plan blocks commodities */
+    if (!candles.length && symbol === "WTIUSD") {
+      try {
+        candles = await yahooOilCandles(tf);
+        source = "yahoo:CL=F";
+      } catch (eY) {
+        errors.push("yahoo: " + (eY.message || "failed"));
+      }
     }
 
     if (!candles.length) {
