@@ -28,7 +28,8 @@
       (/\bCPI\b/.test(name) && !/CITY|COMPONENT/.test(name)) ||
       /CORE CPI|CORE PCE|PCE PRICE/.test(name) ||
       /FOMC|FEDERAL FUNDS|INTEREST RATE DECISION|RATE DECISION/.test(name) ||
-      /FED PRESS CONFERENCE|FOMC PRESS/.test(name);
+      /FED PRESS CONFERENCE|FOMC PRESS/.test(name) ||
+      /OPEC|CRUDE OIL INVENTOR|API CRUDE|EIA CRUDE|PETROLEUM/.test(name);
     var high =
       /UNEMPLOYMENT RATE|JOBLESS CLAIMS|INITIAL CLAIMS/.test(name) ||
       /\bGDP\b|GROSS DOMESTIC/.test(name) ||
@@ -37,7 +38,8 @@
       /\bPCE\b/.test(name) ||
       /EMPLOYMENT|ADP|JOLTS/.test(name) ||
       /ECB|BOE|BOJ|RBA|SNB|RATE STATEMENT/.test(name) ||
-      /POWELL|FED CHAIR|FED SPEECH|FOMC MEMBER/.test(name);
+      /POWELL|FED CHAIR|FED SPEECH|FOMC MEMBER/.test(name) ||
+      /NATURAL GAS|DISTILLATE|GASOLINE INVENTOR|BAKER HUGHES|RIG COUNT/.test(name);
     if (critical) { level = "CRITICAL"; reason = "Market-moving macro"; }
     else if (high || up === "HIGH" || up === "3") { level = "HIGH"; reason = "Material macro"; }
     else if (up === "MEDIUM" || up === "2") { level = "MEDIUM"; reason = "Moderate"; }
@@ -56,6 +58,11 @@
     if (symbol === "BTCUSD") {
       if (usdish) return { relevance: "MEDIUM", note: "USD/macro can affect BTC risk" };
       return { relevance: "LOW", note: "Weaker macro mapping" };
+    }
+    if (symbol === "WTIUSD" || symbol === "OILUSD") {
+      if (usdish) return { relevance: "HIGH", note: "USD + energy inventory/OPEC drive oil vol" };
+      if (/CAD|EUR|GBP|CNY|JPY/.test(currency)) return { relevance: "MEDIUM", note: "Cross demand/FX channel" };
+      return { relevance: "MEDIUM", note: "Energy complex sensitivity" };
     }
     return { relevance: "LOW", note: "Outside primary map" };
   }
