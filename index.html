@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#0a0e14"/>
-<title>ApexEdge</title>
+<title>ApexEdge · Price Action</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script>tailwind.config={theme:{extend:{colors:{ink:'#0a0e14',panel:'#111822',panel2:'#151d28',border:'#1e2a3a',muted:'#7a8a9a',accent:'#2dd4a8',warn:'#f5a524',danger:'#ef4444'}}}}</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -59,7 +59,7 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
   <aside class="side-nav" aria-label="Primary">
     <div class="brand">
       <div class="name"><span class="text-white">APEX</span><span style="color:var(--accent)">EDGE</span></div>
-      <div class="sub">Terminal</div>
+      <div class="sub">Price Action</div>
     </div>
     <button type="button" class="nav-btn active" data-view="terminal">▣ Terminal</button>
     <button type="button" class="nav-btn" data-view="scanner">◉ Scanner</button>
@@ -78,7 +78,6 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
         <div class="flex gap-1 flex-wrap">
           <button type="button" class="sym-btn active" data-sym="XAUUSD">XAUUSD</button>
           <button type="button" class="sym-btn" data-sym="BTCUSD">BTCUSD</button>
-          <button type="button" class="sym-btn" data-sym="WTIUSD">WTIUSD</button>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
@@ -105,9 +104,6 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
           <button type="button" class="tf-btn active" data-tf="H1">H1</button>
           <button type="button" class="tf-btn" data-tf="H4">H4</button>
           <button type="button" class="tf-btn" data-tf="D1">D1</button>
-          <button type="button" class="tf-btn" data-overlay="ema21">EMA21</button>
-          <button type="button" class="tf-btn" data-overlay="ema50">EMA50</button>
-          <button type="button" class="tf-btn" data-overlay="ema200">EMA200</button>
           <button type="button" class="tf-btn" data-overlay="levels">Levels</button>
           <button type="button" class="btn" id="btn-refresh-chart">Refresh</button>
         </div>
@@ -118,8 +114,14 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
           </div>
           <div class="signal-card space-y-3" id="signal-card">
             <div class="flex items-start justify-between gap-2">
-              <div><div class="kpi">Setup · <span id="setup-symbol">XAUUSD</span></div><div class="text-2xl font-bold mt-1" id="setup-bias">—</div></div>
-              <div class="text-right"><div class="kpi">Status</div><div class="text-sm font-semibold mt-1" id="setup-status">—</div></div>
+              <div>
+                <div class="kpi">Price Action · <span id="setup-symbol">XAUUSD</span></div>
+                <div class="text-2xl font-bold mt-1" id="setup-bias">—</div>
+              </div>
+              <div class="text-right">
+                <div class="kpi">Status</div>
+                <div class="text-sm font-semibold mt-1" id="setup-status">—</div>
+              </div>
             </div>
             <div class="grid grid-cols-2 gap-2 text-xs">
               <div><div class="kpi">Entry</div><div id="setup-entry" class="kpi-v mono">—</div></div>
@@ -131,16 +133,16 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
               <div><div class="kpi">Score</div><div id="intel-score" class="kpi-v">—</div></div>
             </div>
             <div class="grid grid-cols-2 gap-2 text-xs border-t border-border pt-2">
+              <div><div class="kpi">Structure</div><div id="intel-structure" class="kpi-v">—</div></div>
+              <div><div class="kpi">Liquidity</div><div id="intel-liquidity" class="kpi-v">—</div></div>
+              <div><div class="kpi">Displacement</div><div id="intel-momentum" class="kpi-v">—</div></div>
               <div><div class="kpi">Regime</div><div id="intel-regime" class="kpi-v">—</div></div>
               <div><div class="kpi">Bias</div><div id="intel-bias" class="kpi-v">—</div></div>
-              <div><div class="kpi">Structure</div><div id="intel-structure" class="kpi-v">—</div></div>
-              <div><div class="kpi">Momentum</div><div id="intel-momentum" class="kpi-v">—</div></div>
-              <div><div class="kpi">Liquidity</div><div id="intel-liquidity" class="kpi-v">—</div></div>
               <div><div class="kpi">Session</div><div id="intel-session" class="kpi-v">—</div></div>
             </div>
             <div class="text-xs" id="setup-confirms"></div>
             <div class="text-[11px] text-muted" id="setup-order-instruction">—</div>
-            <button type="button" id="btn-why" class="btn w-full">Details</button>
+            <button type="button" id="btn-why" class="btn w-full">Details / Invalidation</button>
             <div id="why-box" class="hidden text-xs border-t border-border pt-2 space-y-1"></div>
             <div class="text-[10px] text-muted" id="intel-status">—</div>
           </div>
@@ -160,7 +162,7 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
             <div id="sc-drop" class="sc-drop">
               <div id="sc-preview-empty">
                 <div class="text-sm font-semibold mb-1">Upload chart screenshot</div>
-                <div class="text-xs text-muted">Pick from Photos / Files · drag & drop on desktop</div>
+                <div class="text-xs text-muted">Pick from Photos / Files</div>
               </div>
               <img id="sc-preview" class="hidden" alt="Chart preview"/>
             </div>
@@ -171,7 +173,7 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
               <button type="button" class="btn" id="sc-btn-clear">Remove</button>
               <button type="button" class="btn" id="sc-btn-new">New Scan</button>
             </div>
-            <div id="sc-progress" class="hidden panel p-3 text-xs text-muted">Analyzing…</div>
+            <div id="sc-progress" class="hidden panel p-3 text-xs text-muted">Analyzing structure · liquidity…</div>
             <div id="sc-history" class="panel p-3"></div>
           </div>
           <div id="sc-result" class="space-y-3"></div>
@@ -194,24 +196,25 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
   <button type="button" data-view="harvest"><span>◆</span>Harvest</button>
   <button type="button" data-view="signals"><span>◎</span>Signals</button>
 </nav>
-<script src="/config/symbols.js?v=4004"></script>
-<script src="/entry-engine.js?v=4004"></script>
-<script src="/signal-lock.js?v=4004"></script>
-<script src="/order-types.js?v=4004"></script>
-<script src="/event-intelligence.js?v=4004"></script>
-<script src="/market-intelligence.js?v=4004"></script>
-<script src="/app.js?v=4004"></script>
-<script src="/terminal.js?v=4004"></script>
-<script src="/momentum-scalper.js?v=4004"></script>
-<script src="/momentum-scalper-ui.js?v=4004"></script>
-<script src="/event-trade.js?v=4004"></script>
-<script src="/harvest-lock.js?v=4004"></script>
-<script src="/event-harvest.js?v=4004"></script>
-<script src="/journal.js?v=4004"></script>
-<script src="/pwa.js?v=4004"></script>
-<script src="/notif-guard.js?v=4004"></script>
-<script src="/signals-live.js?v=4004"></script>
-<script src="/scanner-ui.js?v=4004"></script>
+<script src="/config/symbols.js?v=4100"></script>
+<script src="/price-action-engine.js?v=4100"></script>
+<script src="/entry-engine.js?v=4100"></script>
+<script src="/signal-lock.js?v=4100"></script>
+<script src="/order-types.js?v=4100"></script>
+<script src="/event-intelligence.js?v=4100"></script>
+<script src="/market-intelligence.js?v=4100"></script>
+<script src="/app.js?v=4100"></script>
+<script src="/terminal.js?v=4100"></script>
+<script src="/momentum-scalper.js?v=4100"></script>
+<script src="/momentum-scalper-ui.js?v=4100"></script>
+<script src="/event-trade.js?v=4100"></script>
+<script src="/harvest-lock.js?v=4100"></script>
+<script src="/event-harvest.js?v=4100"></script>
+<script src="/journal.js?v=4100"></script>
+<script src="/pwa.js?v=4100"></script>
+<script src="/notif-guard.js?v=4100"></script>
+<script src="/signals-live.js?v=4100"></script>
+<script src="/scanner-ui.js?v=4100"></script>
 <script>
 (function(){
   function showView(name){
