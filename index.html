@@ -123,6 +123,7 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
             </div>
             <div class="grid grid-cols-2 gap-2 text-xs">
               <div><div class="kpi">Entry</div><div id="setup-entry" class="kpi-v mono">—</div></div>
+              <div><div class="kpi">Order</div><div id="setup-order-type" class="kpi-v">—</div></div>
               <div><div class="kpi">SL</div><div id="setup-sl" class="kpi-v mono">—</div></div>
               <div><div class="kpi">TP1</div><div id="setup-tp1" class="kpi-v mono">—</div></div>
               <div><div class="kpi">TP2</div><div id="setup-tp2" class="kpi-v mono">—</div></div>
@@ -138,6 +139,7 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
               <div><div class="kpi">Session</div><div id="intel-session" class="kpi-v">—</div></div>
             </div>
             <div class="text-xs" id="setup-confirms"></div>
+            <div class="text-[11px] text-muted" id="setup-order-instruction">—</div>
             <button type="button" id="btn-why" class="btn w-full">Details</button>
             <div id="why-box" class="hidden text-xs border-t border-border pt-2 space-y-1"></div>
             <div class="text-[10px] text-muted" id="intel-status">—</div>
@@ -148,12 +150,9 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
         <div id="event-harvest-inline"></div>
         <div id="daily-signals"></div>
       </div>
-
       <div id="view-scanner" class="view space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Screenshot Scanner <span class="text-muted">· Premium</span></div>
-          </div>
+          <div><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Screenshot Scanner <span class="text-muted">· Premium</span></div></div>
           <div class="text-xs" id="sc-status" style="color:var(--muted)"></div>
         </div>
         <div class="grid lg:grid-cols-2 gap-3">
@@ -162,98 +161,29 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
               <div id="sc-preview-empty">
                 <div class="text-sm font-semibold mb-1">Upload chart screenshot</div>
                 <div class="text-xs text-muted">Pick from Photos / Files · drag & drop on desktop</div>
-                <div class="text-[10px] text-muted mt-2">PNG · JPEG · WebP · XAU · BTC · US100</div>
               </div>
               <img id="sc-preview" class="hidden" alt="Chart preview"/>
             </div>
             <input id="sc-file" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="hidden"/>
             <div class="flex flex-wrap gap-2">
-              <label for="sc-file" class="btn active" id="sc-btn-pick" style="cursor:pointer">Choose from Photos</label>
+              <label for="sc-file" class="btn active" style="cursor:pointer">Choose from Photos</label>
               <button type="button" class="btn" id="sc-btn-scan" disabled>Scan Chart</button>
               <button type="button" class="btn" id="sc-btn-clear">Remove</button>
               <button type="button" class="btn" id="sc-btn-new">New Scan</button>
             </div>
-            <div id="sc-preview-actions" class="hidden"></div>
-            <div id="sc-progress" class="hidden panel p-3 text-xs text-muted">Analyzing structure · liquidity · momentum…</div>
+            <div id="sc-progress" class="hidden panel p-3 text-xs text-muted">Analyzing…</div>
             <div id="sc-history" class="panel p-3"></div>
           </div>
           <div id="sc-result" class="space-y-3"></div>
         </div>
       </div>
-
-      <div id="view-scalper" class="view space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Momentum</div>
-          <div class="flex items-center gap-2 text-xs">
-            <span id="ms-live-dot" class="live-dot off"></span>
-            <span id="ms-live-text" class="mono text-muted">…</span>
-            <span id="ms-live-badge" class="text-[10px] text-muted"></span>
-            <button type="button" class="btn" id="ms-btn-refresh">Refresh</button>
-          </div>
-        </div>
-        <div class="flex gap-1 flex-wrap">
-          <button type="button" class="ms-sym-btn active" data-ms-sym="XAUUSD">XAUUSD</button>
-          <button type="button" class="ms-sym-btn" data-ms-sym="BTCUSD">BTCUSD</button>
-          <button type="button" class="ms-sym-btn" data-ms-sym="WTIUSD">WTIUSD</button>
-        </div>
-        <div class="grid lg:grid-cols-[1fr_320px] gap-3">
-          <div class="space-y-3">
-            <div class="signal-card space-y-3">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <div class="kpi">Momentum · <span id="ms-sym">XAUUSD</span></div>
-                  <div class="text-3xl font-extrabold mt-1" id="ms-direction">—</div>
-                  <div class="text-sm text-muted mt-1" id="ms-momentum">—</div>
-                </div>
-                <div class="text-right">
-                  <div class="kpi">Status</div>
-                  <div class="text-sm font-semibold mt-1" id="ms-status">—</div>
-                  <div class="text-xs text-muted mt-1">Score <span id="ms-score">—</span></div>
-                </div>
-              </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                <div class="rounded border border-border p-2"><div class="kpi">Entry</div><div id="ms-entry" class="kpi-v mono">—</div></div>
-                <div class="rounded border border-border p-2"><div class="kpi">SL</div><div id="ms-sl" class="kpi-v mono">—</div></div>
-                <div class="rounded border border-border p-2"><div class="kpi">TP1</div><div id="ms-tp1" class="kpi-v mono">—</div></div>
-                <div class="rounded border border-border p-2"><div class="kpi">TP2</div><div id="ms-tp2" class="kpi-v mono">—</div></div>
-              </div>
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs border-t border-border pt-2">
-                <div><div class="kpi">Market</div><div id="ms-market" class="kpi-v">—</div></div>
-                <div><div class="kpi">Model</div><div id="ms-model" class="kpi-v">—</div></div>
-                <div><div class="kpi">Extension</div><div id="ms-extension" class="kpi-v">—</div></div>
-                <div><div class="kpi">R:R</div><div id="ms-rr" class="kpi-v">—</div></div>
-              </div>
-              <button type="button" id="ms-btn-why" class="btn w-full">Details</button>
-              <div id="ms-why-box" class="hidden text-xs border-t border-border pt-2 space-y-1"></div>
-            </div>
-            <div class="panel p-3">
-              <div class="text-[10px] uppercase text-muted mb-2">Heatmap</div>
-              <div id="ms-heatmap" class="space-y-0.5"></div>
-            </div>
-          </div>
-          <div class="panel p-3 space-y-2">
-            <div class="text-[10px] uppercase text-muted mb-1">Notes</div>
-            <div id="ms-confirms" class="text-xs space-y-0.5"></div>
-          </div>
-        </div>
-      </div>
-
-      <div id="view-command" class="view space-y-3"></div>
-      <div id="view-events" class="view space-y-3">
-        <div id="events-root"></div>
-        <div class="panel p-3">
-          <div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Calendar</div>
-          <table class="w-full text-xs"><tbody id="calendar-body"></tbody></table>
-        </div>
-      </div>
+      <div id="view-scalper" class="view space-y-3"><div id="ms-root"></div></div>
+      <div id="view-events" class="view space-y-3"><div id="events-root"></div><div class="panel p-3"><table class="w-full text-xs"><tbody id="calendar-body"></tbody></table></div></div>
       <div id="view-harvest" class="view space-y-3"><div id="event-harvest-root"></div></div>
       <div id="view-signals" class="view"><div id="daily-signals-view"></div></div>
       <div id="view-journal" class="view"><div class="panel p-3"><div id="journal-history" class="text-xs"></div></div></div>
-      <div id="view-notifications" class="view"><div class="panel p-3" id="notifications-root"><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Alerts</div></div></div>
-      <div id="view-settings" class="view space-y-3">
-        <div class="panel p-4 space-y-2" id="settings-identity"></div>
-        <div class="panel p-4"><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Settings</div></div>
-      </div>
+      <div id="view-notifications" class="view"><div class="panel p-3" id="notifications-root"></div></div>
+      <div id="view-settings" class="view space-y-3"><div class="panel p-4" id="settings-identity"></div></div>
     </div>
   </div>
 </div>
@@ -264,23 +194,24 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
   <button type="button" data-view="harvest"><span>◆</span>Harvest</button>
   <button type="button" data-view="signals"><span>◎</span>Signals</button>
 </nav>
-<script src="/config/symbols.js?v=4002"></script>
-<script src="/entry-engine.js?v=4002"></script>
-<script src="/signal-lock.js?v=4002"></script>
-<script src="/event-intelligence.js?v=4002"></script>
-<script src="/market-intelligence.js?v=4002"></script>
-<script src="/app.js?v=4002"></script>
-<script src="/terminal.js?v=4002"></script>
-<script src="/momentum-scalper.js?v=4002"></script>
-<script src="/momentum-scalper-ui.js?v=4002"></script>
-<script src="/event-trade.js?v=4002"></script>
-<script src="/harvest-lock.js?v=4002"></script>
-<script src="/event-harvest.js?v=4002"></script>
-<script src="/journal.js?v=4002"></script>
-<script src="/pwa.js?v=4002"></script>
-<script src="/notif-guard.js?v=4002"></script>
-<script src="/signals-live.js?v=4002"></script>
-<script src="/scanner-ui.js?v=4002"></script>
+<script src="/config/symbols.js?v=4004"></script>
+<script src="/entry-engine.js?v=4004"></script>
+<script src="/signal-lock.js?v=4004"></script>
+<script src="/order-types.js?v=4004"></script>
+<script src="/event-intelligence.js?v=4004"></script>
+<script src="/market-intelligence.js?v=4004"></script>
+<script src="/app.js?v=4004"></script>
+<script src="/terminal.js?v=4004"></script>
+<script src="/momentum-scalper.js?v=4004"></script>
+<script src="/momentum-scalper-ui.js?v=4004"></script>
+<script src="/event-trade.js?v=4004"></script>
+<script src="/harvest-lock.js?v=4004"></script>
+<script src="/event-harvest.js?v=4004"></script>
+<script src="/journal.js?v=4004"></script>
+<script src="/pwa.js?v=4004"></script>
+<script src="/notif-guard.js?v=4004"></script>
+<script src="/signals-live.js?v=4004"></script>
+<script src="/scanner-ui.js?v=4004"></script>
 <script>
 (function(){
   function showView(name){
@@ -296,18 +227,6 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
       var term=window.ApexTerminal && window.ApexTerminal.state;
       window.ApexEventHarvest.run({symbol:term&&term.symbol,analysis:term&&term.analysis,candles:term&&term.candles,price:term&&term.quote&&term.quote.price});
     }
-    if(name==='scalper' && window.ApexMomentumScalperUI && window.ApexMomentumScalperUI.refresh){
-      window.ApexMomentumScalperUI.refresh();
-    }
-    if(name==='signals' && window.ApexSignalsLive && window.ApexSignalsLive.render){
-      window.ApexSignalsLive.render();
-    }
-    if(name==='scanner' && window.ApexScannerUI && window.ApexScannerUI.show){
-      window.ApexScannerUI.show();
-    }
-    if(name==='settings' && window.ApexScannerUI && window.ApexScannerUI.show){
-      window.ApexScannerUI.show();
-    }
   }
   document.querySelectorAll('[data-view]').forEach(function(b){
     b.addEventListener('click', function(){ showView(b.getAttribute('data-view')); });
@@ -315,12 +234,7 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
   document.querySelectorAll('[data-view-jump]').forEach(function(b){
     b.addEventListener('click', function(){ showView(b.getAttribute('data-view-jump')); });
   });
-  var ref=document.getElementById('btn-refresh-chart');
-  if(ref)ref.addEventListener('click', function(){
-    if(window.ApexTerminal && window.ApexTerminal.loadOHLC) window.ApexTerminal.loadOHLC();
-  });
   window.ApexShowView = showView;
-  window.showView = showView;
 })();
 </script>
 </body>
