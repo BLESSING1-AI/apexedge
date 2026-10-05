@@ -1,6 +1,6 @@
 {
   "name": "apexedge",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "private": true,
   "description": "ApexEdge micro intelligence — CommonJS serverless APIs",
   "dependencies": {
