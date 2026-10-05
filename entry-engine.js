@@ -1,1 +1,4 @@
-PLACEHOLDER_WILL_FAIL
+/**
+ * ApexEdge Entry Engine — SEE ARTIFACTS
+ */
+console.log('bad');
