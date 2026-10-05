@@ -1,7 +1,5 @@
 /**
  * ApexEdge Screenshot Scanner UI
- * Display only — entitlement enforced server-side.
- * Never force camera (no capture attribute).
  */
 (function (global) {
   "use strict";
@@ -271,63 +269,90 @@
         (data.usage.durable === false ? " · usage: dev counter" : "");
     }
 
-    root.innerHTML =
-      '<div class="signal-card space-y-3">' +
-      '<div class="flex flex-wrap items-start justify-between gap-2">' +
-      "<div><div class=\"kpi\">" +
-      escapeHtml(a.instrument || "—") +
-      " · " +
-      escapeHtml(a.timeframe || "—") +
-      '</div><div class="text-4xl font-extrabold mt-1" style="color:' +
-      sc +
-      '">' +
-      escapeHtml(a.signal || "—") +
-      "</div>" +
+    var parts = [];
+    parts.push('<div class="signal-card space-y-3">');
+    parts.push('<div class="flex flex-wrap items-start justify-between gap-2">');
+    parts.push("<div>");
+    parts.push(
+      '<div class="kpi">' +
+        escapeHtml(a.instrument || "—") +
+        " · " +
+        escapeHtml(a.timeframe || "—") +
+        "</div>"
+    );
+    parts.push(
+      '<div class="text-4xl font-extrabold mt-1" style="color:' +
+        sc +
+        '">' +
+        escapeHtml(a.signal || "—") +
+        "</div>"
+    );
+    parts.push(
       '<div class="text-sm font-semibold mt-1">' +
-      (a.score != null ? a.score + "/100" : "—") +
-      " · " +
-      confLabel +
-      "</div>" +
-      (a.decisionNote
-        ? '<div class="text-[11px] text-muted mt-1">' + escapeHtml(a.decisionNote) + "</div>"
-        : "") +
-      "</div>" +
+        (a.score != null ? a.score + "/100" : "—") +
+        " · " +
+        confLabel +
+        "</div>"
+    );
+    if (a.decisionNote) {
+      parts.push(
+        '<div class="text-[11px] text-muted mt-1">' + escapeHtml(a.decisionNote) + "</div>"
+      );
+    }
+    parts.push("</div>");
+    parts.push(
       '<div class="text-right text-xs text-muted">Quality<br/><span class="text-base font-bold" style="color:var(--text)">' +
-      escapeHtml(a.dataQuality || "—") +
-      "</span></div></div>" +
-      banners +
-      '<div class="grid sm:grid-cols-2 gap-2 text-xs">' +
-      '<div class="rounded border border-border p-3"><div class="kpi mb-1">Market structure</div>' +
-      structHtml +
+        escapeHtml(a.dataQuality || "—") +
+        "</span></div>"
+    );
+    parts.push("</div>");
+    parts.push(banners);
+    parts.push('<div class="grid sm:grid-cols-2 gap-2 text-xs">');
+    parts.push('<div class="rounded border border-border p-3"><div class="kpi mb-1">Market structure</div>');
+    parts.push(structHtml);
+    parts.push(
       '<div class="mt-2 text-muted">Regime: ' +
-      escapeHtml(a.marketRegime || "—") +
-      " · Momentum: " +
-      escapeHtml(a.momentum || "—") +
-      "</div></div>" +
-      '<div class="rounded border border-border p-3 space-y-2">' +
-      '<div class="grid grid-cols-2 gap-2">' +
-      '<div><div class="kpi">Entry zone</div><div class="kpi-v mono">' +
-      entryStr +
-      "</div></div>" +
+        escapeHtml(a.marketRegime || "—") +
+        " · Momentum: " +
+        escapeHtml(a.momentum || "—") +
+        "</div></div>"
+    );
+    parts.push('<div class="rounded border border-border p-3 space-y-2">');
+    parts.push('<div class="grid grid-cols-2 gap-2">');
+    parts.push(
+      '<div><div class="kpi">Entry zone</div><div class="kpi-v mono">' + entryStr + "</div></div>"
+    );
+    parts.push(
       '<div><div class="kpi">Stop loss</div><div class="kpi-v mono">' +
-      fmtNum(a.stopLoss) +
-      "</div></div></div>" +
-      '<div class="grid grid-cols-2 gap-2">' +
-      tpsHtml +
-      "</div>" +
+        fmtNum(a.stopLoss) +
+        "</div></div>"
+    );
+    parts.push("</div>");
+    parts.push('<div class="grid grid-cols-2 gap-2">' + tpsHtml + "</div>");
+    parts.push(
       '<div><div class="kpi">Risk / reward</div><div class="kpi-v">' +
-      (a.riskReward != null ? "1:" + Number(a.riskReward).toFixed(2) : "—") +
-      "</div></div>" +
+        (a.riskReward != null ? "1:" + Number(a.riskReward).toFixed(2) : "—") +
+        "</div></div>"
+    );
+    parts.push(
       '<div><div class="kpi">Invalidation</div><div class="text-xs">' +
-      escapeHtml(a.invalidation || "—") +
-      "</div></div></div></div>" +
+        escapeHtml(a.invalidation || "—") +
+        "</div></div>"
+    );
+    parts.push("</div></div>");
+    parts.push(
       '<div class="rounded border border-border p-3 text-xs"><div class="kpi mb-1">Reasoning</div>' +
-      escapeHtml(a.reasoning || "—") +
-      "</div>" +
+        escapeHtml(a.reasoning || "—") +
+        "</div>"
+    );
+    parts.push(
       '<div class="text-[10px] text-muted">' +
-      escapeHtml(data.disclaimer || "") +
-      usageLine +
-      "</div></div>";
+        escapeHtml(data.disclaimer || "") +
+        usageLine +
+        "</div>"
+    );
+    parts.push("</div>");
+    root.innerHTML = parts.join("");
   }
 
   function renderHistory() {
@@ -505,10 +530,7 @@
   function ensureGalleryInput(input) {
     if (!input) return;
     input.removeAttribute("capture");
-    input.setAttribute(
-      "accept",
-      "image/*,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
-    );
+    input.setAttribute("accept", "image/*,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp");
   }
 
   function renderSettingsIdentity() {
@@ -517,7 +539,7 @@
     var id = loadIdentity();
     host.innerHTML =
       '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Access</div>' +
-      '<p class="text-[11px] text-muted mb-2">Premium requires a valid access code. Email alone does not prove identity.</p>' +
+      '<p class="text-[11px] text-muted mb-2">Premium requires a valid access code.</p>' +
       '<label class="block text-xs text-muted mb-1">Email</label>' +
       '<input id="ae-id-email" type="email" autocomplete="email" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
       escapeHtml(id.email || "") +
