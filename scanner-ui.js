@@ -1,8 +1,7 @@
 /**
  * ApexEdge Screenshot Scanner UI
- * Display only — all entitlement enforcement is server-side.
- * Client email is NOT authentication proof.
- * File picker must open Photos/Files — never force camera (no capture attribute).
+ * Display only — entitlement enforced server-side.
+ * Never force camera (no capture attribute).
  */
 (function (global) {
   "use strict";
@@ -92,10 +91,14 @@
   }
 
   function setPreview(file) {
-    clearPreview();
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setStatus("Image too large (max ~4MB)", "err");
+    if (state.previewUrl) {
+      try {
+        URL.revokeObjectURL(state.previewUrl);
+      } catch (e) {}
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setStatus("Image too large (max 8MB)", "err");
       return;
     }
     state.file = file;
@@ -108,7 +111,8 @@
     }
     if (empty) empty.classList.add("hidden");
     setScanEnabled(true);
-    setStatus(file.name + " · " + Math.round(file.size / 1024) + " KB", "ok");
+    var name = file.name || "screenshot";
+    setStatus(name + " · " + Math.round(file.size / 1024) + " KB — ready to scan", "ok");
   }
 
   function fileToBase64(file) {
@@ -161,7 +165,7 @@
 
   function friendlyError(code, fallback) {
     var map = {
-      PREMIUM_REQUIRED: "Premium required",
+      PREMIUM_REQUIRED: "Premium required — add access code in Settings",
       AUTH_REQUIRED: "Authentication required",
       RATE_LIMITED: "Too many requests — wait a moment",
       USAGE_LIMIT_REACHED: "Monthly scan limit reached",
@@ -178,6 +182,14 @@
       SERVER_ERROR: "Scanner failed"
     };
     return map[code] || fallback || "Scan failed";
+  }
+
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&")
+      .replace(/</g, "<")
+      .replace(/>/g, ">")
+      .replace(/"/g, """);
   }
 
   function renderResult(data) {
@@ -213,17 +225,15 @@
           : fmtNum(a.entry.min != null ? a.entry.min : a.entry.max);
     }
 
-    var tps = (a.takeProfit || [])
-      .map(function (t, i) {
-        return (
-          '<div class="rounded border border-border p-2"><div class="kpi">TP' +
-          (i + 1) +
-          '</div><div class="kpi-v mono">' +
-          fmtNum(t) +
-          "</div></div>"
-        );
-      })
-      .join("");
+    var tpsHtml = "";
+    (a.takeProfit || []).forEach(function (t, i) {
+      tpsHtml +=
+        '<div class="rounded border border-border p-2"><div class="kpi">TP' +
+        (i + 1) +
+        '</div><div class="kpi-v mono">' +
+        fmtNum(t) +
+        "</div></div>";
+    });
 
     var banners = "";
     if (a.screenshotOutdated) {
@@ -234,27 +244,44 @@
     }
     if (a.newsRisk === true || a.newsRisk === "HIGH") {
       banners +=
-        '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">⚠ HIGH-IMPACT NEWS RISK' +
-        (a.newsNote ? " — " + a.newsNote : "") +
+        '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">HIGH-IMPACT NEWS RISK' +
+        (a.newsNote ? " — " + escapeHtml(a.newsNote) : "") +
         "</div>";
     } else if (a.newsRisk === "UNKNOWN") {
       banners +=
         '<div class="rounded-lg border border-border p-2 text-[11px] text-muted">News risk: UNKNOWN' +
-        (a.newsNote ? " — " + a.newsNote : "") +
+        (a.newsNote ? " — " + escapeHtml(a.newsNote) : "") +
         "</div>";
+    }
+
+    var structHtml = struct.length
+      ? struct
+          .map(function (l) {
+            return '<div class="py-0.5">' + escapeHtml(l) + "</div>";
+          })
+          .join("")
+      : '<div class="text-muted">No clear structure markers</div>';
+
+    var usageLine = "";
+    if (data.usage) {
+      usageLine =
+        " · " +
+        data.usage.plan +
+        (data.usage.limit >= 0 ? " · " + data.usage.remaining + " left" : "") +
+        (data.usage.durable === false ? " · usage: dev counter" : "");
     }
 
     root.innerHTML =
       '<div class="signal-card space-y-3">' +
       '<div class="flex flex-wrap items-start justify-between gap-2">' +
       "<div><div class=\"kpi\">" +
-      (a.instrument || "—") +
+      escapeHtml(a.instrument || "—") +
       " · " +
-      (a.timeframe || "—") +
+      escapeHtml(a.timeframe || "—") +
       '</div><div class="text-4xl font-extrabold mt-1" style="color:' +
       sc +
-      '">" +
-      (a.signal || "—") +
+      '">' +
+      escapeHtml(a.signal || "—") +
       "</div>" +
       '<div class="text-sm font-semibold mt-1">' +
       (a.score != null ? a.score + "/100" : "—") +
@@ -262,26 +289,20 @@
       confLabel +
       "</div>" +
       (a.decisionNote
-        ? '<div class="text-[11px] text-muted mt-1">' + a.decisionNote + "</div>"
+        ? '<div class="text-[11px] text-muted mt-1">' + escapeHtml(a.decisionNote) + "</div>"
         : "") +
       "</div>" +
-      '<div class="text-right text-xs text-muted">Quality<br/><span class="text-base font-bold" style="color:var(--text)">" +
-      (a.dataQuality || "—") +
+      '<div class="text-right text-xs text-muted">Quality<br/><span class="text-base font-bold" style="color:var(--text)">' +
+      escapeHtml(a.dataQuality || "—") +
       "</span></div></div>" +
       banners +
       '<div class="grid sm:grid-cols-2 gap-2 text-xs">' +
       '<div class="rounded border border-border p-3"><div class="kpi mb-1">Market structure</div>' +
-      (struct.length
-        ? struct
-            .map(function (l) {
-              return '<div class="py-0.5">' + l + "</div>";
-            })
-            .join("")
-        : '<div class="text-muted">No clear structure markers</div>') +
+      structHtml +
       '<div class="mt-2 text-muted">Regime: ' +
-      (a.marketRegime || "—") +
+      escapeHtml(a.marketRegime || "—") +
       " · Momentum: " +
-      (a.momentum || "—") +
+      escapeHtml(a.momentum || "—") +
       "</div></div>" +
       '<div class="rounded border border-border p-3 space-y-2">' +
       '<div class="grid grid-cols-2 gap-2">' +
@@ -292,25 +313,20 @@
       fmtNum(a.stopLoss) +
       "</div></div></div>" +
       '<div class="grid grid-cols-2 gap-2">' +
-      tps +
+      tpsHtml +
       "</div>" +
       '<div><div class="kpi">Risk / reward</div><div class="kpi-v">' +
       (a.riskReward != null ? "1:" + Number(a.riskReward).toFixed(2) : "—") +
       "</div></div>" +
       '<div><div class="kpi">Invalidation</div><div class="text-xs">' +
-      (a.invalidation || "—") +
+      escapeHtml(a.invalidation || "—") +
       "</div></div></div></div>" +
       '<div class="rounded border border-border p-3 text-xs"><div class="kpi mb-1">Reasoning</div>' +
-      (a.reasoning || "—") +
+      escapeHtml(a.reasoning || "—") +
       "</div>" +
       '<div class="text-[10px] text-muted">' +
-      (data.disclaimer || "") +
-      (data.usage
-        ? " · " +
-          data.usage.plan +
-          (data.usage.limit >= 0 ? " · " + data.usage.remaining + " left" : "") +
-          (data.usage.durable === false ? " · usage: dev counter" : "")
-        : "") +
+      escapeHtml(data.disclaimer || "") +
+      usageLine +
       "</div></div>";
   }
 
@@ -323,7 +339,7 @@
       return;
     }
     el.innerHTML =
-      '<div class="text-[10px] uppercase text-muted mb-2">Recent scans (metadata only)</div>' +
+      '<div class="text-[10px] uppercase text-muted mb-2">Recent scans</div>' +
       h
         .slice(0, 8)
         .map(function (e) {
@@ -332,9 +348,9 @@
             '<span class="mono text-muted">' +
             (e.ts ? new Date(e.ts).toLocaleString() : "") +
             "</span><span>" +
-            (e.instrument || "—") +
+            escapeHtml(e.instrument || "—") +
             " · " +
-            (e.signal || "—") +
+            escapeHtml(e.signal || "—") +
             " · " +
             (e.score != null ? e.score : "—") +
             "</span></div>"
@@ -350,14 +366,14 @@
       '<div class="panel p-4 space-y-3">' +
       '<div class="text-[10px] uppercase font-semibold" style="color:var(--warn)">Premium</div>' +
       '<div class="text-xl font-bold">Screenshot Scanner</div>' +
-      '<p class="text-sm text-muted">AI chart screenshot analysis is included with Premium. Free accounts can browse the terminal; scanning requires Premium access.</p>' +
-      '<p class="text-xs text-muted">Add your Premium access code in Settings. Email alone does not prove ownership.</p>' +
-      '<button type="button" class="btn active" data-view-jump="settings">Open Settings</button></div>';
-    root.querySelectorAll("[data-view-jump]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (global.ApexShowView) global.ApexShowView(b.getAttribute("data-view-jump"));
-      });
-    });
+      '<p class="text-sm text-muted">Scanning requires Premium. Add your access code in Settings.</p>' +
+      '<button type="button" class="btn active" id="sc-open-settings">Open Settings</button></div>';
+    var b = $("sc-open-settings");
+    if (b) {
+      b.onclick = function () {
+        if (global.ApexShowView) global.ApexShowView("settings");
+      };
+    }
   }
 
   async function scan() {
@@ -422,7 +438,7 @@
       });
       renderHistory();
     } catch (e) {
-      setStatus("Network error", "err");
+      setStatus("Network error — try again", "err");
     } finally {
       state.scanning = false;
       if (btn) {
@@ -440,6 +456,24 @@
     setStatus("", "");
     var input = $("sc-file");
     if (input) input.value = "";
+  }
+
+  function onFilePicked(file) {
+    if (!file) {
+      setStatus("No file selected", "err");
+      return;
+    }
+    var t = (file.type || "").toLowerCase();
+    var n = (file.name || "").toLowerCase();
+    var okType =
+      !t ||
+      t.indexOf("image/") === 0 ||
+      /\.(png|jpe?g|webp|heic|heif)$/i.test(n);
+    if (!okType) {
+      setStatus("Please choose an image (PNG / JPEG / WebP)", "err");
+      return;
+    }
+    setPreview(file);
   }
 
   function bindDrop(zone) {
@@ -460,10 +494,8 @@
     });
     zone.addEventListener("drop", function (e) {
       var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (f && /^image\//.test(f.type)) setPreview(f);
-      else setStatus("Drop a PNG/JPEG/WebP image", "err");
+      onFilePicked(f);
     });
-    /* Tap zone → same as Choose from Photos (no camera capture) */
     zone.addEventListener("click", function () {
       var input = $("sc-file");
       if (input) input.click();
@@ -472,9 +504,11 @@
 
   function ensureGalleryInput(input) {
     if (!input) return;
-    /* Critical: never force camera on iOS */
     input.removeAttribute("capture");
-    input.setAttribute("accept", ".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp");
+    input.setAttribute(
+      "accept",
+      "image/*,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+    );
   }
 
   function renderSettingsIdentity() {
@@ -483,18 +517,18 @@
     var id = loadIdentity();
     host.innerHTML =
       '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Access</div>' +
-      '<p class="text-[11px] text-muted mb-2">Email is a label only — it does not prove identity. Premium requires a valid access code. Admin requires a server secret (development).</p>' +
+      '<p class="text-[11px] text-muted mb-2">Premium requires a valid access code. Email alone does not prove identity.</p>' +
       '<label class="block text-xs text-muted mb-1">Email</label>' +
       '<input id="ae-id-email" type="email" autocomplete="email" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
-      (id.email || "").replace(/"/g, "") +
+      escapeHtml(id.email || "") +
       '" placeholder="you@example.com"/>' +
       '<label class="block text-xs text-muted mb-1">Premium access code</label>' +
       '<input id="ae-id-code" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
-      (id.accessCode || "").replace(/"/g, "") +
+      escapeHtml(id.accessCode || "") +
       '" placeholder="Access code"/>' +
       '<label class="block text-xs text-muted mb-1">Admin secret (dev only)</label>' +
       '<input id="ae-id-admin" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
-      (id.adminSecret || "").replace(/"/g, "") +
+      escapeHtml(id.adminSecret || "") +
       '" placeholder="Admin secret"/>' +
       '<button type="button" class="btn" id="ae-id-save">Save</button>';
     var save = $("ae-id-save");
@@ -516,12 +550,17 @@
     if (input) {
       input.addEventListener("change", function () {
         var f = input.files && input.files[0];
-        if (f) setPreview(f);
+        onFilePicked(f);
       });
     }
     bindDrop($("sc-drop"));
     var scanBtn = $("sc-btn-scan");
-    if (scanBtn) scanBtn.addEventListener("click", scan);
+    if (scanBtn) {
+      scanBtn.addEventListener("click", function (e) {
+        e.preventDefault();
+        scan();
+      });
+    }
     var clearBtn = $("sc-btn-clear");
     if (clearBtn) clearBtn.addEventListener("click", newScan);
     var newBtn = $("sc-btn-new");
@@ -535,8 +574,15 @@
   }
 
   function boot() {
-    bind();
-    renderSettingsIdentity();
+    try {
+      bind();
+      renderSettingsIdentity();
+      setStatus("Choose a screenshot to analyze", "");
+    } catch (e) {
+      try {
+        console.error("ApexScannerUI boot failed", e);
+      } catch (e2) {}
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
