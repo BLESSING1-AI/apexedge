@@ -2,6 +2,7 @@
  * ApexEdge Screenshot Scanner UI
  * Display only — all entitlement enforcement is server-side.
  * Client email is NOT authentication proof.
+ * File picker must open Photos/Files — never force camera (no capture attribute).
  */
 (function (global) {
   "use strict";
@@ -24,7 +25,6 @@
 
   function saveIdentity(obj) {
     try {
-      /* Never store images or full API payloads here */
       localStorage.setItem(
         IDENTITY_KEY,
         JSON.stringify({
@@ -68,6 +68,11 @@
       kind === "err" ? "var(--sell)" : kind === "ok" ? "var(--accent)" : "var(--muted)";
   }
 
+  function setScanEnabled(on) {
+    var btn = $("sc-btn-scan");
+    if (btn) btn.disabled = !on;
+  }
+
   function clearPreview() {
     if (state.previewUrl) {
       try {
@@ -78,13 +83,12 @@
     state.previewUrl = null;
     var img = $("sc-preview");
     var empty = $("sc-preview-empty");
-    var actions = $("sc-preview-actions");
     if (img) {
       img.removeAttribute("src");
       img.classList.add("hidden");
     }
     if (empty) empty.classList.remove("hidden");
-    if (actions) actions.classList.add("hidden");
+    setScanEnabled(false);
   }
 
   function setPreview(file) {
@@ -98,13 +102,12 @@
     state.previewUrl = URL.createObjectURL(file);
     var img = $("sc-preview");
     var empty = $("sc-preview-empty");
-    var actions = $("sc-preview-actions");
     if (img) {
       img.src = state.previewUrl;
       img.classList.remove("hidden");
     }
     if (empty) empty.classList.add("hidden");
-    if (actions) actions.classList.remove("hidden");
+    setScanEnabled(true);
     setStatus(file.name + " · " + Math.round(file.size / 1024) + " KB", "ok");
   }
 
@@ -244,7 +247,7 @@
     root.innerHTML =
       '<div class="signal-card space-y-3">' +
       '<div class="flex flex-wrap items-start justify-between gap-2">' +
-      "<div><div class="kpi">" +
+      "<div><div class=\"kpi\">" +
       (a.instrument || "—") +
       " · " +
       (a.timeframe || "—") +
@@ -404,7 +407,12 @@
       }
       state.lastResult = data;
       renderResult(data);
-      setStatus(data.analysis && data.analysis.screenshotOutdated ? "Complete · screenshot may be outdated" : "Scan complete", "ok");
+      setStatus(
+        data.analysis && data.analysis.screenshotOutdated
+          ? "Complete · screenshot may be outdated"
+          : "Scan complete",
+        "ok"
+      );
       pushHistory({
         ts: Date.now(),
         instrument: data.analysis.instrument,
@@ -418,7 +426,7 @@
     } finally {
       state.scanning = false;
       if (btn) {
-        btn.disabled = false;
+        btn.disabled = !state.file;
         btn.textContent = "Scan Chart";
       }
       if (prog) prog.classList.add("hidden");
@@ -455,6 +463,18 @@
       if (f && /^image\//.test(f.type)) setPreview(f);
       else setStatus("Drop a PNG/JPEG/WebP image", "err");
     });
+    /* Tap zone → same as Choose from Photos (no camera capture) */
+    zone.addEventListener("click", function () {
+      var input = $("sc-file");
+      if (input) input.click();
+    });
+  }
+
+  function ensureGalleryInput(input) {
+    if (!input) return;
+    /* Critical: never force camera on iOS */
+    input.removeAttribute("capture");
+    input.setAttribute("accept", ".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp");
   }
 
   function renderSettingsIdentity() {
@@ -492,6 +512,7 @@
 
   function bind() {
     var input = $("sc-file");
+    ensureGalleryInput(input);
     if (input) {
       input.addEventListener("change", function () {
         var f = input.files && input.files[0];
@@ -508,6 +529,7 @@
   }
 
   function show() {
+    ensureGalleryInput($("sc-file"));
     renderHistory();
     renderSettingsIdentity();
   }
