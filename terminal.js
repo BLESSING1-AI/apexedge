@@ -1,6 +1,5 @@
 /**
  * ApexEdge Terminal — Lightweight Charts + multi-stage entry engine
- * Copyright 2026 Rinoko Blessing Makaringe
  */
 (function () {
   var SUPPORTED = (window.APEX_SYMBOL_IDS || ["XAUUSD", "BTCUSD"]);
@@ -109,7 +108,8 @@
     var age = state.quote && state.quote.age_ms;
     var mStatus = "OFFLINE";
     if (state.quote && state.quote.ok !== false && price != null) {
-      if (src === "bridge" && (age == null || age < 5000)) mStatus = "LIVE";
+      if (state.quote.proxy || state.quote.status === "PROXY") mStatus = "PROXY";
+      else if (src === "bridge" && (age == null || age < 5000)) mStatus = "LIVE";
       else if (src === "bridge") mStatus = "NEAR-LIVE";
       else if (src === "twelvedata" || src === "coinbase") mStatus = "NEAR-LIVE";
       else mStatus = "NEAR-LIVE";
@@ -186,11 +186,15 @@
     var txt = $("term-live-text");
     if (!dot || !txt) return;
     if (ok) {
-      dot.className = "live-dot on";
-      txt.textContent = "LIVE" + (detail ? " · " + detail : "");
-      state.live = true;
+      var isProxy = /proxy/i.test(String(detail || ""));
+      dot.className = isProxy ? "live-dot" : "live-dot on";
+      if (isProxy) dot.style.background = "var(--warn)";
+      else dot.style.background = "";
+      txt.textContent = (isProxy ? "PROXY" : "LIVE") + (detail ? " · " + detail : "");
+      state.live = !isProxy;
     } else {
       dot.className = "live-dot off";
+      dot.style.background = "";
       txt.textContent = detail || "DISCONNECTED";
       state.live = false;
     }
@@ -332,10 +336,21 @@
       pctEl.textContent = pct != null ? ((pct >= 0 ? "+" : "") + pct.toFixed(2) + "%") : "—";
       pctEl.className = "text-sm " + (pct == null ? "text-muted" : pct >= 0 ? "buy" : "sell");
     }
-    t("term-bid", q.bid != null ? Number(q.bid).toFixed(2) : "—");
-    t("term-ask", q.ask != null ? Number(q.ask).toFixed(2) : "—");
-    t("term-spread", q.spread != null ? Number(q.spread).toFixed(2) : (q.bid != null && q.ask != null ? Number(q.ask - q.bid).toFixed(2) : "—"));
+    /* Never invent bid/ask */
+    t("term-bid", q.bid != null && isFinite(Number(q.bid)) ? Number(q.bid).toFixed(2) : "—");
+    t("term-ask", q.ask != null && isFinite(Number(q.ask)) ? Number(q.ask).toFixed(2) : "—");
+    var spr = null;
+    if (q.spread != null && isFinite(Number(q.spread))) spr = Number(q.spread);
+    else if (q.bid != null && q.ask != null && isFinite(q.bid) && isFinite(q.ask)) spr = Number(q.ask) - Number(q.bid);
+    t("term-spread", spr != null ? spr.toFixed(2) : "—");
     t("term-updated", q.at ? String(q.at).slice(11, 19) : "—");
+
+    var feedLabel = q.feed || q.source || "";
+    if (q.proxy || q.status === "PROXY") {
+      setFeedStatus(true, "proxy:" + feedLabel + " ≠ broker");
+    } else {
+      setFeedStatus(true, (q.source || "") + (feedLabel ? ":" + feedLabel : ""));
+    }
   }
 
   async function loadOHLC() {
@@ -386,6 +401,10 @@
         mid.why.map(function (w) { return "<li class='text-sm'>• " + w + "</li>"; }).join("") +
         "</ul>";
     }
+    var feedNote = "";
+    if (state.quote && (state.quote.proxy || state.quote.status === "PROXY")) {
+      feedNote = "<p class='text-xs mt-2' style='color:var(--warn)'>Price feed is a PROXY (e.g. PAXG), not your broker XAUUSD. Levels may differ by several dollars.</p>";
+    }
     box.innerHTML =
       "<h4 class='font-semibold mb-1'>" + title + "</h4>" +
       "<div class='text-[10px] text-muted mb-1'>Score " + a.score + "/100 · " + (a.model || "no model") + "</div>" +
@@ -394,7 +413,8 @@
         return "<li class='text-sm'" + (isBlock ? " style='color:#f59e0b'" : "") + ">" + (isBlock ? "✕ " : "✓ ") + String(w).replace(/^BLOCK:\\s*/, "") + "</li>";
       }).join("") + "</ul>" +
       extra +
-      "<p class='text-muted text-xs mt-2'>Real OHLC multi-stage pipeline + event context. Not a profit guarantee.</p>";
+      feedNote +
+      "<p class='text-muted text-xs mt-2'>Analysis on the active feed only — not a guarantee vs your broker.</p>";
     box.classList.remove("hidden");
   }
 
@@ -449,19 +469,6 @@
     });
     bindOverlayToggles();
     if ($("btn-why")) $("btn-why").addEventListener("click", showWhy);
-    if ($("btn-fs")) $("btn-fs").addEventListener("click", function () {
-      var wrap = $("chart-wrap");
-      if (!wrap) return;
-      if (document.fullscreenElement) {
-        document.exitFullscreen && document.exitFullscreen();
-        wrap.classList.remove("ms-fs-fallback");
-      } else if (wrap.requestFullscreen) {
-        wrap.requestFullscreen().catch(function () { wrap.classList.add("ms-fs-fallback"); });
-      } else {
-        wrap.classList.toggle("ms-fs-fallback");
-      }
-      setTimeout(function () { window.dispatchEvent(new Event("resize")); }, 100);
-    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
