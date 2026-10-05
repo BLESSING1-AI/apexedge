@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#0a0e14"/>
-<title>ApexEdge | Micro Intelligence</title>
+<title>ApexEdge</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script>tailwind.config={theme:{extend:{colors:{ink:'#0a0e14',panel:'#111822',panel2:'#151d28',border:'#1e2a3a',muted:'#7a8a9a',accent:'#2dd4a8',warn:'#f5a524',danger:'#ef4444'}}}}</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -45,8 +45,6 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
 .bottom-nav{display:none;position:fixed;left:0;right:0;bottom:0;z-index:55;background:#0c1118;border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom,0)}
 .bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:9px;font-weight:600;color:var(--muted);background:transparent;border:0;cursor:pointer}
 .bottom-nav button.active{color:var(--accent)}
-.tab-btn{display:none}
-.confirm-ok{color:var(--accent);font-size:11px}
 .hidden{display:none!important}
 @media(max-width:900px){.app-shell{grid-template-columns:1fr}.side-nav{display:none}.bottom-nav{display:flex}.workspace{padding:10px 10px 80px}#ae-chart{min-height:240px;height:min(42vh,360px)}.topbar{padding:8px 10px;flex-wrap:wrap}}
 </style>
@@ -56,15 +54,13 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   <aside class="side-nav" aria-label="Primary">
     <div class="brand">
       <div class="name"><span class="text-white">APEX</span><span style="color:var(--accent)">EDGE</span></div>
-      <div class="sub">Micro intelligence</div>
+      <div class="sub">Terminal</div>
     </div>
     <button type="button" class="nav-btn active" data-view="terminal">▣ Terminal</button>
     <button type="button" class="nav-btn" data-view="scalper">⚡ Momentum</button>
-    <button type="button" class="nav-btn" data-view="harvest">◆ Event Harvest</button>
-    <button type="button" class="nav-btn" data-view="events">◉ News / Events</button>
+    <button type="button" class="nav-btn" data-view="harvest">◆ Harvest</button>
+    <button type="button" class="nav-btn" data-view="events">◉ News</button>
     <button type="button" class="nav-btn" data-view="signals">◎ Signals</button>
-    <button type="button" class="nav-btn" data-view="prop">◇ Prop Tools</button>
-    <button type="button" class="nav-btn" data-view="command">◈ Dashboard</button>
     <button type="button" class="nav-btn" data-view="journal">▤ Journal</button>
     <button type="button" class="nav-btn" data-view="notifications">🔔 Alerts</button>
     <button type="button" class="nav-btn" data-view="settings">⚙ Settings</button>
@@ -136,7 +132,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
               <div><div class="kpi">Session</div><div id="intel-session" class="kpi-v">—</div></div>
             </div>
             <div class="text-xs" id="setup-confirms"></div>
-            <button type="button" id="btn-why" class="btn w-full">WHY THIS SETUP?</button>
+            <button type="button" id="btn-why" class="btn w-full">Details</button>
             <div id="why-box" class="hidden text-xs border-t border-border pt-2 space-y-1"></div>
             <div class="text-[10px] text-muted" id="intel-status">—</div>
           </div>
@@ -147,17 +143,13 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
         <div id="daily-signals"></div>
       </div>
 
-      <!-- MOMENTUM TAB -->
       <div id="view-scalper" class="view space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Momentum Scalper</div>
-            <div class="text-sm text-muted">Short-term impulse · M1/M5/M15 · independent of Terminal structure engine</div>
-          </div>
+          <div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Momentum</div>
           <div class="flex items-center gap-2 text-xs">
             <span id="ms-live-dot" class="live-dot off"></span>
             <span id="ms-live-text" class="mono text-muted">…</span>
-            <span id="ms-live-badge" class="text-[10px] text-muted">○ OFF</span>
+            <span id="ms-live-badge" class="text-[10px] text-muted"></span>
             <button type="button" class="btn" id="ms-btn-refresh">Refresh</button>
           </div>
         </div>
@@ -166,7 +158,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
           <button type="button" class="ms-sym-btn" data-ms-sym="BTCUSD">BTCUSD</button>
           <button type="button" class="ms-sym-btn" data-ms-sym="WTIUSD">WTIUSD</button>
         </div>
-        <div class="grid lg:grid-cols-[1fr_340px] gap-3">
+        <div class="grid lg:grid-cols-[1fr_320px] gap-3">
           <div class="space-y-3">
             <div class="signal-card space-y-3">
               <div class="flex items-start justify-between gap-2">
@@ -193,29 +185,17 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
                 <div><div class="kpi">Extension</div><div id="ms-extension" class="kpi-v">—</div></div>
                 <div><div class="kpi">R:R</div><div id="ms-rr" class="kpi-v">—</div></div>
               </div>
-              <button type="button" id="ms-btn-why" class="btn w-full">WHY THIS MOMENTUM?</button>
+              <button type="button" id="ms-btn-why" class="btn w-full">Details</button>
               <div id="ms-why-box" class="hidden text-xs border-t border-border pt-2 space-y-1"></div>
             </div>
             <div class="panel p-3">
-              <div class="text-[10px] uppercase text-muted mb-2">Multi-TF heatmap</div>
-              <div id="ms-heatmap" class="space-y-0.5">
-                <div class="text-xs text-muted">Loading M1 / M5 / M15 / H1…</div>
-              </div>
+              <div class="text-[10px] uppercase text-muted mb-2">Heatmap</div>
+              <div id="ms-heatmap" class="space-y-0.5"></div>
             </div>
           </div>
           <div class="panel p-3 space-y-2">
-            <div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Playbook</div>
-            <div class="text-xs text-muted leading-relaxed space-y-2">
-              <p><b class="text-white">1. Wait for BUILDING / STRONG</b> on M5 aligned with M15.</p>
-              <p><b class="text-white">2. Prefer pullback entries</b> — do not chase EXTENDED.</p>
-              <p><b class="text-white">3. ENTRY CONFIRMED</b> = model + score + continuation bar.</p>
-              <p><b class="text-white">4. Scale at TP1</b>, trail remainder toward TP2.</p>
-              <p class="text-[10px]">Independent of Terminal structure engine. Same market data, different rules.</p>
-            </div>
-            <div class="border-t border-border pt-2">
-              <div class="text-[10px] uppercase text-muted mb-1">Confirms / notes</div>
-              <div id="ms-confirms" class="text-xs space-y-0.5"><div class="text-muted">—</div></div>
-            </div>
+            <div class="text-[10px] uppercase text-muted mb-1">Notes</div>
+            <div id="ms-confirms" class="text-xs space-y-0.5"></div>
           </div>
         </div>
       </div>
@@ -223,16 +203,16 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
       <div id="view-command" class="view space-y-3"></div>
       <div id="view-events" class="view space-y-3">
         <div id="events-root"></div>
-        <div class="panel p-3"><div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Calendar</div>
+        <div class="panel p-3">
+          <div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Calendar</div>
           <table class="w-full text-xs"><tbody id="calendar-body"></tbody></table>
         </div>
       </div>
       <div id="view-harvest" class="view space-y-3"><div id="event-harvest-root"></div></div>
-      <div id="view-signals" class="view"><div id="daily-signals-view" class="panel p-4 text-sm text-muted">Signals board loading…</div></div>
-      <div id="view-prop" class="view"></div>
-      <div id="view-journal" class="view"><div class="panel p-3"><div id="journal-history" class="text-xs text-muted">Journal</div></div></div>
+      <div id="view-signals" class="view"><div id="daily-signals-view"></div></div>
+      <div id="view-journal" class="view"><div class="panel p-3"><div id="journal-history" class="text-xs"></div></div></div>
       <div id="view-notifications" class="view"><div class="panel p-3" id="notifications-root"><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Alerts</div></div></div>
-      <div id="view-settings" class="view"><div class="panel p-4"><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Settings</div><button type="button" class="btn mt-2" data-view-jump="scalper">Open Momentum</button> <button type="button" class="btn mt-2" data-view-jump="harvest">Open Event Harvest</button></div></div>
+      <div id="view-settings" class="view"><div class="panel p-4 space-y-2"><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Settings</div></div></div>
     </div>
   </div>
 </div>
@@ -243,24 +223,24 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   <button type="button" data-view="events"><span>◉</span>News</button>
   <button type="button" data-view="signals"><span>◎</span>Signals</button>
 </nav>
-<script src="/config/symbols.js?v=3601"></script>
-<script src="/entry-engine.js?v=3601"></script>
-<script src="/event-intelligence.js?v=3601"></script>
-<script src="/market-intelligence.js?v=3601"></script>
-<script src="/app.js?v=3601"></script>
-<script src="/terminal.js?v=3601"></script>
-<script src="/momentum-scalper.js?v=3601"></script>
-<script src="/momentum-scalper-ui.js?v=3601"></script>
-<script src="/event-trade.js?v=3601"></script>
-<script src="/event-harvest.js?v=3601"></script>
-<script src="/journal.js?v=3601"></script>
-<script src="/pwa.js?v=3601"></script>
-<script src="/notif-guard.js?v=3601"></script>
-<script src="/signals-live.js?v=3601"></script>
-<script src="/prop/inject.js?v=3601"></script>
+<script src="/config/symbols.js?v=3701"></script>
+<script src="/entry-engine.js?v=3701"></script>
+<script src="/event-intelligence.js?v=3701"></script>
+<script src="/market-intelligence.js?v=3701"></script>
+<script src="/app.js?v=3701"></script>
+<script src="/terminal.js?v=3701"></script>
+<script src="/momentum-scalper.js?v=3701"></script>
+<script src="/momentum-scalper-ui.js?v=3701"></script>
+<script src="/event-trade.js?v=3701"></script>
+<script src="/event-harvest.js?v=3701"></script>
+<script src="/journal.js?v=3701"></script>
+<script src="/pwa.js?v=3701"></script>
+<script src="/notif-guard.js?v=3701"></script>
+<script src="/signals-live.js?v=3701"></script>
 <script>
 (function(){
   function showView(name){
+    if(name==='prop') name='terminal';
     document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active');});
     var el=document.getElementById('view-'+name);
     if(el) el.classList.add('active');
@@ -275,6 +255,9 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
     if(name==='scalper' && window.ApexMomentumScalperUI && window.ApexMomentumScalperUI.refresh){
       window.ApexMomentumScalperUI.refresh();
     }
+    if(name==='signals' && window.ApexSignalsLive && window.ApexSignalsLive.render){
+      window.ApexSignalsLive.render();
+    }
   }
   document.querySelectorAll('[data-view]').forEach(function(b){
     b.addEventListener('click', function(){ showView(b.getAttribute('data-view')); });
@@ -287,6 +270,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
     if(window.ApexTerminal && window.ApexTerminal.loadOHLC) window.ApexTerminal.loadOHLC();
   });
   window.ApexShowView = showView;
+  window.showView = showView;
 })();
 </script>
 </body>
