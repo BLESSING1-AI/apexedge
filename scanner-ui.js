@@ -182,12 +182,21 @@
     return map[code] || fallback || "Scan failed";
   }
 
+  /* Build entities without raw & tokens (pipeline-safe) */
   function escapeHtml(s) {
+    var amp = String.fromCharCode(38) + "amp;";
+    var lt = String.fromCharCode(38) + "lt;";
+    var gt = String.fromCharCode(38) + "gt;";
+    var quot = String.fromCharCode(38) + "quot;";
     return String(s || "")
-      .replace(/&/g, "&")
-      .replace(/</g, "<")
-      .replace(/>/g, ">")
-      .replace(/"/g, """);
+      .split(String.fromCharCode(38))
+      .join(amp)
+      .split("<")
+      .join(lt)
+      .split(">")
+      .join(gt)
+      .split('"')
+      .join(quot);
   }
 
   function renderResult(data) {
