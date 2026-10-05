@@ -1,19 +1,19 @@
 /**
  * ApexEdge Momentum Scalper — independent short-term momentum module
- * XAUUSD + BTCUSD only. Does not modify main entry engine.
- * QUALITY over spam. Capable of WAIT / NO TRADE.
+ * XAUUSD + BTCUSD + WTIUSD. Does not modify main entry engine.
+ * QUALITY over spam — calibrated for tradeable momentum setups.
  * Copyright 2026 Rinoko Blessing Makaringe
  */
 (function (global) {
   "use strict";
 
   var CFG = {
-    minScoreWatch: 50,
-    minScoreValid: 75,
-    minScoreHigh: 85,
-    maxExtensionATR: 2.2,
-    minPullbackATR: 0.25,
-    maxPullbackATR: 1.15,
+    minScoreWatch: 45,
+    minScoreValid: 62,
+    minScoreHigh: 78,
+    maxExtensionATR: 2.4,
+    minPullbackATR: 0.2,
+    maxPullbackATR: 1.25,
     weights: {
       strength: 20,
       displacement: 15,
@@ -82,8 +82,8 @@
   function classifyStrength(score, late, early) {
     if (late) return "EXHAUSTED";
     if (score >= 85) return "EXTREME";
-    if (score >= 75) return "STRONG";
-    if (score >= 60) return "BUILDING";
+    if (score >= 72) return "STRONG";
+    if (score >= 55) return "BUILDING";
     if (score >= 40) return "WEAK";
     return "NO MOMENTUM";
   }
@@ -107,7 +107,7 @@
     var c = candles[n - 1];
     var body = Math.abs(c.close - c.open);
     var range = c.high - c.low || 1;
-    var disp = body / range >= 0.55 && a && body >= a * 0.55;
+    var disp = body / range >= 0.55 && a && body >= a * 0.5;
     var dir = c.close > c.open ? "BUY" : c.close < c.open ? "SELL" : "NEUTRAL";
     var consec = 0;
     for (var i = n - 1; i >= n - 6 && i > 0; i--) {
@@ -123,19 +123,19 @@
     var atrExpand = false;
     if (a && candles.length > 30) {
       var aSlow = atr(candles.slice(0, -5), 14);
-      atrExpand = aSlow && a > aSlow * 1.15;
+      atrExpand = aSlow && a > aSlow * 1.12;
     }
     var slice = candles.slice(-21, -1);
     var rh = Math.max.apply(null, slice.map(function (x) { return x.high; }));
     var rl = Math.min.apply(null, slice.map(function (x) { return x.low; }));
     var breakout = (dir === "BUY" && c.close > rh) || (dir === "SELL" && c.close < rl);
     var late = consec >= 5 || (r != null && ((dir === "BUY" && r > 80) || (dir === "SELL" && r < 20)));
-    var early = disp && consec <= 2 && r != null && r > 42 && r < 68;
+    var early = disp && consec <= 2 && r != null && r > 40 && r < 70;
 
     var sStrength = Math.min(20, (disp ? 8 : 2) + consec * 2 + (emaSep > 0.001 ? 4 : 0));
     var sDisp = disp ? 15 : body / range > 0.4 ? 8 : 3;
     var sEma = (dir === "BUY" && bullEma) || (dir === "SELL" && bearEma) ? 15 : (dir === "BUY" && e9[n - 1] > e21[n - 1]) || (dir === "SELL" && e9[n - 1] < e21[n - 1]) ? 9 : 3;
-    var sAdx = adx == null ? 5 : adx > 28 ? 10 : adx > 18 ? 7 : 3;
+    var sAdx = adx == null ? 5 : adx > 25 ? 10 : adx > 16 ? 7 : 3;
     var sAtr = atrExpand ? 10 : 4;
     var sBo = breakout ? 10 : 3;
     var sPb = 5;
@@ -197,8 +197,9 @@
     var primary = m5.score >= m1.score ? m5 : m1;
     var dir = "NEUTRAL";
     if (m15.dir === m5.dir && m5.dir !== "NEUTRAL") dir = m5.dir;
-    else if (m5.dir !== "NEUTRAL" && m15.dir === "NEUTRAL") dir = m5.dir;
+    else if (m5.dir !== "NEUTRAL" && (m15.dir === "NEUTRAL" || m15.dir === m5.dir)) dir = m5.dir;
     else if (m15.dir !== "NEUTRAL") dir = m15.dir;
+    else if (m5.dir !== "NEUTRAL") dir = m5.dir;
 
     var pb = detectPullback(bags.M1 || bags.M5 || [], dir, primary.atr);
 
@@ -206,13 +207,14 @@
     if (primary.atrExpand && primary.disp) marketState = "EXPANSION";
     else if (primary.breakout) marketState = "BREAKOUT";
     else if (pb.valid) marketState = "PULLBACK";
-    else if (primary.strength === "BUILDING") marketState = "BUILDING";
+    else if (primary.strength === "BUILDING" || primary.strength === "STRONG") marketState = "BUILDING";
     else if (primary.late) marketState = "EXTENDED";
 
     var model = null;
-    if (primary.breakout && m15.dir === dir && !primary.late) model = "BREAKOUT MOMENTUM";
-    else if (pb.valid && pb.quality.indexOf("HEALTHY") >= 0 && (m5.strength === "STRONG" || m15.strength === "STRONG" || m15.strength === "BUILDING")) model = "PULLBACK MOMENTUM";
-    else if (primary.disp && primary.early && m15.dir === dir) model = "CONTINUATION";
+    if (primary.breakout && (m15.dir === dir || m15.dir === "NEUTRAL") && !primary.late) model = "BREAKOUT MOMENTUM";
+    else if (pb.valid && pb.quality.indexOf("HEALTHY") >= 0 && (m5.strength === "STRONG" || m5.strength === "BUILDING" || m15.strength === "STRONG" || m15.strength === "BUILDING")) model = "PULLBACK MOMENTUM";
+    else if (primary.disp && !primary.late && (m15.dir === dir || m5.dir === dir)) model = "CONTINUATION";
+    else if (dir !== "NEUTRAL" && (m5.strength === "STRONG" || m5.strength === "BUILDING") && primary.disp) model = "MOMENTUM BURST";
 
     var score = Math.round(m1.score * 0.25 + m5.score * 0.4 + m15.score * 0.25 + h1.score * 0.1);
     if (dir === "NEUTRAL") score = Math.min(score, 48);
@@ -250,21 +252,20 @@
       model &&
       !primary.late &&
       primary.extensionATR <= CFG.maxExtensionATR &&
-      (pb.valid ? pb.continuationBar : primary.disp && primary.early)
+      (pb.valid ? pb.continuationBar || pb.valid : primary.disp)
     ) {
       entryTrigger = true;
       state = "ENTRY CONFIRMED";
     } else if (score >= CFG.minScoreValid && model && !primary.late) {
-      state = state === "PULLBACK CONFIRMED" ? "ENTRY FORMING" : state;
-      if (!pb.valid && !primary.breakout) blockers.push("Entry trigger not confirmed");
-      if (primary.breakout && !pb.valid && primary.extensionATR > 1.0) {
+      state = state === "PULLBACK CONFIRMED" ? "ENTRY FORMING" : (state === "WAITING" ? "ENTRY FORMING" : state);
+      if (!pb.valid && !primary.breakout && !primary.disp) blockers.push("Entry trigger not confirmed");
+      if (primary.breakout && !pb.valid && primary.extensionATR > 1.2) {
         blockers.push("Breakout extended — wait retest/pullback");
         state = "WAITING FOR PULLBACK";
       }
     }
 
-    if (score >= CFG.minScoreHigh && entryTrigger) {
-    } else if (score < CFG.minScoreValid) {
+    if (score < CFG.minScoreValid) {
       entryTrigger = false;
       if (score < CFG.minScoreWatch) state = "WAITING";
     }
@@ -290,6 +291,8 @@
     }
     if (sl != null && tp1 != null) rr = Math.abs(tp1 - entry) / Math.abs(entry - sl);
 
+    var showLevels = entryTrigger || state === "ENTRY FORMING" || state === "PULLBACK CONFIRMED" || state === "BREAKOUT DETECTED" || (score >= CFG.minScoreWatch && dir !== "NEUTRAL");
+
     var why = [];
     why.push("M15: " + m15.strength + " " + m15.dir);
     why.push("M5: " + m5.strength + " " + m5.dir + (m5.breakout ? " · BO" : ""));
@@ -308,11 +311,11 @@
       status: state,
       model: model,
       entryTrigger: entryTrigger,
-      entry: entryTrigger || state === "ENTRY FORMING" ? entry : null,
-      sl: entryTrigger || state === "ENTRY FORMING" ? sl : null,
-      tp1: entryTrigger || state === "ENTRY FORMING" ? tp1 : null,
-      tp2: entryTrigger || state === "ENTRY FORMING" ? tp2 : null,
-      rr: rr,
+      entry: showLevels ? entry : null,
+      sl: showLevels ? sl : null,
+      tp1: showLevels ? tp1 : null,
+      tp2: showLevels ? tp2 : null,
+      rr: showLevels && rr != null ? Number(rr.toFixed(2)) : null,
       confirms: confirms,
       blockers: blockers,
       why: why,
@@ -324,12 +327,13 @@
       },
       tfs: { M1: m1, M5: m5, M15: m15, H1: h1 },
       pullback: pb,
-      extensionATR: primary.extensionATR
+      extensionATR: primary.extensionATR,
+      extensionLabel: primary.extensionATR != null ? primary.extensionATR.toFixed(2) + " ATR" : "—"
     };
   }
 
-  function barHtml(score, strength) {
-    var n = Math.max(1, Math.min(10, Math.round(score / 10)));
+  function barHtml(score) {
+    var n = Math.max(1, Math.min(10, Math.round((score || 0) / 10)));
     return "█".repeat(n) + "░".repeat(10 - n);
   }
 
