@@ -2,14 +2,17 @@
  * Live quotes — XAUUSD + BTCUSD + WTIUSD
  *
  * Routing:
- *   Bridge first for all (if live)
- *   XAUUSD → Coinbase PAXG-USD only
- *   BTCUSD → Coinbase BTC-USD, then Twelve BTC/USD
- *   WTIUSD → Twelve WTI/USD (TWELVE_DATA_API_KEYoil) → Yahoo CL=F
+ *   Bridge first for all (if live) — best match to broker when bridge is on
+ *   XAUUSD → Twelve XAU/USD (spot-like) → Coinbase PAXG-USD as PROXY only
+ *   BTCUSD → Coinbase BTC-USD → Twelve BTC/USD
+ *   WTIUSD → Twelve WTI/USD → Yahoo CL=F
+ *
+ * PAXG is tokenized gold on Coinbase — often a few $ away from broker XAUUSD CFDs.
+ * Never invent bid/ask when the feed does not provide them.
  */
 const store = require("../lib/market-store");
 const SYMBOLS = ["XAUUSD", "BTCUSD", "WTIUSD"];
-const TWELVE_MAP = { WTIUSD: "WTI/USD", BTCUSD: "BTC/USD" };
+const TWELVE_MAP = { XAUUSD: "XAU/USD", WTIUSD: "WTI/USD", BTCUSD: "BTC/USD" };
 const COINBASE_SPOT = { XAUUSD: "PAXG-USD", BTCUSD: "BTC-USD" };
 
 function biasFromPct(pct) {
@@ -21,7 +24,7 @@ function biasFromPct(pct) {
 }
 function plausible(our, price) { return store.plausible(our, price); }
 
-function collectTwelveKeys(forOil) {
+function collectTwelveKeys(preferOil) {
   var oilFirst = [];
   var rest = [];
   var oilNames = [
@@ -54,7 +57,7 @@ function collectTwelveKeys(forOil) {
       }
     });
   } catch (e) {}
-  if (forOil) return oilFirst.concat(rest);
+  if (preferOil) return oilFirst.concat(rest);
   return rest.concat(oilFirst);
 }
 
@@ -70,7 +73,25 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
   const prev = parseFloat(data.previous_close);
   const pct = data.percent_change != null ? parseFloat(data.percent_change) : prev ? ((price - prev) / prev) * 100 : 0;
   const change = data.change != null ? parseFloat(data.change) : price - prev;
-  return { ok: true, price: price, prevClose: prev, change: change, pct: pct, bias: biasFromPct(pct), feed: tdSym, source: "twelvedata", age_ms: null, status: "LIVE" };
+  var bid = data.bid != null ? parseFloat(data.bid) : null;
+  var ask = data.ask != null ? parseFloat(data.ask) : null;
+  if (bid != null && !isFinite(bid)) bid = null;
+  if (ask != null && !isFinite(ask)) ask = null;
+  return {
+    ok: true,
+    price: price,
+    prevClose: prev,
+    change: change,
+    pct: pct,
+    bias: biasFromPct(pct),
+    feed: tdSym,
+    source: "twelvedata",
+    age_ms: null,
+    status: "LIVE",
+    bid: bid,
+    ask: ask,
+    proxy: false
+  };
 }
 async function fetchTwelveWithKeys(keys, our, tdSym) {
   var lastErr = "no key";
@@ -88,7 +109,23 @@ async function fetchCoinbaseSpot(ourSymbol, coinbasePair) {
   const data = await r.json();
   const price = parseFloat(data && data.data && data.data.amount);
   if (!plausible(ourSymbol, price)) throw new Error("Coinbase price out of range for " + ourSymbol);
-  return { ok: true, price: price, prevClose: null, change: null, pct: null, bias: "NEUTRAL", feed: coinbasePair, source: "coinbase", age_ms: null, status: "LIVE" };
+  var isProxy = ourSymbol === "XAUUSD" && coinbasePair === "PAXG-USD";
+  return {
+    ok: true,
+    price: price,
+    prevClose: null,
+    change: null,
+    pct: null,
+    bias: "NEUTRAL",
+    feed: coinbasePair,
+    source: "coinbase",
+    age_ms: null,
+    status: isProxy ? "PROXY" : "LIVE",
+    bid: null,
+    ask: null,
+    proxy: isProxy,
+    note: isProxy ? "PAXG token — not broker XAUUSD CFD" : null
+  };
 }
 
 async function fetchYahooOil() {
@@ -118,7 +155,10 @@ async function fetchYahooOil() {
     feed: "CL=F",
     source: "yahoo",
     age_ms: null,
-    status: "LIVE"
+    status: "LIVE",
+    bid: null,
+    ask: null,
+    proxy: false
   };
 }
 
@@ -130,7 +170,21 @@ async function fromBridge(sym) {
   if (age == null && tick.age_ms != null) age = tick.age_ms;
   var live = tick.status === "LIVE" || (age != null && age < Math.max(store.staleMs(), 5000)) || store.isLive(tick, now);
   if (!live) return { ok: false, error: "bridge stale", source: "bridge", price: tick.price, age_ms: age, status: "STALE", bridge: true };
-  return { ok: true, price: tick.price, prevClose: null, change: null, pct: null, bias: "NEUTRAL", feed: "Live Bridge", source: "bridge", age_ms: age, status: "LIVE", bid: tick.bid, ask: tick.ask };
+  return {
+    ok: true,
+    price: tick.price,
+    prevClose: null,
+    change: null,
+    pct: null,
+    bias: "NEUTRAL",
+    feed: "Live Bridge",
+    source: "bridge",
+    age_ms: age,
+    status: "LIVE",
+    bid: tick.bid != null ? tick.bid : null,
+    ask: tick.ask != null ? tick.ask : null,
+    proxy: false
+  };
 }
 
 module.exports = async function handler(req, res) {
@@ -152,19 +206,7 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    for (var k = 0; k < SYMBOLS.length; k++) {
-      var s3 = SYMBOLS[k];
-      if (quotes[s3] && quotes[s3].ok) continue;
-      var cbPair = COINBASE_SPOT[s3];
-      if (!cbPair) continue;
-      try {
-        quotes[s3] = await fetchCoinbaseSpot(s3, cbPair);
-        if (sourcesUsed.indexOf("coinbase") === -1) sourcesUsed.push("coinbase");
-      } catch (e) {
-        if (!quotes[s3]) quotes[s3] = { ok: false, error: e.message, source: "coinbase" };
-      }
-    }
-
+    /* Twelve Data first for XAUUSD (closer to broker spot than PAXG) */
     for (var j = 0; j < SYMBOLS.length; j++) {
       var s2 = SYMBOLS[j];
       if (quotes[s2] && quotes[s2].ok) continue;
@@ -176,8 +218,22 @@ module.exports = async function handler(req, res) {
           if (sourcesUsed.indexOf("twelvedata") === -1) sourcesUsed.push("twelvedata");
           continue;
         } catch (e) {
-          quotes[s2] = { ok: false, error: e.message || "fetch failed", source: "twelvedata" };
+          if (!quotes[s2]) quotes[s2] = { ok: false, error: e.message || "fetch failed", source: "twelvedata" };
         }
+      }
+    }
+
+    /* Coinbase fallback (BTC primary path; XAU = PAXG proxy only) */
+    for (var k = 0; k < SYMBOLS.length; k++) {
+      var s3 = SYMBOLS[k];
+      if (quotes[s3] && quotes[s3].ok) continue;
+      var cbPair = COINBASE_SPOT[s3];
+      if (!cbPair) continue;
+      try {
+        quotes[s3] = await fetchCoinbaseSpot(s3, cbPair);
+        if (sourcesUsed.indexOf("coinbase") === -1) sourcesUsed.push("coinbase");
+      } catch (e) {
+        if (!quotes[s3] || !quotes[s3].ok) quotes[s3] = { ok: false, error: e.message, source: "coinbase" };
       }
     }
 
