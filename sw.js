@@ -1,42 +1,67 @@
 /**
  * ApexEdge Service Worker
  * Caching + Web Push. Never serve stale market prices as LIVE.
+ * HTML/navigation is network-first; do not precache index.html (avoids stale UI).
  */
-const CACHE_VERSION = "ae-pwa-v5";
+const CACHE_VERSION = "ae-pwa-v6";
 const STATIC_CACHE = CACHE_VERSION + "-static";
-const SHELL_URLS = ["/", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/offline.html"];
+const SHELL_URLS = [
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/apple-touch-icon.png",
+  "/offline.html"
+];
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
-    caches.open(STATIC_CACHE).then(function (cache) {
-      return cache.addAll(SHELL_URLS).catch(function () {
-        return cache.addAll(["/", "/manifest.webmanifest", "/icons/icon-192.png"]);
-      });
-    }).then(function () { return self.skipWaiting(); })
+    caches
+      .open(STATIC_CACHE)
+      .then(function (cache) {
+        return cache.addAll(SHELL_URLS).catch(function () {
+          return cache.addAll(["/manifest.webmanifest", "/icons/icon-192.png"]);
+        });
+      })
+      .then(function () {
+        return self.skipWaiting();
+      })
   );
 });
 
 self.addEventListener("activate", function (event) {
   event.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(
-        keys.filter(function (k) { return k.indexOf("ae-pwa-") === 0 && k !== STATIC_CACHE; })
-          .map(function (k) { return caches.delete(k); })
-      );
-    }).then(function () { return self.clients.claim(); })
+    caches
+      .keys()
+      .then(function (keys) {
+        return Promise.all(
+          keys
+            .filter(function (k) {
+              return k.indexOf("ae-pwa-") === 0 && k !== STATIC_CACHE;
+            })
+            .map(function (k) {
+              return caches.delete(k);
+            })
+        );
+      })
+      .then(function () {
+        return self.clients.claim();
+      })
   );
 });
 
 function isMarketApi(url) {
-  return /\/api\/(ohlc|price|market)/.test(url.pathname);
+  return /\/api\/(ohlc|price|market|scanner)/.test(url.pathname);
 }
 
 function isStaticAsset(url) {
   return (
     url.origin === self.location.origin &&
-    (url.pathname.endsWith(".js") || url.pathname.endsWith(".css") ||
-      url.pathname.endsWith(".png") || url.pathname.endsWith(".svg") ||
-      url.pathname.endsWith(".webmanifest") || url.pathname.startsWith("/icons/"))
+    (url.pathname.endsWith(".js") ||
+      url.pathname.endsWith(".css") ||
+      url.pathname.endsWith(".png") ||
+      url.pathname.endsWith(".svg") ||
+      url.pathname.endsWith(".webmanifest") ||
+      url.pathname.startsWith("/icons/"))
   );
 }
 
@@ -44,47 +69,55 @@ self.addEventListener("fetch", function (event) {
   var req = event.request;
   if (req.method !== "GET") return;
   var url;
-  try { url = new URL(req.url); } catch (e) { return; }
+  try {
+    url = new URL(req.url);
+  } catch (e) {
+    return;
+  }
 
   if (isMarketApi(url)) {
     event.respondWith(
       fetch(req).catch(function () {
         return new Response(JSON.stringify({ ok: false, error: "OFFLINE", live: false }), {
-          status: 503, headers: { "Content-Type": "application/json" }
+          status: 503,
+          headers: { "Content-Type": "application/json" }
         });
       })
     );
     return;
   }
 
+  /* Network-first for HTML — never trap users on old index.html */
   if (req.mode === "navigate" || (req.headers.get("accept") || "").indexOf("text/html") >= 0) {
     event.respondWith(
-      fetch(req).then(function (res) {
-        if (res && res.ok) {
-          var clone = res.clone();
-          caches.open(STATIC_CACHE).then(function (c) { c.put(req, clone); });
-        }
-        return res;
-      }).catch(function () {
-        return caches.match(req).then(function (cached) {
-          return cached || caches.match("/offline.html") || caches.match("/");
-        });
-      })
+      fetch(req)
+        .then(function (res) {
+          return res;
+        })
+        .catch(function () {
+          return caches.match("/offline.html").then(function (cached) {
+            return cached || new Response("Offline", { status: 503 });
+          });
+        })
     );
     return;
   }
 
   if (isStaticAsset(url) && url.pathname.endsWith(".js")) {
     event.respondWith(
-      fetch(req).then(function (res) {
-        if (res && res.ok) {
-          var clone = res.clone();
-          caches.open(STATIC_CACHE).then(function (c) { c.put(req, clone); });
-        }
-        return res;
-      }).catch(function () {
-        return caches.match(req);
-      })
+      fetch(req)
+        .then(function (res) {
+          if (res && res.ok) {
+            var clone = res.clone();
+            caches.open(STATIC_CACHE).then(function (c) {
+              c.put(req, clone);
+            });
+          }
+          return res;
+        })
+        .catch(function () {
+          return caches.match(req);
+        })
     );
     return;
   }
@@ -96,7 +129,9 @@ self.addEventListener("fetch", function (event) {
         return fetch(req).then(function (res) {
           if (res && res.ok) {
             var clone = res.clone();
-            caches.open(STATIC_CACHE).then(function (c) { c.put(req, clone); });
+            caches.open(STATIC_CACHE).then(function (c) {
+              c.put(req, clone);
+            });
           }
           return res;
         });
@@ -107,13 +142,20 @@ self.addEventListener("fetch", function (event) {
 
 self.addEventListener("push", function (event) {
   var data = {
-    title: "ApexEdge", body: "New alert", icon: "/icons/icon-192.png",
-    badge: "/icons/icon-96.png", tag: "apexedge-default", data: { url: "/" }, actions: []
+    title: "ApexEdge",
+    body: "New alert",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-96.png",
+    tag: "apexedge-default",
+    data: { url: "/" },
+    actions: []
   };
   try {
     if (event.data) data = Object.assign(data, event.data.json());
   } catch (e) {
-    try { data.body = event.data ? event.data.text() : data.body; } catch (e2) {}
+    try {
+      data.body = event.data ? event.data.text() : data.body;
+    } catch (e2) {}
   }
   var options = {
     body: data.body || "",
