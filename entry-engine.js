@@ -1,4 +1,1 @@
-/**
- * ApexEdge Entry Engine — SEE ARTIFACTS
- */
-console.log('bad');
+/** RESTORED - use local file */
