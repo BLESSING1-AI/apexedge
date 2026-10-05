@@ -1,18 +1,14 @@
 /**
  * ApexEdge Screenshot Scanner UI
- * Premium feature — server enforces entitlement.
+ * Display only — all entitlement enforcement is server-side.
+ * Client email is NOT authentication proof.
  */
 (function (global) {
   "use strict";
 
   var IDENTITY_KEY = "ae_user_identity_v1";
   var HISTORY_KEY = "ae_scanner_history_v1";
-  var state = {
-    file: null,
-    previewUrl: null,
-    scanning: false,
-    lastResult: null
-  };
+  var state = { file: null, previewUrl: null, scanning: false, lastResult: null };
 
   function $(id) {
     return document.getElementById(id);
@@ -28,7 +24,15 @@
 
   function saveIdentity(obj) {
     try {
-      localStorage.setItem(IDENTITY_KEY, JSON.stringify(obj || {}));
+      /* Never store images or full API payloads here */
+      localStorage.setItem(
+        IDENTITY_KEY,
+        JSON.stringify({
+          email: (obj && obj.email) || "",
+          accessCode: (obj && obj.accessCode) || "",
+          adminSecret: (obj && obj.adminSecret) || ""
+        })
+      );
     } catch (e) {}
   }
 
@@ -36,7 +40,13 @@
     try {
       var h = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
       if (!Array.isArray(h)) h = [];
-      h.unshift(entry);
+      h.unshift({
+        ts: entry.ts,
+        instrument: entry.instrument,
+        timeframe: entry.timeframe,
+        signal: entry.signal,
+        score: entry.score
+      });
       localStorage.setItem(HISTORY_KEY, JSON.stringify(h.slice(0, 30)));
     } catch (e) {}
   }
@@ -80,6 +90,10 @@
   function setPreview(file) {
     clearPreview();
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setStatus("Image too large (max ~4MB)", "err");
+      return;
+    }
     state.file = file;
     state.previewUrl = URL.createObjectURL(file);
     var img = $("sc-preview");
@@ -142,6 +156,27 @@
       });
   }
 
+  function friendlyError(code, fallback) {
+    var map = {
+      PREMIUM_REQUIRED: "Premium required",
+      AUTH_REQUIRED: "Authentication required",
+      RATE_LIMITED: "Too many requests — wait a moment",
+      USAGE_LIMIT_REACHED: "Monthly scan limit reached",
+      LIMIT_REACHED: "Monthly scan limit reached",
+      INVALID_IMAGE: "Invalid image",
+      IMAGE_TOO_LARGE: "Image too large",
+      UNSUPPORTED_IMAGE: "Unsupported image type",
+      AI_UNAVAILABLE: "Analysis temporarily unavailable",
+      INVALID_AI_RESPONSE: "Could not complete analysis",
+      MARKET_DATA_UNAVAILABLE: "Live market data unavailable",
+      SCREENSHOT_OUTDATED: "Screenshot may be outdated",
+      INSUFFICIENT_DATA: "Insufficient chart data",
+      PROVIDER_NOT_CONFIGURED: "Analysis temporarily unavailable",
+      SERVER_ERROR: "Scanner failed"
+    };
+    return map[code] || fallback || "Scan failed";
+  }
+
   function renderResult(data) {
     var root = $("sc-result");
     if (!root) return;
@@ -163,7 +198,7 @@
     var struct = structureLines(a.structure);
     if (a.checks && a.checks.length) {
       a.checks.forEach(function (c) {
-        if (struct.indexOf(c) < 0) struct.push("• " + c);
+        struct.push("• " + c);
       });
     }
 
@@ -187,11 +222,24 @@
       })
       .join("");
 
-    var newsHtml = a.newsRisk
-      ? '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">⚠ HIGH-IMPACT NEWS RISK' +
+    var banners = "";
+    if (a.screenshotOutdated) {
+      banners +=
+        '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">SCREENSHOT MAY BE OUTDATED' +
+        (a.livePrice != null ? " · live ~" + fmtNum(a.livePrice) : "") +
+        "</div>";
+    }
+    if (a.newsRisk === true || a.newsRisk === "HIGH") {
+      banners +=
+        '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">⚠ HIGH-IMPACT NEWS RISK' +
         (a.newsNote ? " — " + a.newsNote : "") +
-        "</div>"
-      : "";
+        "</div>";
+    } else if (a.newsRisk === "UNKNOWN") {
+      banners +=
+        '<div class="rounded-lg border border-border p-2 text-[11px] text-muted">News risk: UNKNOWN' +
+        (a.newsNote ? " — " + a.newsNote : "") +
+        "</div>";
+    }
 
     root.innerHTML =
       '<div class="signal-card space-y-3">' +
@@ -209,18 +257,24 @@
       (a.score != null ? a.score + "/100" : "—") +
       " · " +
       confLabel +
-      "</div></div>" +
+      "</div>" +
+      (a.decisionNote
+        ? '<div class="text-[11px] text-muted mt-1">' + a.decisionNote + "</div>"
+        : "") +
+      "</div>" +
       '<div class="text-right text-xs text-muted">Quality<br/><span class="text-base font-bold" style="color:var(--text)">" +
       (a.dataQuality || "—") +
       "</span></div></div>" +
-      newsHtml +
+      banners +
       '<div class="grid sm:grid-cols-2 gap-2 text-xs">' +
       '<div class="rounded border border-border p-3"><div class="kpi mb-1">Market structure</div>' +
       (struct.length
-        ? struct.map(function (l) {
-            return "<div class=\"py-0.5\">" + l + "</div>";
-          }).join("")
-        : "<div class=\"text-muted\">No clear structure markers</div>") +
+        ? struct
+            .map(function (l) {
+              return '<div class="py-0.5">' + l + "</div>";
+            })
+            .join("")
+        : '<div class="text-muted">No clear structure markers</div>') +
       '<div class="mt-2 text-muted">Regime: ' +
       (a.marketRegime || "—") +
       " · Momentum: " +
@@ -249,7 +303,10 @@
       '<div class="text-[10px] text-muted">' +
       (data.disclaimer || "") +
       (data.usage
-        ? " · Plan " + data.usage.plan + (data.usage.limit >= 0 ? " · " + data.usage.remaining + " scans left" : "")
+        ? " · " +
+          data.usage.plan +
+          (data.usage.limit >= 0 ? " · " + data.usage.remaining + " left" : "") +
+          (data.usage.durable === false ? " · usage: dev counter" : "")
         : "") +
       "</div></div>";
   }
@@ -283,6 +340,23 @@
         .join("");
   }
 
+  function showPremiumGate() {
+    var root = $("sc-result");
+    if (!root) return;
+    root.innerHTML =
+      '<div class="panel p-4 space-y-3">' +
+      '<div class="text-[10px] uppercase font-semibold" style="color:var(--warn)">Premium</div>' +
+      '<div class="text-xl font-bold">Screenshot Scanner</div>' +
+      '<p class="text-sm text-muted">AI chart screenshot analysis is included with Premium. Free accounts can browse the terminal; scanning requires Premium access.</p>' +
+      '<p class="text-xs text-muted">Add your Premium access code in Settings. Email alone does not prove ownership.</p>' +
+      '<button type="button" class="btn active" data-view-jump="settings">Open Settings</button></div>';
+    root.querySelectorAll("[data-view-jump]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (global.ApexShowView) global.ApexShowView(b.getAttribute("data-view-jump"));
+      });
+    });
+  }
+
   async function scan() {
     if (state.scanning) return;
     if (!state.file) {
@@ -302,38 +376,35 @@
 
     try {
       var dataUrl = await fileToBase64(state.file);
+      var headers = {
+        "Content-Type": "application/json",
+        "X-Apex-User-Email": id.email || "",
+        "X-Apex-Access-Code": id.accessCode || ""
+      };
+      if (id.adminSecret) headers["X-Apex-Admin-Secret"] = id.adminSecret;
+
       var r = await fetch("/api/scanner", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Apex-User-Email": id.email || "",
-          "X-Apex-Access-Code": id.accessCode || ""
-        },
+        headers: headers,
         body: JSON.stringify({
           imageBase64: dataUrl,
-          mimeType: state.file.type || "image/jpeg",
           email: id.email || "",
-          accessCode: id.accessCode || ""
+          accessCode: id.accessCode || "",
+          adminSecret: id.adminSecret || ""
         })
       });
-      var data = await r.json();
+      var data = await r.json().catch(function () {
+        return { ok: false, code: "SERVER_ERROR", error: "Bad response" };
+      });
       if (!data.ok) {
-        if (data.code === "PREMIUM_REQUIRED") {
-          setStatus("Premium required — set access in Settings", "err");
-          showPremiumGate(data);
-        } else if (data.code === "LIMIT_REACHED") {
-          setStatus(data.error || "Monthly scan limit reached", "err");
-        } else if (data.code === "PROVIDER_NOT_CONFIGURED") {
-          setStatus("Scanner not configured on server (OPENAI_API_KEY)", "err");
-        } else {
-          setStatus(data.error || "Scan failed", "err");
-        }
-        renderResult(null);
+        setStatus(friendlyError(data.code, data.error), "err");
+        if (data.code === "PREMIUM_REQUIRED") showPremiumGate();
+        else renderResult(null);
         return;
       }
       state.lastResult = data;
       renderResult(data);
-      setStatus("Scan complete", "ok");
+      setStatus(data.analysis && data.analysis.screenshotOutdated ? "Complete · screenshot may be outdated" : "Scan complete", "ok");
       pushHistory({
         ts: Date.now(),
         instrument: data.analysis.instrument,
@@ -343,7 +414,7 @@
       });
       renderHistory();
     } catch (e) {
-      setStatus(e.message || "Network error", "err");
+      setStatus("Network error", "err");
     } finally {
       state.scanning = false;
       if (btn) {
@@ -352,22 +423,6 @@
       }
       if (prog) prog.classList.add("hidden");
     }
-  }
-
-  function showPremiumGate(data) {
-    var root = $("sc-result");
-    if (!root) return;
-    root.innerHTML =
-      '<div class="panel p-4 space-y-2">' +
-      '<div class="text-[10px] uppercase font-semibold" style="color:var(--warn)">Premium feature</div>' +
-      '<div class="text-lg font-bold">Screenshot Scanner</div>' +
-      '<p class="text-sm text-muted">Chart screenshot analysis is available on Premium. Configure your account email / access in Settings.</p>' +
-      '<button type="button" class="btn" data-view-jump="settings">Open Settings</button></div>';
-    root.querySelectorAll("[data-view-jump]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (global.ApexShowView) global.ApexShowView(b.getAttribute("data-view-jump"));
-      });
-    });
   }
 
   function newScan() {
@@ -407,24 +462,30 @@
     if (!host) return;
     var id = loadIdentity();
     host.innerHTML =
-      '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Account</div>' +
-      '<label class="block text-xs text-muted mb-1">Email (for Premium entitlement)</label>' +
+      '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Access</div>' +
+      '<p class="text-[11px] text-muted mb-2">Email is a label only — it does not prove identity. Premium requires a valid access code. Admin requires a server secret (development).</p>' +
+      '<label class="block text-xs text-muted mb-1">Email</label>' +
       '<input id="ae-id-email" type="email" autocomplete="email" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
       (id.email || "").replace(/"/g, "") +
       '" placeholder="you@example.com"/>' +
-      '<label class="block text-xs text-muted mb-1">Access code (optional)</label>' +
+      '<label class="block text-xs text-muted mb-1">Premium access code</label>' +
       '<input id="ae-id-code" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
       (id.accessCode || "").replace(/"/g, "") +
-      '" placeholder="Premium access code"/>' +
-      '<button type="button" class="btn" id="ae-id-save">Save</button>' +
-      '<p class="text-[10px] text-muted mt-2">Used only to check feature access on the server. Not shown publicly.</p>';
+      '" placeholder="Access code"/>' +
+      '<label class="block text-xs text-muted mb-1">Admin secret (dev only)</label>' +
+      '<input id="ae-id-admin" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
+      (id.adminSecret || "").replace(/"/g, "") +
+      '" placeholder="Admin secret"/>' +
+      '<button type="button" class="btn" id="ae-id-save">Save</button>';
     var save = $("ae-id-save");
     if (save) {
       save.onclick = function () {
-        var email = ($("ae-id-email") && $("ae-id-email").value) || "";
-        var accessCode = ($("ae-id-code") && $("ae-id-code").value) || "";
-        saveIdentity({ email: email.trim(), accessCode: accessCode.trim() });
-        setStatus("Account saved", "ok");
+        saveIdentity({
+          email: (($("ae-id-email") && $("ae-id-email").value) || "").trim(),
+          accessCode: (($("ae-id-code") && $("ae-id-code").value) || "").trim(),
+          adminSecret: (($("ae-id-admin") && $("ae-id-admin").value) || "").trim()
+        });
+        setStatus("Access settings saved", "ok");
       };
     }
   }
@@ -459,10 +520,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 
-  global.ApexScannerUI = {
-    show: show,
-    scan: scan,
-    newScan: newScan,
-    loadIdentity: loadIdentity
-  };
+  global.ApexScannerUI = { show: show, scan: scan, newScan: newScan, loadIdentity: loadIdentity };
 })(typeof window !== "undefined" ? window : this);
