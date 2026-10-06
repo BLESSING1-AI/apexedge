@@ -1,6 +1,6 @@
 /**
  * Public (non-secret) client configuration.
- * Never returns OpenAI/Gemini/admin secrets.
+ * Never returns AI keys, admin secrets, or internal provider flags.
  */
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -22,11 +22,6 @@ module.exports = async function handler(req, res) {
     ok: true,
     supabase: supabaseUrl && supabaseAnon
       ? { url: supabaseUrl, anonKey: supabaseAnon }
-      : null,
-    features: {
-      geminiVision: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY),
-      openaiVision: !!(process.env.OPENAI_API_KEY || process.env.SCANNER_OPENAI_API_KEY),
-      scanner: true
-    }
+      : null
   });
 };
