@@ -1,4 +1,5 @@
-force-deploy-2026-10-06-signin-gate
+force-deploy-2026-10-06-open-access
 apexedge-live
-sign-in gate + Google OAuth + owner premium
-commit: 6b27f302fb2f959d661298d3e7bc05a73a59e3b4
+NO login gate
+ALL features free/premium
+sha: 5c22608a6dd4bcd3bc4eae915824e814b6873210
