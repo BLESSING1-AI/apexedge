@@ -1,7 +1,5 @@
 /**
  * ApexEdge Screenshot Scanner UI
- * After analysis, draws Entry / SL / TP and BUY/SELL on the chart image.
- * Uses ApexAuth session token when available.
  */
 (function (global) {
   "use strict";
@@ -165,8 +163,8 @@
 
   function friendlyError(code, fallback) {
     var map = {
-      PREMIUM_REQUIRED: "Premium required — add access code in Settings",
-      AUTH_REQUIRED: "Authentication required",
+      PREMIUM_REQUIRED: "Premium required — open Settings to unlock",
+      AUTH_REQUIRED: "Please sign in",
       RATE_LIMITED: "Too many requests — wait a moment",
       USAGE_LIMIT_REACHED: "Monthly scan limit reached",
       LIMIT_REACHED: "Monthly scan limit reached",
@@ -301,23 +299,18 @@
           });
           var sig = String(analysis.signal || "").toUpperCase();
           if (sig === "BUY" || sig === "SELL") {
-            var badge = sig;
             ctx.font = "bold " + Math.max(22, Math.round(w / 22)) + "px Inter, system-ui, sans-serif";
-            var bw = ctx.measureText(badge).width + 28;
+            var bw = ctx.measureText(sig).width + 28;
             var bh = Math.max(32, Math.round(w / 28));
             ctx.fillStyle = sig === "BUY" ? "rgba(34,197,94,0.92)" : "rgba(239,68,68,0.92)";
             ctx.fillRect(leftM, topM + 8, bw, bh);
             ctx.fillStyle = "#fff";
             ctx.textBaseline = "middle";
-            ctx.fillText(badge, leftM + 14, topM + 8 + bh / 2);
+            ctx.fillText(sig, leftM + 14, topM + 8 + bh / 2);
           }
           ctx.font = Math.max(10, Math.round(w / 70)) + "px Inter, system-ui, sans-serif";
           ctx.fillStyle = "rgba(255,255,255,0.75)";
-          ctx.fillText(
-            "ApexEdge levels · scale from Entry/SL/TP · guidance only",
-            leftM,
-            h - botM / 2
-          );
+          ctx.fillText("ApexEdge · guidance only", leftM, h - botM / 2);
           resolve(canvas.toDataURL("image/png"));
         } catch (e) {
           resolve(null);
@@ -372,13 +365,13 @@
     var banners = "";
     if (a.screenshotOutdated) {
       banners +=
-        '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">SCREENSHOT MAY BE OUTDATED' +
+        '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">Screenshot may be outdated' +
         (a.livePrice != null ? " · live ~" + fmtNum(a.livePrice) : "") +
         "</div>";
     }
     if (a.newsRisk === true || a.newsRisk === "HIGH") {
       banners +=
-        '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">HIGH-IMPACT NEWS RISK' +
+        '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">High-impact news risk' +
         (a.newsNote ? " — " + escapeHtml(a.newsNote) : "") +
         "</div>";
     }
@@ -390,18 +383,12 @@
           .join("")
       : '<div class="text-muted">No clear structure markers</div>';
     var usageLine = "";
-    if (data.usage) {
+    if (data.usage && data.usage.plan && data.usage.plan !== "free") {
       usageLine =
-        " · " +
-        data.usage.plan +
-        (data.usage.limit >= 0 ? " · " + data.usage.remaining + " left" : "");
-    }
-    var eng =
-      a.engine === "gemini"
-        ? " · Gemini"
-        : a.engine === "openai"
-          ? " · OpenAI"
+        data.usage.limit >= 0
+          ? " · " + data.usage.remaining + " scans left"
           : "";
+    }
     var parts = [];
     parts.push('<div class="signal-card space-y-3">');
     parts.push('<div class="flex flex-wrap items-start justify-between gap-2"><div>');
@@ -410,7 +397,6 @@
         escapeHtml(a.instrument || "—") +
         " · " +
         escapeHtml(a.timeframe || "—") +
-        eng +
         "</div>"
     );
     parts.push(
@@ -474,7 +460,10 @@
     );
     parts.push(
       '<div class="text-[10px] text-muted">' +
-        escapeHtml(data.disclaimer || "") +
+        escapeHtml(
+          data.disclaimer ||
+            "Analysis is guidance only — not a guarantee. Markets change."
+        ) +
         usageLine +
         "</div>"
     );
@@ -496,7 +485,7 @@
         '<img id="sc-annotated-img" alt="Annotated chart" style="max-width:100%;border-radius:6px;display:block"/>' +
         '<a id="sc-annotated-dl" class="btn active mt-2 inline-block" download="apexedge-plan.png" href="' +
         dataUrl +
-        '">Download annotated chart</a>';
+        '">Download plan</a>';
       var im = $("sc-annotated-img");
       if (im) im.src = dataUrl;
     });
@@ -538,7 +527,7 @@
       '<div class="panel p-4 space-y-3">' +
       '<div class="text-[10px] uppercase font-semibold" style="color:var(--warn)">Premium</div>' +
       '<div class="text-xl font-bold">Screenshot Scanner</div>' +
-      '<p class="text-sm text-muted">Screenshot Scanner is a Premium feature. Sign in or add your access code under Settings.</p>' +
+      '<p class="text-sm text-muted">Screenshot Scanner is available on Premium. Open Settings to unlock access.</p>' +
       '<button type="button" class="btn active" id="sc-open-settings">Open Settings</button></div>';
     var b = $("sc-open-settings");
     if (b) {
@@ -604,7 +593,7 @@
       setStatus(
         data.analysis && data.analysis.screenshotOutdated
           ? "Complete · screenshot may be outdated"
-          : "Scan complete · annotated plan ready",
+          : "Scan complete",
         "ok"
       );
       pushHistory({
@@ -690,7 +679,6 @@
   }
 
   function renderSettingsIdentity() {
-    /* Settings account UI is owned by auth-ui.js when present */
     if (global.ApexAuth && global.ApexAuth.render) {
       global.ApexAuth.render();
       return;
@@ -701,10 +689,10 @@
     host.innerHTML =
       '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Premium</div>' +
       '<p class="text-[11px] text-muted mb-2">Access code unlocks Scanner.</p>' +
-      '<label class="block text-xs text-muted mb-1">Premium access code</label>' +
+      '<label class="block text-xs text-muted mb-1">Access code</label>' +
       '<input id="ae-id-code" type="password" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
       escapeHtml(id.accessCode || "") +
-      '" placeholder="Your access code"/>' +
+      '" placeholder="Access code"/>' +
       '<button type="button" class="btn active" id="ae-id-save">Save</button>';
     var save = $("ae-id-save");
     if (save) {
@@ -714,7 +702,7 @@
           accessCode: (($("ae-id-code") && $("ae-id-code").value) || "").trim(),
           adminSecret: id.adminSecret || ""
         });
-        setStatus("Settings saved", "ok");
+        setStatus("Saved", "ok");
       };
     }
   }
