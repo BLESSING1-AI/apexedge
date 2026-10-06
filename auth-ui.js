@@ -1,5 +1,5 @@
 /**
- * ApexEdge Auth UI — Supabase login for Settings
+ * ApexEdge Auth UI — account sign-in for Settings
  */
 (function (global) {
   "use strict";
@@ -68,7 +68,7 @@
     }
   }
 
-  function loadSupabaseScript() {
+  function loadAuthScript() {
     return new Promise(function (resolve) {
       if (global.supabase && global.supabase.createClient) return resolve(true);
       var s = document.createElement("script");
@@ -87,7 +87,7 @@
   async function getClient() {
     var cfg = state.publicConfig || (await loadPublicConfig());
     if (!cfg || !cfg.supabase) return null;
-    if (!(await loadSupabaseScript())) return null;
+    if (!(await loadAuthScript())) return null;
     return global.supabase.createClient(cfg.supabase.url, cfg.supabase.anonKey, {
       auth: { persistSession: true, autoRefreshToken: true }
     });
@@ -130,9 +130,11 @@
     var sess = state.session || loadSession();
     state.session = sess;
     var loggedIn = !!(sess && sess.email);
+    var authReady = !!(state.publicConfig && state.publicConfig.supabase);
 
     var html = "";
-    html += '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Account</div>';
+    html +=
+      '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Account</div>';
 
     if (loggedIn) {
       html +=
@@ -142,30 +144,33 @@
         escapeHtml(sess.email) +
         "</div>" +
         '<button type="button" class="btn mt-2" id="ae-auth-signout">Sign out</button></div>';
-    } else {
+    } else if (authReady) {
       html +=
-        '<p class="text-[11px] text-muted mb-2">Sign in with email (Supabase). Magic link preferred.</p>' +
+        '<p class="text-[11px] text-muted mb-2">Sign in to save your access and unlock Premium features.</p>' +
         '<label class="block text-xs text-muted mb-1">Email</label>' +
-        '<input id="ae-auth-email" type="email" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
+        '<input id="ae-auth-email" type="email" autocomplete="email" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
         escapeHtml(id.email || "") +
         '" placeholder="you@example.com"/>' +
         '<div class="flex flex-wrap gap-2 mb-2">' +
-        '<button type="button" class="btn active" id="ae-auth-magic">Send magic link</button>' +
+        '<button type="button" class="btn active" id="ae-auth-magic">Email me a sign-in link</button>' +
         '<button type="button" class="btn" id="ae-auth-password">Sign in with password</button></div>' +
-        '<label class="block text-xs text-muted mb-1">Password (optional)</label>' +
-        '<input id="ae-auth-pass" type="password" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" placeholder="Password"/>' +
+        '<label class="block text-xs text-muted mb-1">Password</label>' +
+        '<input id="ae-auth-pass" type="password" autocomplete="current-password" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" placeholder="Password"/>' +
         '<div id="ae-auth-status" class="text-[11px] text-muted mb-3"></div>';
+    } else {
+      html +=
+        '<p class="text-[11px] text-muted mb-3">Use your Premium access code below to unlock Scanner and advanced tools.</p>';
     }
 
     html +=
       '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Premium</div>' +
-      '<p class="text-[11px] text-muted mb-2">Access code unlocks Scanner if account is not Premium.</p>' +
-      '<label class="block text-xs text-muted mb-1">Premium access code</label>' +
-      '<input id="ae-id-code" type="password" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
+      '<p class="text-[11px] text-muted mb-2">Enter your access code to unlock the Screenshot Scanner.</p>' +
+      '<label class="block text-xs text-muted mb-1">Access code</label>' +
+      '<input id="ae-id-code" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
       escapeHtml(id.accessCode || "") +
-      '" placeholder="Your access code"/>' +
-      '<button type="button" class="btn active" id="ae-id-save">Save access code</button>' +
-      '<p class="text-[10px] text-muted mt-3">ApexEdge does not place trades. Analysis is guidance only.</p>';
+      '" placeholder="Access code"/>' +
+      '<button type="button" class="btn active" id="ae-id-save">Save</button>' +
+      '<p class="text-[10px] text-muted mt-4 leading-relaxed">ApexEdge provides market analysis for educational purposes only. It does not place trades or guarantee results. Trading involves risk.</p>';
 
     host.innerHTML = html;
 
@@ -185,6 +190,7 @@
           accessCode: (($("ae-id-code") && $("ae-id-code").value) || "").trim(),
           adminSecret: prev.adminSecret || ""
         });
+        setAuthStatus("Saved", true);
       };
     }
 
@@ -207,18 +213,18 @@
       magic.onclick = async function () {
         var email = (($("ae-auth-email") && $("ae-auth-email").value) || "").trim();
         if (!email) return setAuthStatus("Enter your email", false);
-        setAuthStatus("Sending magic link…", true);
+        setAuthStatus("Sending link…", true);
         var client = await getClient();
-        if (!client) return setAuthStatus("Login not configured yet. Use access code.", false);
+        if (!client) return setAuthStatus("Sign-in is unavailable right now", false);
         try {
           var r = await client.auth.signInWithOtp({
             email: email,
             options: { emailRedirectTo: global.location.origin }
           });
-          if (r.error) setAuthStatus(r.error.message || "Failed", false);
-          else setAuthStatus("Check your email for the magic link.", true);
+          if (r.error) setAuthStatus(r.error.message || "Could not send link", false);
+          else setAuthStatus("Check your email for the sign-in link.", true);
         } catch (e) {
-          setAuthStatus("Could not send magic link", false);
+          setAuthStatus("Could not send link", false);
         }
       };
     }
@@ -231,12 +237,16 @@
         if (!email || !pass) return setAuthStatus("Email and password required", false);
         setAuthStatus("Signing in…", true);
         var client = await getClient();
-        if (!client) return setAuthStatus("Login not configured yet. Use access code.", false);
+        if (!client) return setAuthStatus("Sign-in is unavailable right now", false);
         try {
           var r = await client.auth.signInWithPassword({ email: email, password: pass });
           if (r.error) return setAuthStatus(r.error.message || "Sign-in failed", false);
           await refreshSession();
-          saveIdentity({ email: email, accessCode: loadIdentity().accessCode || "", adminSecret: "" });
+          saveIdentity({
+            email: email,
+            accessCode: loadIdentity().accessCode || "",
+            adminSecret: ""
+          });
           render();
         } catch (e) {
           setAuthStatus("Sign-in failed", false);
