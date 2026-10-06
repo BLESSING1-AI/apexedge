@@ -1,5 +1,6 @@
 /**
  * ApexEdge Screenshot Scanner UI
+ * After analysis, draws Entry / SL / TP and BUY/SELL on the chart image.
  */
 (function (global) {
   "use strict";
@@ -182,7 +183,6 @@
     return map[code] || fallback || "Scan failed";
   }
 
-  /* Build entities without raw & tokens (pipeline-safe) */
   function escapeHtml(s) {
     var amp = String.fromCharCode(38) + "amp;";
     var lt = String.fromCharCode(38) + "lt;";
@@ -197,6 +197,145 @@
       .join(gt)
       .split('"')
       .join(quot);
+  }
+
+  function collectLevels(a) {
+    var levels = [];
+    if (!a) return levels;
+    function add(price, label, color, width) {
+      if (price == null || isNaN(Number(price))) return;
+      levels.push({ price: Number(price), label: label, color: color, width: width || 2 });
+    }
+    var entryMid = null;
+    if (a.entry) {
+      if (a.entry.min != null && a.entry.max != null)
+        entryMid = (Number(a.entry.min) + Number(a.entry.max)) / 2;
+      else
+        entryMid =
+          a.entry.min != null
+            ? Number(a.entry.min)
+            : a.entry.max != null
+              ? Number(a.entry.max)
+              : null;
+    }
+    if (a.signal === "BUY") {
+      add(entryMid, "ENTRY BUY", "#22c55e", 3);
+      add(a.stopLoss, "SL", "#ef4444", 2);
+    } else if (a.signal === "SELL") {
+      add(entryMid, "ENTRY SELL", "#ef4444", 3);
+      add(a.stopLoss, "SL", "#22c55e", 2);
+    } else {
+      add(entryMid, "ENTRY", "#94a3b8", 2);
+      add(a.stopLoss, "SL", "#ef4444", 2);
+    }
+    (a.takeProfit || []).forEach(function (t, i) {
+      add(t, "TP" + (i + 1), "#3b82f6", 2);
+    });
+    return levels;
+  }
+
+  function annotateChart(imageUrl, analysis) {
+    return new Promise(function (resolve) {
+      var levels = collectLevels(analysis);
+      if (!imageUrl || !levels.length) {
+        resolve(null);
+        return;
+      }
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width;
+          var h = img.naturalHeight || img.height;
+          if (!w || !h) {
+            resolve(null);
+            return;
+          }
+          var canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+
+          var prices = levels.map(function (L) {
+            return L.price;
+          });
+          var pMin = Math.min.apply(null, prices);
+          var pMax = Math.max.apply(null, prices);
+          var pad = (pMax - pMin) * 0.35 || Math.abs(pMax) * 0.002 || 1;
+          pMin -= pad;
+          pMax += pad;
+          var range = pMax - pMin || 1;
+
+          var topM = h * 0.08;
+          var botM = h * 0.12;
+          var leftM = w * 0.06;
+          var rightM = w * 0.18;
+          var chartH = h - topM - botM;
+
+          function yFor(price) {
+            return topM + ((pMax - price) / range) * chartH;
+          }
+
+          ctx.fillStyle = "rgba(10,14,20,0.72)";
+          ctx.fillRect(w - rightM - 8, topM, rightM, Math.min(chartH, 28 + levels.length * 22));
+
+          levels.forEach(function (L) {
+            var y = yFor(L.price);
+            if (y < topM || y > h - botM) return;
+            ctx.strokeStyle = L.color;
+            ctx.lineWidth = L.width;
+            ctx.setLineDash(L.label.indexOf("ENTRY") >= 0 ? [] : [8, 5]);
+            ctx.beginPath();
+            ctx.moveTo(leftM, y);
+            ctx.lineTo(w - rightM, y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            var tag = L.label + "  " + fmtNum(L.price);
+            ctx.font = "bold " + Math.max(12, Math.round(w / 55)) + "px Inter, system-ui, sans-serif";
+            var tw = ctx.measureText(tag).width + 12;
+            var th = Math.max(16, Math.round(w / 50));
+            var tx = w - rightM - 4;
+            ctx.fillStyle = L.color;
+            ctx.globalAlpha = 0.9;
+            ctx.fillRect(tx - tw, y - th / 2, tw, th);
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = "#0a0e14";
+            ctx.textBaseline = "middle";
+            ctx.fillText(tag, tx - tw + 6, y);
+          });
+
+          var sig = String(analysis.signal || "").toUpperCase();
+          if (sig === "BUY" || sig === "SELL") {
+            var badge = sig;
+            ctx.font = "bold " + Math.max(22, Math.round(w / 22)) + "px Inter, system-ui, sans-serif";
+            var bw = ctx.measureText(badge).width + 28;
+            var bh = Math.max(32, Math.round(w / 28));
+            ctx.fillStyle = sig === "BUY" ? "rgba(34,197,94,0.92)" : "rgba(239,68,68,0.92)";
+            ctx.fillRect(leftM, topM + 8, bw, bh);
+            ctx.fillStyle = "#fff";
+            ctx.textBaseline = "middle";
+            ctx.fillText(badge, leftM + 14, topM + 8 + bh / 2);
+          }
+
+          ctx.font = Math.max(10, Math.round(w / 70)) + "px Inter, system-ui, sans-serif";
+          ctx.fillStyle = "rgba(255,255,255,0.75)";
+          ctx.fillText(
+            "ApexEdge levels · scale from Entry/SL/TP · guidance only",
+            leftM,
+            h - botM / 2
+          );
+
+          resolve(canvas.toDataURL("image/png"));
+        } catch (e) {
+          resolve(null);
+        }
+      };
+      img.onerror = function () {
+        resolve(null);
+      };
+      img.src = imageUrl;
+    });
   }
 
   function renderResult(data) {
@@ -360,8 +499,31 @@
         usageLine +
         "</div>"
     );
+    parts.push('<div class="rounded border border-border p-2 space-y-2">');
+    parts.push('<div class="kpi">Annotated plan</div>');
+    parts.push(
+      '<div id="sc-annotated-wrap" class="text-xs text-muted">Building annotated chart…</div>'
+    );
+    parts.push("</div>");
     parts.push("</div>");
     root.innerHTML = parts.join("");
+
+    annotateChart(state.previewUrl, a).then(function (dataUrl) {
+      var wrap = $("sc-annotated-wrap");
+      if (!wrap) return;
+      if (!dataUrl) {
+        wrap.textContent =
+          "Could not draw levels (need Entry / SL / TP from analysis).";
+        return;
+      }
+      wrap.innerHTML =
+        '<img id="sc-annotated-img" alt="Annotated chart" style="max-width:100%;border-radius:6px;display:block"/>' +
+        '<a id="sc-annotated-dl" class="btn active mt-2 inline-block" download="apexedge-plan.png" href="' +
+        dataUrl +
+        '">Download annotated chart</a>';
+      var im = $("sc-annotated-img");
+      if (im) im.src = dataUrl;
+    });
   }
 
   function renderHistory() {
@@ -460,7 +622,7 @@
       setStatus(
         data.analysis && data.analysis.screenshotOutdated
           ? "Complete · screenshot may be outdated"
-          : "Scan complete",
+          : "Scan complete · annotated plan ready",
         "ok"
       );
       pushHistory({
@@ -539,7 +701,10 @@
   function ensureGalleryInput(input) {
     if (!input) return;
     input.removeAttribute("capture");
-    input.setAttribute("accept", "image/*,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp");
+    input.setAttribute(
+      "accept",
+      "image/*,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+    );
   }
 
   function renderSettingsIdentity() {
@@ -586,38 +751,22 @@
     }
     bindDrop($("sc-drop"));
     var scanBtn = $("sc-btn-scan");
-    if (scanBtn) {
-      scanBtn.addEventListener("click", function (e) {
-        e.preventDefault();
-        scan();
-      });
-    }
+    if (scanBtn) scanBtn.addEventListener("click", scan);
     var clearBtn = $("sc-btn-clear");
-    if (clearBtn) clearBtn.addEventListener("click", newScan);
+    if (clearBtn) clearBtn.addEventListener("click", clearPreview);
     var newBtn = $("sc-btn-new");
     if (newBtn) newBtn.addEventListener("click", newScan);
   }
 
-  function show() {
-    ensureGalleryInput($("sc-file"));
+  function start() {
+    bind();
     renderHistory();
     renderSettingsIdentity();
+    setScanEnabled(false);
   }
 
-  function boot() {
-    try {
-      bind();
-      renderSettingsIdentity();
-      setStatus("Choose a screenshot to analyze", "");
-    } catch (e) {
-      try {
-        console.error("ApexScannerUI boot failed", e);
-      } catch (e2) {}
-    }
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-  else boot();
-
-  global.ApexScannerUI = { show: show, scan: scan, newScan: newScan, loadIdentity: loadIdentity };
+  global.ApexScannerUI = { scan: scan, state: state };
 })(typeof window !== "undefined" ? window : this);
