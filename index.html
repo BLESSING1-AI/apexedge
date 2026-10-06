@@ -43,8 +43,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
 .kpi{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .kpi-v{font-size:13px;font-weight:600;margin-top:2px}
 .signal-card{border:1px solid var(--border);border-radius:8px;background:linear-gradient(180deg,#141c27,#111822);padding:14px}
-.sc-drop{border:1px dashed var(--border);border-radius:8px;padding:28px 16px;text-align:center;background:#0c1219;cursor:pointer;transition:border-color .15s,background .15s}
-.sc-drop.active{border-color:var(--accent);background:rgba(45,212,168,.06)}
+.sc-drop{border:1px dashed var(--border);border-radius:8px;padding:28px 16px;text-align:center;background:#0c1219;cursor:pointer}
 .sc-drop img{max-height:280px;max-width:100%;margin:0 auto;border-radius:6px}
 .bottom-nav{display:none;position:fixed;left:0;right:0;bottom:0;z-index:55;background:#0c1118;border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom,0)}
 .bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:9px;font-weight:600;color:var(--muted);background:transparent;border:0;cursor:pointer}
@@ -152,16 +151,12 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
         <div id="daily-signals"></div>
       </div>
       <div id="view-scanner" class="view space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div><div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">Screenshot Scanner <span class="text-muted">· Premium</span></div></div>
-          <div class="text-xs" id="sc-status" style="color:var(--muted)"></div>
-        </div>
         <div class="grid lg:grid-cols-2 gap-3">
           <div class="space-y-3">
             <div id="sc-drop" class="sc-drop">
               <div id="sc-preview-empty">
                 <div class="text-sm font-semibold mb-1">Upload chart screenshot</div>
-                <div class="text-xs text-muted">Pick from Photos / Files</div>
+                <div class="text-xs text-muted">Photos / Files</div>
               </div>
               <img id="sc-preview" class="hidden" alt="Chart preview"/>
             </div>
@@ -172,8 +167,9 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
               <button type="button" class="btn" id="sc-btn-clear">Remove</button>
               <button type="button" class="btn" id="sc-btn-new">New Scan</button>
             </div>
-            <div id="sc-progress" class="hidden panel p-3 text-xs text-muted">Analyzing structure · liquidity…</div>
+            <div id="sc-progress" class="hidden panel p-3 text-xs text-muted">Analyzing…</div>
             <div id="sc-history" class="panel p-3"></div>
+            <div id="sc-status" class="text-xs text-muted"></div>
           </div>
           <div id="sc-result" class="space-y-3"></div>
         </div>
@@ -195,25 +191,26 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   <button type="button" data-view="harvest"><span>◆</span>Harvest</button>
   <button type="button" data-view="signals"><span>◎</span>Signals</button>
 </nav>
-<script src="/config/symbols.js?v=4110"></script>
-<script src="/price-action-engine.js?v=4110"></script>
-<script src="/entry-engine.js?v=4110"></script>
-<script src="/signal-lock.js?v=4110"></script>
-<script src="/order-types.js?v=4110"></script>
-<script src="/event-intelligence.js?v=4110"></script>
-<script src="/market-intelligence.js?v=4110"></script>
-<script src="/app.js?v=4110"></script>
-<script src="/terminal.js?v=4110"></script>
-<script src="/momentum-scalper.js?v=4110"></script>
-<script src="/momentum-scalper-ui.js?v=4110"></script>
-<script src="/event-trade.js?v=4110"></script>
-<script src="/harvest-lock.js?v=4110"></script>
-<script src="/event-harvest.js?v=4110"></script>
-<script src="/journal.js?v=4110"></script>
-<script src="/pwa.js?v=4110"></script>
-<script src="/notif-guard.js?v=4110"></script>
-<script src="/signals-live.js?v=4110"></script>
-<script src="/scanner-ui.js?v=4110"></script>
+<script src="/config/symbols.js?v=4120"></script>
+<script src="/price-action-engine.js?v=4120"></script>
+<script src="/entry-engine.js?v=4120"></script>
+<script src="/signal-lock.js?v=4120"></script>
+<script src="/order-types.js?v=4120"></script>
+<script src="/apex-boot.js?v=4120"></script>
+<script src="/event-intelligence.js?v=4120"></script>
+<script src="/market-intelligence.js?v=4120"></script>
+<script src="/app.js?v=4120"></script>
+<script src="/terminal.js?v=4120"></script>
+<script src="/momentum-scalper.js?v=4120"></script>
+<script src="/momentum-scalper-ui.js?v=4120"></script>
+<script src="/event-trade.js?v=4120"></script>
+<script src="/harvest-lock.js?v=4120"></script>
+<script src="/event-harvest.js?v=4120"></script>
+<script src="/journal.js?v=4120"></script>
+<script src="/pwa.js?v=4120"></script>
+<script src="/notif-guard.js?v=4120"></script>
+<script src="/signals-live.js?v=4120"></script>
+<script src="/scanner-ui.js?v=4120"></script>
 <script>
 (function(){
   function showView(name){
