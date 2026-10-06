@@ -413,8 +413,7 @@
       usageLine =
         " · " +
         data.usage.plan +
-        (data.usage.limit >= 0 ? " · " + data.usage.remaining + " left" : "") +
-        (data.usage.durable === false ? " · usage: dev counter" : "");
+        (data.usage.limit >= 0 ? " · " + data.usage.remaining + " left" : "");
     }
 
     var parts = [];
@@ -562,7 +561,7 @@
       '<div class="panel p-4 space-y-3">' +
       '<div class="text-[10px] uppercase font-semibold" style="color:var(--warn)">Premium</div>' +
       '<div class="text-xl font-bold">Screenshot Scanner</div>' +
-      '<p class="text-sm text-muted">Scanning requires Premium. Add your access code in Settings.</p>' +
+      '<p class="text-sm text-muted">Screenshot Scanner is a Premium feature. Add your access code under Settings.</p>' +
       '<button type="button" class="btn active" id="sc-open-settings">Open Settings</button></div>';
     var b = $("sc-open-settings");
     if (b) {
@@ -604,8 +603,7 @@
         body: JSON.stringify({
           imageBase64: dataUrl,
           email: id.email || "",
-          accessCode: id.accessCode || "",
-          adminSecret: id.adminSecret || ""
+          accessCode: id.accessCode || ""
         })
       });
       var data = await r.json().catch(function () {
@@ -712,30 +710,28 @@
     if (!host) return;
     var id = loadIdentity();
     host.innerHTML =
-      '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Access</div>' +
-      '<p class="text-[11px] text-muted mb-2">Premium requires a valid access code.</p>' +
+      '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Account</div>' +
+      '<p class="text-[11px] text-muted mb-3">Enter your email and Premium access code to unlock Scanner and advanced tools.</p>' +
       '<label class="block text-xs text-muted mb-1">Email</label>' +
       '<input id="ae-id-email" type="email" autocomplete="email" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
       escapeHtml(id.email || "") +
       '" placeholder="you@example.com"/>' +
       '<label class="block text-xs text-muted mb-1">Premium access code</label>' +
-      '<input id="ae-id-code" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
+      '<input id="ae-id-code" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-3" value="' +
       escapeHtml(id.accessCode || "") +
-      '" placeholder="Access code"/>' +
-      '<label class="block text-xs text-muted mb-1">Admin secret (dev only)</label>' +
-      '<input id="ae-id-admin" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
-      escapeHtml(id.adminSecret || "") +
-      '" placeholder="Admin secret"/>' +
-      '<button type="button" class="btn" id="ae-id-save">Save</button>';
+      '" placeholder="Your access code"/>' +
+      '<button type="button" class="btn active" id="ae-id-save">Save</button>' +
+      '<p class="text-[10px] text-muted mt-3">ApexEdge does not place trades. Analysis is guidance only.</p>';
     var save = $("ae-id-save");
     if (save) {
       save.onclick = function () {
+        var prev = loadIdentity();
         saveIdentity({
           email: (($("ae-id-email") && $("ae-id-email").value) || "").trim(),
           accessCode: (($("ae-id-code") && $("ae-id-code").value) || "").trim(),
-          adminSecret: (($("ae-id-admin") && $("ae-id-admin").value) || "").trim()
+          adminSecret: prev.adminSecret || ""
         });
-        setStatus("Access settings saved", "ok");
+        setStatus("Settings saved", "ok");
       };
     }
   }
