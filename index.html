@@ -191,26 +191,26 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   <button type="button" data-view="harvest"><span>◆</span>Harvest</button>
   <button type="button" data-view="signals"><span>◎</span>Signals</button>
 </nav>
-<script src="/config/symbols.js?v=4130"></script>
-<script src="/price-action-engine.js?v=4130"></script>
-<script src="/entry-engine.js?v=4130"></script>
-<script src="/signal-lock.js?v=4130"></script>
-<script src="/order-types.js?v=4130"></script>
-<script src="/apex-boot.js?v=4130"></script>
-<script src="/event-intelligence.js?v=4130"></script>
-<script src="/market-intelligence.js?v=4130"></script>
-<script src="/app.js?v=4130"></script>
-<script src="/terminal.js?v=4130"></script>
-<script src="/momentum-scalper.js?v=4130"></script>
-<script src="/momentum-scalper-ui.js?v=4130"></script>
-<script src="/event-trade.js?v=4130"></script>
-<script src="/harvest-lock.js?v=4130"></script>
-<script src="/event-harvest.js?v=4130"></script>
-<script src="/journal.js?v=4130"></script>
-<script src="/pwa.js?v=4130"></script>
-<script src="/notif-guard.js?v=4130"></script>
-<script src="/signals-live.js?v=4130"></script>
-<script src="/scanner-ui.js?v=4130"></script>
+<script src="/config/symbols.js?v=4140"></script>
+<script src="/price-action-engine.js?v=4140"></script>
+<script src="/entry-engine.js?v=4140"></script>
+<script src="/signal-lock.js?v=4140"></script>
+<script src="/order-types.js?v=4140"></script>
+<script src="/apex-boot.js?v=4140"></script>
+<script src="/event-intelligence.js?v=4140"></script>
+<script src="/market-intelligence.js?v=4140"></script>
+<script src="/app.js?v=4140"></script>
+<script src="/terminal.js?v=4140"></script>
+<script src="/momentum-scalper.js?v=4140"></script>
+<script src="/momentum-scalper-ui.js?v=4140"></script>
+<script src="/event-trade.js?v=4140"></script>
+<script src="/harvest-lock.js?v=4140"></script>
+<script src="/event-harvest.js?v=4140"></script>
+<script src="/journal.js?v=4140"></script>
+<script src="/pwa.js?v=4140"></script>
+<script src="/notif-guard.js?v=4140"></script>
+<script src="/signals-live.js?v=4140"></script>
+<script src="/scanner-ui.js?v=4140"></script>
 <script>
 (function(){
   function showView(name){
@@ -223,8 +223,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
       if(dv) b.classList.toggle('active', dv===name);
     });
     if(name==='harvest' && window.ApexEventHarvest){
-      var term=window.ApexTerminal && window.ApexTerminal.state;
-      window.ApexEventHarvest.run({symbol:term&&term.symbol,analysis:term&&term.analysis,candles:term&&term.candles,price:term&&term.quote&&term.quote.price});
+      try { window.ApexEventHarvest.run({}); } catch(e){}
     }
     if(name==='scalper' && window.ApexMomentumScalperUI){
       try { window.ApexMomentumScalperUI.refresh(); } catch(e){}
