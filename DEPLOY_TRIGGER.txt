@@ -1,3 +1,4 @@
-force-deploy-2026-10-02-wti-yahoo
-apexedge-live WTIUSD yahoo CL=F fallback
-TWELVE_DATA_API_KEYoil + yahoo backup
+force-deploy-2026-10-06-signin-gate
+apexedge-live
+sign-in gate + Google OAuth + owner premium
+commit: 6b27f302fb2f959d661298d3e7bc05a73a59e3b4
