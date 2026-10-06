@@ -1,6 +1,7 @@
 /**
  * ApexEdge Screenshot Scanner UI
  * After analysis, draws Entry / SL / TP and BUY/SELL on the chart image.
+ * Uses ApexAuth session token when available.
  */
 (function (global) {
   "use strict";
@@ -255,7 +256,6 @@
           canvas.height = h;
           var ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, w, h);
-
           var prices = levels.map(function (L) {
             return L.price;
           });
@@ -265,20 +265,16 @@
           pMin -= pad;
           pMax += pad;
           var range = pMax - pMin || 1;
-
           var topM = h * 0.08;
           var botM = h * 0.12;
           var leftM = w * 0.06;
           var rightM = w * 0.18;
           var chartH = h - topM - botM;
-
           function yFor(price) {
             return topM + ((pMax - price) / range) * chartH;
           }
-
           ctx.fillStyle = "rgba(10,14,20,0.72)";
           ctx.fillRect(w - rightM - 8, topM, rightM, Math.min(chartH, 28 + levels.length * 22));
-
           levels.forEach(function (L) {
             var y = yFor(L.price);
             if (y < topM || y > h - botM) return;
@@ -290,7 +286,6 @@
             ctx.lineTo(w - rightM, y);
             ctx.stroke();
             ctx.setLineDash([]);
-
             var tag = L.label + "  " + fmtNum(L.price);
             ctx.font = "bold " + Math.max(12, Math.round(w / 55)) + "px Inter, system-ui, sans-serif";
             var tw = ctx.measureText(tag).width + 12;
@@ -304,7 +299,6 @@
             ctx.textBaseline = "middle";
             ctx.fillText(tag, tx - tw + 6, y);
           });
-
           var sig = String(analysis.signal || "").toUpperCase();
           if (sig === "BUY" || sig === "SELL") {
             var badge = sig;
@@ -317,7 +311,6 @@
             ctx.textBaseline = "middle";
             ctx.fillText(badge, leftM + 14, topM + 8 + bh / 2);
           }
-
           ctx.font = Math.max(10, Math.round(w / 70)) + "px Inter, system-ui, sans-serif";
           ctx.fillStyle = "rgba(255,255,255,0.75)";
           ctx.fillText(
@@ -325,7 +318,6 @@
             leftM,
             h - botM / 2
           );
-
           resolve(canvas.toDataURL("image/png"));
         } catch (e) {
           resolve(null);
@@ -355,14 +347,12 @@
           : a.confidence === "LOW"
             ? "LOW CONVICTION"
             : "INSUFFICIENT";
-
     var struct = structureLines(a.structure);
     if (a.checks && a.checks.length) {
       a.checks.forEach(function (c) {
         struct.push("• " + c);
       });
     }
-
     var entryStr = "—";
     if (a.entry && (a.entry.min != null || a.entry.max != null)) {
       entryStr =
@@ -370,7 +360,6 @@
           ? fmtNum(a.entry.min) + " – " + fmtNum(a.entry.max)
           : fmtNum(a.entry.min != null ? a.entry.min : a.entry.max);
     }
-
     var tpsHtml = "";
     (a.takeProfit || []).forEach(function (t, i) {
       tpsHtml +=
@@ -380,7 +369,6 @@
         fmtNum(t) +
         "</div></div>";
     });
-
     var banners = "";
     if (a.screenshotOutdated) {
       banners +=
@@ -393,13 +381,7 @@
         '<div class="rounded-lg border p-3 text-sm" style="border-color:var(--warn);color:var(--warn)">HIGH-IMPACT NEWS RISK' +
         (a.newsNote ? " — " + escapeHtml(a.newsNote) : "") +
         "</div>";
-    } else if (a.newsRisk === "UNKNOWN") {
-      banners +=
-        '<div class="rounded-lg border border-border p-2 text-[11px] text-muted">News risk: UNKNOWN' +
-        (a.newsNote ? " — " + escapeHtml(a.newsNote) : "") +
-        "</div>";
     }
-
     var structHtml = struct.length
       ? struct
           .map(function (l) {
@@ -407,7 +389,6 @@
           })
           .join("")
       : '<div class="text-muted">No clear structure markers</div>';
-
     var usageLine = "";
     if (data.usage) {
       usageLine =
@@ -415,16 +396,21 @@
         data.usage.plan +
         (data.usage.limit >= 0 ? " · " + data.usage.remaining + " left" : "");
     }
-
+    var eng =
+      a.engine === "gemini"
+        ? " · Gemini"
+        : a.engine === "openai"
+          ? " · OpenAI"
+          : "";
     var parts = [];
     parts.push('<div class="signal-card space-y-3">');
-    parts.push('<div class="flex flex-wrap items-start justify-between gap-2">');
-    parts.push("<div>");
+    parts.push('<div class="flex flex-wrap items-start justify-between gap-2"><div>');
     parts.push(
       '<div class="kpi">' +
         escapeHtml(a.instrument || "—") +
         " · " +
         escapeHtml(a.timeframe || "—") +
+        eng +
         "</div>"
     );
     parts.push(
@@ -446,13 +432,7 @@
         '<div class="text-[11px] text-muted mt-1">' + escapeHtml(a.decisionNote) + "</div>"
       );
     }
-    parts.push("</div>");
-    parts.push(
-      '<div class="text-right text-xs text-muted">Quality<br/><span class="text-base font-bold" style="color:var(--text)">' +
-        escapeHtml(a.dataQuality || "—") +
-        "</span></div>"
-    );
-    parts.push("</div>");
+    parts.push("</div></div>");
     parts.push(banners);
     parts.push('<div class="grid sm:grid-cols-2 gap-2 text-xs">');
     parts.push('<div class="rounded border border-border p-3"><div class="kpi mb-1">Market structure</div>');
@@ -503,16 +483,13 @@
     parts.push(
       '<div id="sc-annotated-wrap" class="text-xs text-muted">Building annotated chart…</div>'
     );
-    parts.push("</div>");
-    parts.push("</div>");
+    parts.push("</div></div>");
     root.innerHTML = parts.join("");
-
     annotateChart(state.previewUrl, a).then(function (dataUrl) {
       var wrap = $("sc-annotated-wrap");
       if (!wrap) return;
       if (!dataUrl) {
-        wrap.textContent =
-          "Could not draw levels (need Entry / SL / TP from analysis).";
+        wrap.textContent = "Could not draw levels (need Entry / SL / TP from analysis).";
         return;
       }
       wrap.innerHTML =
@@ -561,7 +538,7 @@
       '<div class="panel p-4 space-y-3">' +
       '<div class="text-[10px] uppercase font-semibold" style="color:var(--warn)">Premium</div>' +
       '<div class="text-xl font-bold">Screenshot Scanner</div>' +
-      '<p class="text-sm text-muted">Screenshot Scanner is a Premium feature. Add your access code under Settings.</p>' +
+      '<p class="text-sm text-muted">Screenshot Scanner is a Premium feature. Sign in or add your access code under Settings.</p>' +
       '<button type="button" class="btn active" id="sc-open-settings">Open Settings</button></div>';
     var b = $("sc-open-settings");
     if (b) {
@@ -587,23 +564,30 @@
     setStatus("Analyzing chart…", "");
     var prog = $("sc-progress");
     if (prog) prog.classList.remove("hidden");
-
     try {
       var dataUrl = await fileToBase64(state.file);
+      var token =
+        (global.ApexAuth && global.ApexAuth.getAccessToken && global.ApexAuth.getAccessToken()) ||
+        "";
+      var authEmail =
+        (global.ApexAuth && global.ApexAuth.getEmail && global.ApexAuth.getEmail()) ||
+        id.email ||
+        "";
       var headers = {
         "Content-Type": "application/json",
-        "X-Apex-User-Email": id.email || "",
+        "X-Apex-User-Email": authEmail,
         "X-Apex-Access-Code": id.accessCode || ""
       };
       if (id.adminSecret) headers["X-Apex-Admin-Secret"] = id.adminSecret;
-
+      if (token) headers["Authorization"] = "Bearer " + token;
       var r = await fetch("/api/scanner", {
         method: "POST",
         headers: headers,
         body: JSON.stringify({
           imageBase64: dataUrl,
-          email: id.email || "",
-          accessCode: id.accessCode || ""
+          email: authEmail,
+          accessCode: id.accessCode || "",
+          sessionToken: token
         })
       });
       var data = await r.json().catch(function () {
@@ -706,30 +690,29 @@
   }
 
   function renderSettingsIdentity() {
+    /* Settings account UI is owned by auth-ui.js when present */
+    if (global.ApexAuth && global.ApexAuth.render) {
+      global.ApexAuth.render();
+      return;
+    }
     var host = $("settings-identity");
     if (!host) return;
     var id = loadIdentity();
     host.innerHTML =
-      '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Account</div>' +
-      '<p class="text-[11px] text-muted mb-3">Enter your email and Premium access code to unlock Scanner and advanced tools.</p>' +
-      '<label class="block text-xs text-muted mb-1">Email</label>' +
-      '<input id="ae-id-email" type="email" autocomplete="email" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
-      escapeHtml(id.email || "") +
-      '" placeholder="you@example.com"/>' +
+      '<div class="text-[10px] uppercase font-semibold mb-2" style="color:var(--accent)">Premium</div>' +
+      '<p class="text-[11px] text-muted mb-2">Access code unlocks Scanner.</p>' +
       '<label class="block text-xs text-muted mb-1">Premium access code</label>' +
-      '<input id="ae-id-code" type="password" autocomplete="off" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-3" value="' +
+      '<input id="ae-id-code" type="password" class="w-full rounded border border-border bg-transparent px-3 py-2 text-sm mb-2" value="' +
       escapeHtml(id.accessCode || "") +
       '" placeholder="Your access code"/>' +
-      '<button type="button" class="btn active" id="ae-id-save">Save</button>' +
-      '<p class="text-[10px] text-muted mt-3">ApexEdge does not place trades. Analysis is guidance only.</p>';
+      '<button type="button" class="btn active" id="ae-id-save">Save</button>';
     var save = $("ae-id-save");
     if (save) {
       save.onclick = function () {
-        var prev = loadIdentity();
         saveIdentity({
-          email: (($("ae-id-email") && $("ae-id-email").value) || "").trim(),
+          email: id.email || "",
           accessCode: (($("ae-id-code") && $("ae-id-code").value) || "").trim(),
-          adminSecret: prev.adminSecret || ""
+          adminSecret: id.adminSecret || ""
         });
         setStatus("Settings saved", "ok");
       };
@@ -757,8 +740,10 @@
   function start() {
     bind();
     renderHistory();
-    renderSettingsIdentity();
     setScanEnabled(false);
+    if (!(global.ApexAuth && global.ApexAuth.render)) {
+      renderSettingsIdentity();
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
