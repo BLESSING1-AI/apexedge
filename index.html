@@ -50,7 +50,6 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
 .bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:9px;font-weight:600;color:var(--muted);background:transparent;border:0;cursor:pointer}
 .bottom-nav button.active{color:var(--accent)}
 .hidden{display:none!important}
-input[type=email],input[type=password],input[type=text]{color:var(--text)}
 @media(max-width:900px){.app-shell{grid-template-columns:1fr}.side-nav{display:none}.bottom-nav{display:flex}.workspace{padding:10px 10px 80px}#ae-chart{min-height:240px;height:min(42vh,360px)}.topbar{padding:8px 10px;flex-wrap:wrap}}
 </style>
 </head>
@@ -63,7 +62,7 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
     </div>
     <button type="button" class="nav-btn active" data-view="terminal">▣ Terminal</button>
     <button type="button" class="nav-btn" data-view="scanner">◉ Scanner</button>
-    <button type="button" class="nav-btn" data-view="scalper">⚡ Momentum</button>
+    <button type="button" class="nav-btn" data-view="scalper">⚡ Scalping</button>
     <button type="button" class="nav-btn" data-view="harvest">◆ Harvest</button>
     <button type="button" class="nav-btn" data-view="events">◉ News</button>
     <button type="button" class="nav-btn" data-view="signals">◎ Signals</button>
@@ -192,29 +191,29 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
 <nav class="bottom-nav" aria-label="Mobile">
   <button type="button" data-view="terminal" class="active"><span>▣</span>Terminal</button>
   <button type="button" data-view="scanner"><span>◉</span>Scanner</button>
-  <button type="button" data-view="scalper"><span>⚡</span>Mom</button>
+  <button type="button" data-view="scalper"><span>⚡</span>Scalp</button>
   <button type="button" data-view="harvest"><span>◆</span>Harvest</button>
   <button type="button" data-view="signals"><span>◎</span>Signals</button>
 </nav>
-<script src="/config/symbols.js?v=4100"></script>
-<script src="/price-action-engine.js?v=4100"></script>
-<script src="/entry-engine.js?v=4100"></script>
-<script src="/signal-lock.js?v=4100"></script>
-<script src="/order-types.js?v=4100"></script>
-<script src="/event-intelligence.js?v=4100"></script>
-<script src="/market-intelligence.js?v=4100"></script>
-<script src="/app.js?v=4100"></script>
-<script src="/terminal.js?v=4100"></script>
-<script src="/momentum-scalper.js?v=4100"></script>
-<script src="/momentum-scalper-ui.js?v=4100"></script>
-<script src="/event-trade.js?v=4100"></script>
-<script src="/harvest-lock.js?v=4100"></script>
-<script src="/event-harvest.js?v=4100"></script>
-<script src="/journal.js?v=4100"></script>
-<script src="/pwa.js?v=4100"></script>
-<script src="/notif-guard.js?v=4100"></script>
-<script src="/signals-live.js?v=4100"></script>
-<script src="/scanner-ui.js?v=4100"></script>
+<script src="/config/symbols.js?v=4110"></script>
+<script src="/price-action-engine.js?v=4110"></script>
+<script src="/entry-engine.js?v=4110"></script>
+<script src="/signal-lock.js?v=4110"></script>
+<script src="/order-types.js?v=4110"></script>
+<script src="/event-intelligence.js?v=4110"></script>
+<script src="/market-intelligence.js?v=4110"></script>
+<script src="/app.js?v=4110"></script>
+<script src="/terminal.js?v=4110"></script>
+<script src="/momentum-scalper.js?v=4110"></script>
+<script src="/momentum-scalper-ui.js?v=4110"></script>
+<script src="/event-trade.js?v=4110"></script>
+<script src="/harvest-lock.js?v=4110"></script>
+<script src="/event-harvest.js?v=4110"></script>
+<script src="/journal.js?v=4110"></script>
+<script src="/pwa.js?v=4110"></script>
+<script src="/notif-guard.js?v=4110"></script>
+<script src="/signals-live.js?v=4110"></script>
+<script src="/scanner-ui.js?v=4110"></script>
 <script>
 (function(){
   function showView(name){
@@ -229,6 +228,9 @@ input[type=email],input[type=password],input[type=text]{color:var(--text)}
     if(name==='harvest' && window.ApexEventHarvest){
       var term=window.ApexTerminal && window.ApexTerminal.state;
       window.ApexEventHarvest.run({symbol:term&&term.symbol,analysis:term&&term.analysis,candles:term&&term.candles,price:term&&term.quote&&term.quote.price});
+    }
+    if(name==='scalper' && window.ApexMomentumScalperUI){
+      try { window.ApexMomentumScalperUI.refresh(); } catch(e){}
     }
   }
   document.querySelectorAll('[data-view]').forEach(function(b){
