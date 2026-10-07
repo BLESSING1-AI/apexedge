@@ -1,5 +1,5 @@
 /**
- * ApexEdge Terminal — chart + price-action engine
+ * ApexEdge Terminal — chart + price-action engine + Gemini Why
  */
 (function () {
   var SUPPORTED = window.APEX_SYMBOL_IDS || ["XAUUSD", "BTCUSD"];
@@ -15,7 +15,8 @@
     pollTimer: null,
     ohlcTimer: null,
     priceLines: [],
-    overlays: { levels: true }
+    overlays: { levels: true },
+    whyLoading: false
   };
   var htfCache = { symbol: null, candles: null, at: 0 };
 
@@ -40,7 +41,9 @@
   function clearPriceLines() {
     if (!state.series) return;
     (state.priceLines || []).forEach(function (pl) {
-      try { state.series.removePriceLine(pl); } catch (e) {}
+      try {
+        state.series.removePriceLine(pl);
+      } catch (e) {}
     });
     state.priceLines = [];
   }
@@ -53,7 +56,9 @@
     function add(price, color, title) {
       if (price == null || !isFinite(Number(price))) return;
       try {
-        state.priceLines.push(state.series.createPriceLine({ price: Number(price), color: color, lineWidth: 1, title: title }));
+        state.priceLines.push(
+          state.series.createPriceLine({ price: Number(price), color: color, lineWidth: 1, title: title })
+        );
       } catch (e) {}
     }
     add(a.entry, "#22c55e", "Entry");
@@ -106,7 +111,9 @@
     if (conf) {
       var lines = a.confirms || [];
       conf.innerHTML = lines.length
-        ? lines.map(function (x) { return "<div class='confirm-ok'>✓ " + x + "</div>"; }).join("")
+        ? lines.map(function (x) {
+            return "<div class='confirm-ok'>✓ " + x + "</div>";
+          }).join("")
         : "<div class=\"text-muted text-xs\">No confirmations yet</div>";
     }
   }
@@ -140,21 +147,27 @@
       crosshair: { mode: 0 }
     });
     state.series = state.chart.addCandlestickSeries({
-      upColor: "#22c55e", downColor: "#ef4444",
-      borderUpColor: "#22c55e", borderDownColor: "#ef4444",
-      wickUpColor: "#22c55e", wickDownColor: "#ef4444"
+      upColor: "#22c55e",
+      downColor: "#ef4444",
+      borderUpColor: "#22c55e",
+      borderDownColor: "#ef4444",
+      wickUpColor: "#22c55e",
+      wickDownColor: "#ef4444"
     });
     window.addEventListener("resize", function () {
-      if (state.chart && el) state.chart.applyOptions({ width: el.clientWidth, height: el.clientHeight });
+      if (state.chart && el)
+        state.chart.applyOptions({ width: el.clientWidth, height: el.clientHeight });
     });
   }
 
   function applyCandles(candles) {
     state.candles = candles;
     if (state.series) {
-      state.series.setData(candles.map(function (c) {
-        return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close };
-      }));
+      state.series.setData(
+        candles.map(function (c) {
+          return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close };
+        })
+      );
       state.chart.timeScale().fitContent();
     }
     state.analysis = runEngine(candles, state.quote);
@@ -171,7 +184,14 @@
       last.close = quote.price;
       if (quote.price > last.high) last.high = quote.price;
       if (quote.price < last.low) last.low = quote.price;
-      if (state.series) state.series.update({ time: last.time, open: last.open, high: last.high, low: last.low, close: last.close });
+      if (state.series)
+        state.series.update({
+          time: last.time,
+          open: last.open,
+          high: last.high,
+          low: last.low,
+          close: last.close
+        });
     }
     state.analysis = runEngine(state.candles, state.quote);
     renderPanels();
@@ -209,14 +229,18 @@
       } catch (e) {}
     }
     if (window.ApexBoot && window.ApexBoot.runHarvest) {
-      try { window.ApexBoot.runHarvest(); } catch (e2) {}
+      try {
+        window.ApexBoot.runHarvest();
+      } catch (e2) {}
     }
   }
 
   async function loadHtf() {
     try {
       var tf = state.symbol === "BTCUSD" ? "H1" : "H4";
-      var r = await fetch("/api/ohlc?symbol=" + encodeURIComponent(state.symbol) + "&tf=" + tf + "&_=" + Date.now());
+      var r = await fetch(
+        "/api/ohlc?symbol=" + encodeURIComponent(state.symbol) + "&tf=" + tf + "&_=" + Date.now()
+      );
       var data = await r.json();
       if (data.ok && data.candles && data.candles.length) {
         htfCache = { symbol: state.symbol, candles: data.candles, at: Date.now() };
@@ -232,7 +256,14 @@
   async function loadOHLC() {
     setFeedStatus(false, "Loading…");
     try {
-      var r = await fetch("/api/ohlc?symbol=" + encodeURIComponent(state.symbol) + "&tf=" + encodeURIComponent(state.tf) + "&_=" + Date.now());
+      var r = await fetch(
+        "/api/ohlc?symbol=" +
+          encodeURIComponent(state.symbol) +
+          "&tf=" +
+          encodeURIComponent(state.tf) +
+          "&_=" +
+          Date.now()
+      );
       var data = await r.json();
       if (!data.ok || !data.candles || !data.candles.length) {
         setFeedStatus(false, data.error || "No candles");
@@ -255,24 +286,118 @@
     } catch (e) {}
   }
 
-  function showWhy() {
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&")
+      .replace(/</g, "<")
+      .replace(/>/g, ">");
+  }
+
+  async function showWhy() {
     var a = state.analysis;
     var box = $("why-box");
     if (!box) return;
-    if (!a) { box.innerHTML = "<p>No analysis yet.</p>"; box.classList.remove("hidden"); return; }
-    var title = a.status && String(a.status).indexOf("NO TRADE") >= 0 ? "WHY NO TRADE?" : "WHY " + (a.bias === "NEUTRAL" ? "WAIT" : a.bias) + "?";
-    var inv = a.invalidation ? "<p class='text-sm mt-2'><strong>Invalidation:</strong> " + a.invalidation + "</p>" : "";
-    var orderBit = "";
-    if (a.orderType && a.orderType !== "NONE") {
-      orderBit = "<p class='text-sm mt-2'><strong>Order:</strong> " + a.orderType + (a.orderPrice != null ? " @ " + Number(a.orderPrice).toFixed(2) : "") + "</p>";
+    if (!a) {
+      box.innerHTML = "<p>No analysis yet.</p>";
+      box.classList.remove("hidden");
+      return;
     }
-    box.innerHTML =
-      "<h4 class='font-semibold mb-1'>" + title + "</h4>" +
-      "<div class='text-[10px] text-muted mb-1'>Score " + a.score + "/100 · Grade " + (a.grade || "—") + " · " + (a.model || "no model") + "</div>" +
-      "<ul class='list-none space-y-1'>" + (a.why || []).map(function (w) { return "<li class='text-sm'>• " + w + "</li>"; }).join("") + "</ul>" +
-      inv + orderBit +
-      "<p class='text-muted text-xs mt-2'>Price-action guidance only — not auto-trading.</p>";
+    var title =
+      a.status && String(a.status).indexOf("NO TRADE") >= 0
+        ? "WHY NO TRADE?"
+        : "WHY " + (a.bias === "NEUTRAL" ? "WAIT" : a.bias) + "?";
+    var inv = a.invalidation
+      ? "<p style='margin-top:8px'><strong>Invalidation:</strong> " + escapeHtml(a.invalidation) + "</p>"
+      : "";
+    var paList =
+      "<ul style='list-style:none;padding:0;margin:8px 0'>" +
+      (a.why || [])
+        .map(function (w) {
+          return "<li style='margin:4px 0'>• " + escapeHtml(w) + "</li>";
+        })
+        .join("") +
+      "</ul>";
+
     box.classList.remove("hidden");
+    box.innerHTML =
+      "<div style='font-weight:700;margin-bottom:6px'>" +
+      escapeHtml(title) +
+      "</div>" +
+      "<div style='font-size:11px;color:var(--muted);margin-bottom:8px'>Score " +
+      (a.score != null ? a.score : "—") +
+      "/100 · " +
+      escapeHtml(a.grade || "—") +
+      " · " +
+      escapeHtml(a.model || a.strategy || "price action") +
+      "</div>" +
+      "<div style='font-size:11px;font-weight:700;color:var(--accent);margin-bottom:4px'>PRICE ACTION</div>" +
+      paList +
+      inv +
+      "<div id='gemini-why' style='margin-top:12px;padding-top:12px;border-top:1px solid var(--border)'>" +
+      "<div style='font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px'>GEMINI ANALYSIS</div>" +
+      "<div style='color:var(--muted)'>Asking Gemini…</div></div>";
+
+    if (state.whyLoading) return;
+    state.whyLoading = true;
+    try {
+      var r = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          task: "explain_setup",
+          context: {
+            symbol: state.symbol,
+            bias: a.bias,
+            status: a.status,
+            score: a.score,
+            grade: a.grade,
+            strategy: a.strategy || a.model,
+            entry: a.entry,
+            sl: a.sl,
+            tp1: a.tp1,
+            tp2: a.tp2,
+            rr: a.rr,
+            entrySource: a.entrySource,
+            slSource: a.slSource,
+            tpSource: a.tpSource,
+            structure: a.structure,
+            liquidity: a.liquidity,
+            momentum: a.momentum,
+            why: a.why,
+            invalidation: a.invalidation
+          }
+        })
+      });
+      var data = await r.json();
+      var gem = $("gemini-why");
+      if (!gem) return;
+      if (data && data.ok && data.reply) {
+        var badge =
+          data.provider === "gemini"
+            ? "GEMINI · " + escapeHtml(data.model || "")
+            : "LOCAL ASSIST" +
+              (data.note ? " (" + escapeHtml(data.note) + ")" : "");
+        gem.innerHTML =
+          "<div style='font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px'>" +
+          badge +
+          "</div>" +
+          "<p style='line-height:1.5;margin:0'>" +
+          escapeHtml(data.reply) +
+          "</p>" +
+          "<p style='font-size:11px;color:var(--muted);margin:10px 0 0'>Guidance only — not a guarantee.</p>";
+      } else {
+        gem.innerHTML =
+          "<div style='font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px'>GEMINI</div>" +
+          "<p style='color:var(--muted);margin:0'>Could not load Gemini. Add GEMINI_API_KEY in Vercel env.</p>";
+      }
+    } catch (e) {
+      var gem2 = $("gemini-why");
+      if (gem2)
+        gem2.innerHTML =
+          "<div style='font-size:11px;font-weight:700;color:var(--accent)'>GEMINI</div>" +
+          "<p style='color:var(--muted)'>Request failed. Check network / API key.</p>";
+    }
+    state.whyLoading = false;
   }
 
   function switchSymbol(sym) {
@@ -305,15 +430,23 @@
     state.ohlcTimer = setInterval(loadOHLC, 60000);
     document.querySelectorAll(".sym-btn").forEach(function (b) {
       if (b.classList.contains("ms-sym-btn")) return;
-      b.addEventListener("click", function () { switchSymbol(b.getAttribute("data-sym")); });
+      b.addEventListener("click", function () {
+        switchSymbol(b.getAttribute("data-sym"));
+      });
     });
     document.querySelectorAll(".tf-btn").forEach(function (b) {
       if (b.getAttribute("data-tf")) {
-        b.addEventListener("click", function () { switchTf(b.getAttribute("data-tf")); });
+        b.addEventListener("click", function () {
+          switchTf(b.getAttribute("data-tf"));
+        });
       }
     });
     if ($("btn-why")) $("btn-why").addEventListener("click", showWhy);
-    if ($("btn-refresh-chart")) $("btn-refresh-chart").addEventListener("click", function () { loadOHLC(); loadQuote(); });
+    if ($("btn-refresh-chart"))
+      $("btn-refresh-chart").addEventListener("click", function () {
+        loadOHLC();
+        loadQuote();
+      });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
