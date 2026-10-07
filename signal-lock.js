@@ -1,19 +1,19 @@
 /**
- * ApexEdge Signal Lock — stops flip-flop / disappearing setups
- * Locks BUY/SELL until SL hit, max hold, or strong opposite confirmation.
+ * ApexEdge Signal Lock — freeze BUY/SELL and Entry/SL/TP numbers
+ * Once locked, levels stay fixed until SL hit or strong opposite flip.
  */
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "apexedge_pa_locks_v2";
+  var STORAGE_KEY = "apexedge_pa_locks_v3";
   var LOCKS = {};
   var CFG = {
-    minHoldMs: 8 * 60 * 1000,
-    maxHoldMs: 90 * 60 * 1000,
-    flipScoreGap: 15,
-    minFlipScore: 78,
-    maintainScore: 40,
-    minLockScore: 58
+    minHoldMs: 20 * 60 * 1000, // 20 min before any flip allowed
+    maxHoldMs: 4 * 60 * 60 * 1000, // 4 hours max lock
+    flipScoreGap: 20,
+    minFlipScore: 85,
+    maintainScore: 30,
+    minLockScore: 30 // lock earlier so numbers stop jumping
   };
 
   try {
@@ -33,28 +33,14 @@
     return String(symbol || "XAUUSD") + "|" + String(tf || "H1");
   }
 
-  /** Match PA statuses: A+ SETUP, A SETUP, B SETUP, SIGNAL, WATCH, etc. */
-  function isTradeStatus(st) {
-    st = String(st || "").toUpperCase();
-    if (!st || st.indexOf("NO TRADE") >= 0 || st.indexOf("NO DATA") >= 0) return false;
-    if (st.indexOf("SETUP") >= 0) return true;
-    if (st.indexOf("SIGNAL") >= 0) return true;
-    if (st.indexOf("HIGH CONVICTION") >= 0) return true;
-    if (st.indexOf("ENTRY") >= 0) return true;
-    if (st.indexOf("WATCH") >= 0) return true;
-    return false;
+  function isTradeBias(b) {
+    b = String(b || "").toUpperCase();
+    return b === "BUY" || b === "SELL";
   }
 
-  function isHardTradeStatus(st) {
+  function isNoTrade(st) {
     st = String(st || "").toUpperCase();
-    if (st.indexOf("NO TRADE") >= 0) return false;
-    if (st.indexOf("WATCH") >= 0) return false;
-    return (
-      st.indexOf("SETUP") >= 0 ||
-      st.indexOf("SIGNAL") >= 0 ||
-      st.indexOf("HIGH") >= 0 ||
-      st.indexOf("ENTRY CONFIRMED") >= 0
-    );
+    return st.indexOf("NO TRADE") >= 0 || st.indexOf("NO DATA") >= 0;
   }
 
   function invalidated(lock, price) {
@@ -86,6 +72,37 @@
     };
   }
 
+  function restore(fresh, prev) {
+    // Force frozen numbers — never let live engine overwrite while locked
+    fresh.bias = prev.bias;
+    fresh.entry = prev.entry;
+    fresh.sl = prev.sl;
+    fresh.tp1 = prev.tp1;
+    fresh.tp2 = prev.tp2;
+    if (prev.tp3 != null) fresh.tp3 = prev.tp3;
+    if (prev.rr != null) fresh.rr = prev.rr;
+    if (prev.strategy) fresh.strategy = prev.strategy;
+    if (prev.model) fresh.model = prev.model;
+    if (prev.grade) fresh.grade = prev.grade;
+    if (prev.invalidation) fresh.invalidation = prev.invalidation;
+    if (prev.orderType) fresh.orderType = prev.orderType;
+    if (prev.orderPrice != null) fresh.orderPrice = prev.orderPrice;
+    if (prev.orderInstruction) fresh.orderInstruction = prev.orderInstruction;
+    if (prev.status && !isNoTrade(prev.status)) fresh.status = prev.status;
+    if (prev.score != null) fresh.score = Math.max(fresh.score || 0, prev.score || 0);
+    if (!fresh.confirms) fresh.confirms = [];
+    if (fresh.confirms.indexOf("LOCKED") < 0) fresh.confirms = ["LOCKED"].concat(fresh.confirms);
+    if (!fresh.why) fresh.why = [];
+    if (fresh.why.indexOf("Levels locked — not changing") < 0) {
+      fresh.why = ["Levels locked — not changing"].concat(fresh.why);
+    }
+    fresh.lockState = "LOCKED";
+    var age = Date.now() - (prev.lockedAt || Date.now());
+    fresh.lockNote =
+      "Locked " + prev.bias + " · Entry " + prev.entry + " · " + Math.round(age / 60000) + "m held";
+    return fresh;
+  }
+
   function applyLock(fresh, opts) {
     opts = opts || {};
     if (!fresh) return fresh;
@@ -99,116 +116,79 @@
 
     var prev = LOCKS[k] || null;
 
+    // Clear if stop hit
     if (prev && invalidated(prev, price)) {
       delete LOCKS[k];
       persist();
       prev = null;
       fresh.lockState = "INVALIDATED";
-      fresh.lockNote = "Prior setup hit SL / invalidation — lock cleared";
+      fresh.lockNote = "Stop hit — lock cleared";
     }
+    // Clear if max age
     if (prev && now - prev.lockedAt > CFG.maxHoldMs) {
       delete LOCKS[k];
       persist();
       prev = null;
     }
 
+    // Can start a lock with any directional setup that has levels
     var canLock =
-      (fresh.bias === "BUY" || fresh.bias === "SELL") &&
-      isHardTradeStatus(fresh.status) &&
+      isTradeBias(fresh.bias) &&
+      !isNoTrade(fresh.status) &&
       (fresh.score || 0) >= CFG.minLockScore &&
       fresh.entry != null &&
       fresh.sl != null;
+
+    // Also lock pure BUY/SELL with levels even if status is soft
+    if (
+      !canLock &&
+      isTradeBias(fresh.bias) &&
+      fresh.entry != null &&
+      fresh.sl != null &&
+      (fresh.tp1 != null || fresh.tp2 != null)
+    ) {
+      canLock = true;
+    }
 
     if (!prev) {
       if (canLock) {
         LOCKS[k] = snapshot(fresh);
         persist();
-        fresh.lockState = "LOCKED";
-        fresh.lockNote = "Setup locked — holds until SL or strong opposite";
-        if (!fresh.confirms) fresh.confirms = [];
-        if (fresh.confirms.indexOf("LOCK ACTIVE") < 0) fresh.confirms = fresh.confirms.concat(["LOCK ACTIVE"]);
-        if (!fresh.why) fresh.why = [];
-        if (fresh.why.indexOf("Signal locked (anti-flip)") < 0)
-          fresh.why = ["Signal locked (anti-flip)"].concat(fresh.why);
-      } else {
-        fresh.lockState = "OPEN";
-        fresh.lockNote = "No hard lock yet";
+        return restore(fresh, LOCKS[k]);
       }
+      fresh.lockState = "OPEN";
+      fresh.lockNote = "Waiting for clear levels to lock";
       return fresh;
     }
 
     var age = now - prev.lockedAt;
-    var opposite =
-      (fresh.bias === "BUY" || fresh.bias === "SELL") && fresh.bias !== prev.bias;
+    var opposite = isTradeBias(fresh.bias) && fresh.bias !== prev.bias;
     var strongFlip =
       opposite &&
-      isHardTradeStatus(fresh.status) &&
       (fresh.score || 0) >= CFG.minFlipScore &&
       (fresh.score || 0) >= (prev.score || 0) + CFG.flipScoreGap &&
-      age >= CFG.minHoldMs;
+      age >= CFG.minHoldMs &&
+      fresh.entry != null &&
+      fresh.sl != null;
 
     if (strongFlip) {
       LOCKS[k] = snapshot(fresh);
       persist();
       fresh.lockState = "FLIPPED";
-      fresh.lockNote = "Lock flipped on strong opposite confirmation";
-      if (!fresh.confirms) fresh.confirms = [];
-      if (fresh.confirms.indexOf("LOCK ACTIVE") < 0) fresh.confirms = fresh.confirms.concat(["LOCK ACTIVE"]);
-      return fresh;
+      fresh.lockNote = "Flipped after strong opposite confirmation";
+      return restore(fresh, LOCKS[k]);
     }
 
-    /* Keep locked levels stable — only improve score / keep same bias */
-    if (fresh.bias === prev.bias && (fresh.score || 0) >= (prev.score || 0)) {
-      prev.score = Math.max(prev.score || 0, fresh.score || 0);
-      if (fresh.grade) prev.grade = fresh.grade;
-      if (isHardTradeStatus(fresh.status)) prev.status = fresh.status;
-    }
-
-    /* Restore locked trade fields so UI does not go blank */
-    fresh.bias = prev.bias;
-    fresh.entry = prev.entry;
-    fresh.sl = prev.sl;
-    fresh.tp1 = prev.tp1;
-    fresh.tp2 = prev.tp2;
-    if (prev.tp3 != null) fresh.tp3 = prev.tp3;
-    fresh.rr = prev.rr;
-    if (prev.strategy) fresh.strategy = prev.strategy;
-    if (prev.model) fresh.model = prev.model;
-    if (prev.grade) fresh.grade = prev.grade;
-    if (prev.invalidation) fresh.invalidation = prev.invalidation;
-    if (prev.orderType) fresh.orderType = prev.orderType;
-    if (prev.orderPrice != null) fresh.orderPrice = prev.orderPrice;
-    if (prev.orderInstruction) fresh.orderInstruction = prev.orderInstruction;
-
-    /* Never collapse a locked setup to NO TRADE / NEUTRAL mid-hold */
-    if (!isTradeStatus(fresh.status) || (fresh.score || 0) < CFG.maintainScore) {
-      fresh.status =
-        prev.status && String(prev.status).toUpperCase().indexOf("NO TRADE") < 0
-          ? prev.status
-          : "B SETUP";
-      fresh.score = Math.max(fresh.score || 0, Math.min(prev.score || 0, 68));
-      if (fresh.bias === "NEUTRAL") fresh.bias = prev.bias;
-    }
-
-    if (!fresh.confirms) fresh.confirms = [];
-    if (fresh.confirms.indexOf("LOCK ACTIVE") < 0) fresh.confirms = fresh.confirms.concat(["LOCK ACTIVE"]);
-    if (!fresh.why) fresh.why = [];
-    if (fresh.why.indexOf("Signal locked (anti-flip)") < 0) {
-      fresh.why = ["Signal locked (anti-flip)"].concat(fresh.why);
-    }
-    fresh.lockState = "LOCKED";
-    fresh.lockNote =
-      "Locked " + prev.bias + " · " + Math.round(age / 1000) + "s · until SL or strong opposite";
-    LOCKS[k] = prev;
-    persist();
-    return fresh;
+    // ALWAYS restore locked numbers — this is the key anti-jump behavior
+    return restore(fresh, prev);
   }
 
   function wrap() {
     var eng = global.ApexEntryEngine;
-    if (!eng || eng.__signalLocked) return;
+    if (!eng || eng.__signalLockedV3) return;
     if (typeof eng.analyze !== "function") return;
-    var raw = eng.analyze;
+    // Avoid double-wrap: if already wrapped by v2, use analyzeRaw if present
+    var raw = eng.analyzeRaw || eng.analyze;
     eng.analyzeRaw = function (opts) {
       return raw.call(eng, opts);
     };
@@ -220,6 +200,7 @@
       delete LOCKS[key(symbol, tf)];
       persist();
     };
+    eng.__signalLockedV3 = true;
     eng.__signalLocked = true;
   }
 
