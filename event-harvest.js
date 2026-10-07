@@ -1,10 +1,10 @@
 /**
- * ApexEdge News — simple event signals people can understand
- * Shows: event, countdown, BUY/SELL, entry, SL, TP
+ * ApexEdge News — specific first-move direction + orders to place
+ * Clean, actionable: BUY/SELL, order type, entry, SL, TP
  */
 (function (global) {
   "use strict";
-  var state = { lastPlan: null, timer: null, calAt: 0 };
+  var state = { lastPlan: null, timer: null, calAt: 0, lockedDir: null, lockedAt: 0 };
 
   function $(id) {
     return document.getElementById(id);
@@ -113,6 +113,15 @@
       if (/\bBUY\b/.test(t)) return "BUY";
       if (/\bSELL\b/.test(t)) return "SELL";
     }
+    // candle lean
+    var candles = term && term.candles;
+    if (candles && candles.length >= 12) {
+      var n = candles.length;
+      var a0 = Number(candles[n - 10].close);
+      var a1 = Number(candles[n - 1].close);
+      if (a1 > a0 * 1.001) return "BUY";
+      if (a1 < a0 * 0.999) return "SELL";
+    }
     return null;
   }
 
@@ -120,10 +129,10 @@
     var term = global.ApexTerminal && global.ApexTerminal.state;
     var a = (term && term.analysis) || {};
     return {
-      entry: a.entry != null ? a.entry : null,
-      sl: a.sl != null ? a.sl : null,
-      tp1: a.tp1 != null ? a.tp1 : null,
-      tp2: a.tp2 != null ? a.tp2 : null,
+      entry: a.entry != null ? Number(a.entry) : null,
+      sl: a.sl != null ? Number(a.sl) : null,
+      tp1: a.tp1 != null ? Number(a.tp1) : null,
+      tp2: a.tp2 != null ? Number(a.tp2) : null,
       score: a.score != null ? a.score : null
     };
   }
@@ -142,9 +151,137 @@
     if (!post.length) post = candles.slice(-4);
     var openRef = pre ? Number(pre.close) : Number(post[0].open);
     var last = price != null ? Number(price) : Number(post[post.length - 1].close);
+    var hi = -Infinity,
+      lo = Infinity;
+    for (var j = 0; j < post.length; j++) {
+      if (post[j].high > hi) hi = post[j].high;
+      if (post[j].low < lo) lo = post[j].low;
+    }
+    var up = hi - openRef;
+    var dn = openRef - lo;
     var net = last - openRef;
-    if (Math.abs(net) < openRef * 0.0003) return null;
-    return net > 0 ? "BUY" : "SELL";
+    if (Math.abs(net) < openRef * 0.00025 && up < openRef * 0.0004 && dn < openRef * 0.0004)
+      return null;
+    if (net > 0 && up >= dn * 0.65) return "BUY";
+    if (net < 0 && dn >= up * 0.65) return "SELL";
+    if (up > dn * 1.15) return "BUY";
+    if (dn > up * 1.15) return "SELL";
+    return net > 0 ? "BUY" : net < 0 ? "SELL" : null;
+  }
+
+  /** Build concrete order advice people can place on a broker */
+  function buildOrders(dir, price, levels, phase) {
+    if (dir !== "BUY" && dir !== "SELL") {
+      return {
+        firstMove: "WAIT",
+        orderType: "—",
+        how: "Wait for a clear BUY or SELL direction",
+        entry: null,
+        sl: null,
+        tp1: null,
+        tp2: null
+      };
+    }
+
+    var entry = levels.entry;
+    var sl = levels.sl;
+    var tp1 = levels.tp1;
+    var tp2 = levels.tp2;
+    var px = price != null ? Number(price) : null;
+
+    // Sensible defaults from price if PA levels missing
+    if (px != null && !isNaN(px)) {
+      var pad = px * 0.0008; // ~8 pips on gold-ish scale; works as relative
+      if (dir === "BUY") {
+        if (entry == null) entry = px;
+        if (sl == null) sl = px - pad * 2.5;
+        if (tp1 == null) tp1 = px + pad * 2;
+        if (tp2 == null) tp2 = px + pad * 4;
+      } else {
+        if (entry == null) entry = px;
+        if (sl == null) sl = px + pad * 2.5;
+        if (tp1 == null) tp1 = px - pad * 2;
+        if (tp2 == null) tp2 = px - pad * 4;
+      }
+    }
+
+    var orderType = "MARKET";
+    var how = "";
+
+    if (phase === "LIVE MOVE" || phase === "AFTER NEWS") {
+      orderType = "MARKET";
+      how =
+        dir === "BUY"
+          ? "Buy now at market (first push up). Stop below. Take profit on the first spike."
+          : "Sell now at market (first push down). Stop above. Take profit on the first spike.";
+    } else if (phase === "ALMOST TIME") {
+      // Place pending for the expected first move
+      if (dir === "BUY") {
+        if (px != null && entry != null && entry > px) {
+          orderType = "BUY STOP";
+          how =
+            "Place BUY STOP at entry — triggers if price breaks up on the news. Or market buy on the first green spike.";
+        } else if (px != null && entry != null && entry < px) {
+          orderType = "BUY LIMIT";
+          how =
+            "Place BUY LIMIT at entry — fills on a dip into the zone. Or market buy when the first up-move is clear.";
+        } else {
+          orderType = "BUY STOP";
+          how = "Place BUY STOP just above current price for the first upward spike, or buy market when it breaks.";
+        }
+      } else {
+        if (px != null && entry != null && entry < px) {
+          orderType = "SELL STOP";
+          how =
+            "Place SELL STOP at entry — triggers if price breaks down on the news. Or market sell on the first red spike.";
+        } else if (px != null && entry != null && entry > px) {
+          orderType = "SELL LIMIT";
+          how =
+            "Place SELL LIMIT at entry — fills on a pop into the zone. Or market sell when the first down-move is clear.";
+        } else {
+          orderType = "SELL STOP";
+          how = "Place SELL STOP just below current price for the first downward spike, or sell market when it breaks.";
+        }
+      }
+    } else {
+      // GET READY / WAITING — prepare orders
+      if (dir === "BUY") {
+        orderType = px != null && entry != null && entry < px ? "BUY LIMIT" : "BUY STOP";
+        how =
+          "First expected move: UP. Prepare " +
+          orderType +
+          " at entry. Activate near release. Do not size full until the print.";
+      } else {
+        orderType = px != null && entry != null && entry > px ? "SELL LIMIT" : "SELL STOP";
+        how =
+          "First expected move: DOWN. Prepare " +
+          orderType +
+          " at entry. Activate near release. Do not size full until the print.";
+      }
+    }
+
+    return {
+      firstMove: dir,
+      orderType: orderType,
+      how: how,
+      entry: entry,
+      sl: sl,
+      tp1: tp1,
+      tp2: tp2
+    };
+  }
+
+  function lockDirection(dir, eventKey) {
+    if (dir !== "BUY" && dir !== "SELL") return dir;
+    var now = Date.now();
+    // Lock for 8 minutes once we have a direction near the event
+    if (state.lockedDir && state.lockedEvent === eventKey && now - state.lockedAt < 8 * 60000) {
+      return state.lockedDir;
+    }
+    state.lockedDir = dir;
+    state.lockedAt = now;
+    state.lockedEvent = eventKey;
+    return dir;
   }
 
   function buildPlan() {
@@ -161,7 +298,9 @@
         noEvent: true,
         bias: bias,
         levels: levels,
-        symbol: symbol
+        symbol: symbol,
+        price: price,
+        orders: buildOrders(bias, price, levels, "WAITING")
       };
     }
 
@@ -179,6 +318,13 @@
       if (spike) direction = spike;
     }
 
+    // When close to event, lock the direction so it doesn't flip mid-trade
+    if (direction && mins <= 15) {
+      direction = lockDirection(direction, (ev.name || "") + "_" + ev.timestamp);
+    }
+
+    var orders = buildOrders(direction, price, levels, phase);
+
     return {
       noEvent: false,
       symbol: symbol,
@@ -190,7 +336,8 @@
       bias: bias,
       direction: direction || "WAIT",
       levels: levels,
-      price: price
+      price: price,
+      orders: orders
     };
   }
 
@@ -204,61 +351,49 @@
     if (!root) return;
 
     if (!plan) {
-      root.innerHTML = '<div class="panel p-4 text-sm text-muted">Loading…</div>';
+      root.innerHTML = '<div class="card" style="font-size:13px;color:var(--muted)">Loading news…</div>';
       return;
     }
 
-    var bias = plan.bias;
-    var dir = plan.direction || bias || "WAIT";
-    var biasColor = bias === "BUY" ? "var(--buy)" : bias === "SELL" ? "var(--sell)" : "var(--muted)";
+    var dir = (plan.orders && plan.orders.firstMove) || plan.direction || plan.bias || "WAIT";
     var dirColor = dir === "BUY" ? "var(--buy)" : dir === "SELL" ? "var(--sell)" : "var(--muted)";
-    var lv = plan.levels || {};
+    var o = plan.orders || {};
     var d = plan.symbol === "BTCUSD" ? 1 : 2;
 
-    var html = '<div class="signal-card space-y-4">';
-
     if (plan.noEvent) {
-      html +=
-        '<div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">News</div>' +
-        '<div class="text-xl font-bold">No major news right now</div>' +
-        '<div class="rounded border border-border p-4 text-center">' +
-        '<div class="text-xs text-muted mb-1">Chart bias</div>' +
-        '<div class="text-4xl font-extrabold" style="color:' +
-        biasColor +
+      root.innerHTML =
+        '<div class="card">' +
+        '<div class="lbl" style="margin-bottom:6px">News</div>' +
+        '<div style="font-size:20px;font-weight:800;margin-bottom:12px">No major news right now</div>' +
+        '<div style="text-align:center;padding:16px 0">' +
+        '<div class="lbl">Chart direction</div>' +
+        '<div class="big" style="color:' +
+        dirColor +
         '">' +
-        (bias || "WAIT") +
-        "</div></div>";
-      if (lv.entry != null) {
-        html +=
-          '<div class="grid grid-cols-2 gap-2 text-sm">' +
-          '<div class="rounded border border-border p-2"><div class="text-[10px] text-muted">Entry</div><div class="mono font-bold">' +
-          num(lv.entry, d) +
-          "</div></div>" +
-          '<div class="rounded border border-border p-2"><div class="text-[10px] text-muted">Stop loss</div><div class="mono font-bold">' +
-          num(lv.sl, d) +
-          "</div></div>" +
-          '<div class="rounded border border-border p-2"><div class="text-[10px] text-muted">Take profit 1</div><div class="mono font-bold">' +
-          num(lv.tp1, d) +
-          "</div></div>" +
-          '<div class="rounded border border-border p-2"><div class="text-[10px] text-muted">Take profit 2</div><div class="mono font-bold">' +
-          num(lv.tp2, d) +
-          "</div></div></div>";
-      }
-      html +=
-        '<p class="text-xs text-muted">Open the Chart tab for the full setup. News signals appear when a big event is near.</p></div>';
-      root.innerHTML = html;
+        dir +
+        "</div></div>" +
+        (o.entry != null
+          ? '<div class="grid2" style="margin-top:12px">' +
+            '<div class="panel" style="padding:12px"><div class="lbl">Entry</div><div class="val mono">' +
+            num(o.entry, d) +
+            "</div></div>" +
+            '<div class="panel" style="padding:12px"><div class="lbl">Stop loss</div><div class="val mono">' +
+            num(o.sl, d) +
+            "</div></div></div>"
+          : "") +
+        '<p style="font-size:12px;color:var(--muted);margin-top:12px">When a big event is near, this page shows the first expected move and exact orders to place.</p></div>';
       return;
     }
 
     var evName = plan.event.name || plan.event.event || "Event";
     var when = fmtCountdown(plan.countdownMs);
 
+    var html = "";
+    html += '<div class="card">';
+    html += '<div class="lbl" style="margin-bottom:4px">News · First move</div>';
+    html += '<div style="font-size:18px;font-weight:800">' + evName + "</div>";
     html +=
-      '<div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">News signal</div>' +
-      '<div class="text-xl font-bold">' +
-      evName +
-      "</div>" +
-      '<div class="text-sm text-muted">' +
+      '<div style="font-size:13px;color:var(--muted);margin:4px 0 14px">' +
       (plan.level || "") +
       " · " +
       (plan.phase || "") +
@@ -266,74 +401,99 @@
       when +
       "</div>";
 
-    // Big direction
+    // Big first-move direction
     html +=
-      '<div class="rounded border border-border p-5 text-center" style="background:rgba(0,0,0,.25)">' +
-      '<div class="text-xs text-muted mb-2">Direction</div>' +
-      '<div class="text-5xl font-extrabold tracking-wide" style="color:' +
+      '<div style="text-align:center;padding:18px 12px;border-radius:14px;border:1px solid var(--border);background:rgba(0,0,0,.28);margin-bottom:14px">' +
+      '<div class="lbl" style="margin-bottom:8px">First movement</div>' +
+      '<div class="big" style="color:' +
       dirColor +
       '">' +
       dir +
+      "</div>" +
+      '<div style="margin-top:10px;font-size:14px;font-weight:700;color:var(--accent)">' +
+      (o.orderType || "—") +
+      "</div></div>";
+
+    // What to place
+    html +=
+      '<div style="font-size:13px;line-height:1.5;margin-bottom:14px;padding:12px;border-radius:12px;border:1px solid var(--border)">' +
+      "<strong>What to place:</strong> " +
+      (o.how || "—") +
       "</div>";
-    if (bias && bias !== dir) {
-      html +=
-        '<div class="text-sm mt-2 text-muted">Chart bias: <span style="color:' +
-        biasColor +
-        ';font-weight:700">' +
-        bias +
-        "</span></div>";
-    }
+
+    // Levels grid
+    html += '<div class="grid2">';
+    html +=
+      '<div class="panel" style="padding:12px"><div class="lbl">Entry</div><div class="val mono">' +
+      num(o.entry, d) +
+      "</div></div>";
+    html +=
+      '<div class="panel" style="padding:12px"><div class="lbl">Stop loss</div><div class="val mono">' +
+      num(o.sl, d) +
+      "</div></div>";
+    html +=
+      '<div class="panel" style="padding:12px"><div class="lbl">Take profit 1</div><div class="val mono">' +
+      num(o.tp1, d) +
+      "</div></div>";
+    html +=
+      '<div class="panel" style="padding:12px"><div class="lbl">Take profit 2</div><div class="val mono">' +
+      num(o.tp2, d) +
+      "</div></div>";
     html += "</div>";
 
-    // Levels
-    html +=
-      '<div class="grid grid-cols-2 gap-2 text-sm">' +
-      '<div class="rounded border border-border p-3"><div class="text-[10px] text-muted uppercase">Entry</div><div class="mono text-lg font-bold">' +
-      num(lv.entry, d) +
-      "</div></div>" +
-      '<div class="rounded border border-border p-3"><div class="text-[10px] text-muted uppercase">Stop loss</div><div class="mono text-lg font-bold">' +
-      num(lv.sl, d) +
-      "</div></div>" +
-      '<div class="rounded border border-border p-3"><div class="text-[10px] text-muted uppercase">Take profit 1</div><div class="mono text-lg font-bold">' +
-      num(lv.tp1, d) +
-      "</div></div>" +
-      '<div class="rounded border border-border p-3"><div class="text-[10px] text-muted uppercase">Take profit 2</div><div class="mono text-lg font-bold">' +
-      num(lv.tp2, d) +
-      "</div></div></div>";
-
-    // Simple tips
+    // Phase tip
     var tip = "";
     if (plan.phase === "WAITING" || plan.phase === "GET READY") {
       tip =
-        "Wait for the news release. Chart bias is " +
-        (bias || "not clear yet") +
-        ". Trade the first strong move after the number drops.";
+        "Prepare the " +
+        (o.orderType || "order") +
+        " now. Turn it on when the countdown is under 5 minutes. First movement expected: " +
+        dir +
+        ".";
     } else if (plan.phase === "ALMOST TIME") {
-      tip = "News is very close. Be ready. Trade the first clear move — do not guess before the print.";
+      tip =
+        "News is imminent. Orders should be ready. First movement: " +
+        dir +
+        ". Use a tight stop — news can whip both ways.";
     } else if (plan.phase === "LIVE MOVE") {
-      tip = "News just dropped. Follow the direction above. Use a tight stop. Take profit on the first push.";
+      tip =
+        "News is out. First move is " +
+        dir +
+        ". Trade that direction. Bank partial at TP1. Do not hold if it snaps back through entry.";
     } else {
-      tip = "News is out. If the move is still going, you can ride it. If it reversed, wait for the next clear setup on Chart.";
+      tip =
+        "After the print. If " +
+        dir +
+        " is still going, you can ride to TP2. If it reversed, stand down.";
     }
-    html += '<p class="text-sm leading-relaxed">' + tip + "</p>";
     html +=
-      '<p class="text-[10px] text-muted">Not financial advice. Markets can move both ways on news.</p></div>';
+      '<p style="font-size:13px;line-height:1.45;margin:14px 0 0">' +
+      tip +
+      "</p>";
+    html +=
+      '<p style="font-size:11px;color:var(--muted);margin:10px 0 0">Direction is based on chart structure and live price reaction — not a guarantee. Size small on news.</p>';
+    html += "</div>";
 
     root.innerHTML = html;
 
-    // Also show a short version on terminal
+    // Inline strip on Chart tab
     var inline = $("event-harvest-inline");
     if (inline) {
       inline.classList.remove("hidden");
       inline.innerHTML =
-        '<div class="panel p-3 flex flex-wrap items-center justify-between gap-2">' +
-        "<div><div class=\"text-[10px] text-muted uppercase\">Next news</div>" +
-        '<div class="font-semibold">' +
+        '<div class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px">' +
+        "<div><div class=\"lbl\">Next news · first move</div>" +
+        '<div style="font-weight:700;margin-top:2px">' +
         evName +
         " · " +
         when +
+        "</div>" +
+        '<div style="font-size:12px;color:var(--muted);margin-top:2px">' +
+        (o.orderType || "") +
+        " @ " +
+        num(o.entry, d) +
         "</div></div>" +
-        '<div class="text-2xl font-extrabold" style="color:' +
+        '<div class="big" style="font-size:36px;color:' +
         dirColor +
         '">' +
         dir +
@@ -352,7 +512,7 @@
   function startAuto() {
     if (state.timer) clearInterval(state.timer);
     run();
-    state.timer = setInterval(run, 12000);
+    state.timer = setInterval(run, 10000);
   }
 
   if (typeof document !== "undefined") {
