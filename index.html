@@ -65,7 +65,6 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
     <button type="button" class="nav-btn active" data-view="terminal">▣ Terminal</button>
     <button type="button" class="nav-btn" data-view="scanner">◉ Scanner</button>
     <button type="button" class="nav-btn" data-view="scalper">⚡ Scalping</button>
-    <button type="button" class="nav-btn" data-view="harvest">◆ Harvest</button>
     <button type="button" class="nav-btn" data-view="events">◉ News</button>
     <button type="button" class="nav-btn" data-view="signals">◎ Signals</button>
     <button type="button" class="nav-btn" data-view="journal">▤ Journal</button>
@@ -178,8 +177,11 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
         </div>
       </div>
       <div id="view-scalper" class="view space-y-3"><div id="ms-root"></div></div>
-      <div id="view-events" class="view space-y-3"><div id="events-root"></div><div class="panel p-3"><table class="w-full text-xs"><tbody id="calendar-body"></tbody></table></div></div>
-      <div id="view-harvest" class="view space-y-3"><div id="event-harvest-root"></div></div>
+      <div id="view-events" class="view space-y-3">
+        <div id="event-harvest-root"></div>
+        <div id="events-root"></div>
+        <div class="panel p-3"><div class="text-[10px] uppercase text-muted mb-2">Full calendar</div><table class="w-full text-xs"><tbody id="calendar-body"></tbody></table></div>
+      </div>
       <div id="view-signals" class="view"><div id="daily-signals-view"></div></div>
       <div id="view-journal" class="view"><div class="panel p-3"><div id="journal-history" class="text-xs"></div></div></div>
       <div id="view-notifications" class="view"><div class="panel p-3" id="notifications-root"></div></div>
@@ -191,44 +193,44 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   <button type="button" data-view="terminal" class="active"><span>▣</span>Terminal</button>
   <button type="button" data-view="scanner"><span>◉</span>Scanner</button>
   <button type="button" data-view="scalper"><span>⚡</span>Scalp</button>
-  <button type="button" data-view="harvest"><span>◆</span>Harvest</button>
+  <button type="button" data-view="events"><span>◉</span>News</button>
   <button type="button" data-view="signals"><span>◎</span>Signals</button>
 </nav>
-<script src="/config/symbols.js?v=4180"></script>
-<script src="/price-action-engine.js?v=4180"></script>
-<script src="/entry-engine.js?v=4180"></script>
-<script src="/signal-lock.js?v=4180"></script>
-<script src="/order-types.js?v=4180"></script>
-<script src="/apex-boot.js?v=4180"></script>
-<script src="/event-intelligence.js?v=4180"></script>
-<script src="/market-intelligence.js?v=4180"></script>
-<script src="/app.js?v=4180"></script>
-<script src="/terminal.js?v=4180"></script>
-<script src="/momentum-scalper.js?v=4180"></script>
-<script src="/momentum-scalper-ui.js?v=4180"></script>
-<script src="/event-trade.js?v=4180"></script>
-<script src="/harvest-lock.js?v=4180"></script>
-<script src="/event-harvest.js?v=4180"></script>
-<script src="/journal.js?v=4180"></script>
-<script src="/pwa.js?v=4180"></script>
-<script src="/notif-guard.js?v=4180"></script>
-<script src="/signals-live.js?v=4180"></script>
-<script src="/auth-ui.js?v=4180"></script>
-<script src="/scanner-ui.js?v=4180"></script>
+<script src="/config/symbols.js?v=4190"></script>
+<script src="/price-action-engine.js?v=4190"></script>
+<script src="/entry-engine.js?v=4190"></script>
+<script src="/signal-lock.js?v=4190"></script>
+<script src="/order-types.js?v=4190"></script>
+<script src="/apex-boot.js?v=4190"></script>
+<script src="/event-intelligence.js?v=4190"></script>
+<script src="/market-intelligence.js?v=4190"></script>
+<script src="/app.js?v=4190"></script>
+<script src="/terminal.js?v=4190"></script>
+<script src="/momentum-scalper.js?v=4190"></script>
+<script src="/momentum-scalper-ui.js?v=4190"></script>
+<script src="/event-trade.js?v=4190"></script>
+<script src="/harvest-lock.js?v=4190"></script>
+<script src="/event-harvest.js?v=4190"></script>
+<script src="/journal.js?v=4190"></script>
+<script src="/pwa.js?v=4190"></script>
+<script src="/notif-guard.js?v=4190"></script>
+<script src="/signals-live.js?v=4190"></script>
+<script src="/auth-ui.js?v=4190"></script>
+<script src="/scanner-ui.js?v=4190"></script>
 <script>
 (function(){
   function showView(name){
-    if(name==='prop') name='terminal';
+    if(name==='prop' || name==='harvest') name='events';
     document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active');});
     var el=document.getElementById('view-'+name);
     if(el) el.classList.add('active');
     document.querySelectorAll('.nav-btn,.bottom-nav button').forEach(function(b){
       var dv=b.getAttribute('data-view');
+      if(dv==='harvest') dv='events';
       if(dv) b.classList.toggle('active', dv===name);
     });
-    if(name==='events' && window.ApexShowView){ /* calendar self-boots */ }
-    if(name==='harvest' && window.ApexEventHarvest){
-      try { window.ApexEventHarvest.run({}); } catch(e){}
+    if(name==='events'){
+      try { if(window.ApexEventHarvest) window.ApexEventHarvest.run({}); } catch(e){}
     }
     if(name==='scalper' && window.ApexMomentumScalperUI){
       try { window.ApexMomentumScalperUI.refresh(); } catch(e){}
