@@ -1,10 +1,8 @@
 /**
- * ApexEdge News · Event Signal — EVENTS ONLY
- * Auto-loads calendar, respects API impact, refreshes on a timer.
+ * ApexEdge News · Event Signal — always shows structure lean + event legs
  */
 (function (global) {
   "use strict";
-  var NOTIF_KEY = "ae_event_harvest_notif_v1";
   var state = { lastPlan: null, timer: null, calAt: 0 };
 
   function $(id) {
@@ -33,41 +31,13 @@
   function classify(ev) {
     var imp = String((ev && (ev.importance || ev.impact || "")) || "").toUpperCase();
     var name = String((ev && (ev.name || ev.event)) || "").toUpperCase();
-
     if (/NFP|NON-?FARM|\bCPI\b|FOMC|MINUTES|CORE PCE|PAYROLL|INTEREST RATE DECISION|FED\b|POWELL|JACKSON HOLE/.test(name))
       return { level: "CRITICAL", reason: "Major macro / Fed", name: name };
-
-    if (
-      /GDP|PPI|RETAIL|JOBLESS|CLAIMS|ISM|PMI|UNEMPLOYMENT|EIA|CRUDE OIL STOCKS|HOME SALES|DURABLE|CONSUMER CONFIDENCE|PHILLY|EMPLOYMENT/.test(
-        name
-      )
-    )
+    if (/GDP|PPI|RETAIL|JOBLESS|CLAIMS|ISM|PMI|UNEMPLOYMENT|EIA|CRUDE OIL STOCKS|HOME SALES|DURABLE|CONSUMER CONFIDENCE|PHILLY|EMPLOYMENT/.test(name))
       return { level: "HIGH", reason: "Macro", name: name };
-
-    if (imp === "CRITICAL" || imp === "3" || imp === "HIGH IMPACT")
-      return { level: "CRITICAL", reason: "Calendar impact", name: name };
-    if (imp === "HIGH" || imp === "2")
-      return { level: "HIGH", reason: "Calendar impact", name: name };
-
-    if (global.ApexEventIntelligence && global.ApexEventIntelligence.classifyEvent) {
-      try {
-        var c = global.ApexEventIntelligence.classifyEvent(ev);
-        if (c && (c.level === "HIGH" || c.level === "CRITICAL")) return c;
-      } catch (e) {}
-    }
-
+    if (imp === "CRITICAL" || imp === "3" || imp === "HIGH IMPACT") return { level: "CRITICAL", reason: "Calendar impact", name: name };
+    if (imp === "HIGH" || imp === "2") return { level: "HIGH", reason: "Calendar impact", name: name };
     return { level: "MEDIUM", reason: "Standard", name: name };
-  }
-
-  function relevance(symbol, ev) {
-    if (global.ApexEventIntelligence && global.ApexEventIntelligence.assetRelevance)
-      return global.ApexEventIntelligence.assetRelevance(
-        symbol,
-        (ev && (ev.currency || ev.country)) || "USD"
-      );
-    var cur = String((ev && (ev.currency || ev.country)) || "USD").toUpperCase();
-    if (/USD|US\b|UNITED STATES/.test(cur)) return { relevance: "HIGH", note: "USD event" };
-    return { relevance: "MEDIUM", note: cur || "—" };
   }
 
   function isUsd(ev) {
@@ -85,10 +55,8 @@
       if (!ts || ts < now - 90 * 60000 || ts > now + 7 * 24 * 3600000) continue;
       var full = Object.assign({}, e, { name: e.event || e.name, timestamp: ts });
       var cls = classify(full);
-      var rel = relevance(symbol, full);
-      if ((cls.level === "HIGH" || cls.level === "CRITICAL") && rel.relevance !== "LOW") {
-        out.push({ ev: full, cls: cls, rel: rel, ts: ts, usd: isUsd(full) });
-      }
+      if (cls.level !== "HIGH" && cls.level !== "CRITICAL") continue;
+      out.push({ ev: full, cls: cls, ts: ts, usd: isUsd(full) });
     }
     out.sort(function (a, b) {
       if ((symbol === "XAUUSD" || symbol === "BTCUSD") && a.usd !== b.usd) return a.usd ? -1 : 1;
@@ -129,7 +97,9 @@
           previous: ev.previous
         });
       }
-      list.sort(function (a, b) { return a.timestamp - b.timestamp; });
+      list.sort(function (a, b) {
+        return a.timestamp - b.timestamp;
+      });
       global.ALL_EVENTS = list;
       global._aeLastCalendarEvents = list;
       state.calAt = now;
@@ -139,30 +109,70 @@
     }
   }
 
-  function structureContext(analysis) {
-    if (!analysis) {
-      return { lean: null, label: "—", confidence: 0, evidence: ["Open Terminal for structure context"] };
+  function readDomBias() {
+    var el = $("setup-bias") || $("intel-bias");
+    if (!el) return null;
+    var t = String(el.textContent || "").toUpperCase();
+    if (/\bBUY\b/.test(t)) return "BUY";
+    if (/\bSELL\b/.test(t)) return "SELL";
+    return null;
+  }
+
+  function resolveBias(analysis, candles) {
+    var candidates = [];
+    if (analysis) {
+      candidates.push(analysis.bias, analysis.direction, analysis.signal, analysis.side, analysis.setupBias);
     }
-    var bias = String(analysis.bias || "NEUTRAL").toUpperCase();
-    var score = Number(analysis.score);
+    var term = global.ApexTerminal && global.ApexTerminal.state;
+    if (term && term.analysis) {
+      candidates.push(term.analysis.bias, term.analysis.direction, term.analysis.signal);
+    }
+    var dom = readDomBias();
+    if (dom) candidates.push(dom);
+
+    for (var i = 0; i < candidates.length; i++) {
+      var b = String(candidates[i] || "").toUpperCase();
+      if (b === "BUY" || b === "LONG" || b === "BULL") return "BUY";
+      if (b === "SELL" || b === "SHORT" || b === "BEAR") return "SELL";
+    }
+
+    // Candle fallback: last 8 closes vs earlier
+    if (candles && candles.length >= 10) {
+      var n = candles.length;
+      var mid = candles[n - 8].close;
+      var last = candles[n - 1].close;
+      if (last > mid * 1.0008) return "BUY";
+      if (last < mid * 0.9992) return "SELL";
+    }
+    return null;
+  }
+
+  function structureContext(analysis, candles) {
+    var lean = resolveBias(analysis, candles);
+    var score = analysis ? Number(analysis.score) : 0;
     if (isNaN(score)) score = 0;
     var evidence = [];
-    if (analysis.structure) evidence.push("Structure: " + analysis.structure);
-    if (analysis.liquidity) evidence.push("Liquidity: " + analysis.liquidity);
-    if (analysis.momentum) evidence.push("Displacement: " + analysis.momentum);
-    if (score) evidence.push("PA score: " + score + "/100");
-    if (bias !== "BUY" && bias !== "SELL") {
+    if (analysis) {
+      if (analysis.structure) evidence.push("Structure: " + analysis.structure);
+      if (analysis.liquidity) evidence.push("Liquidity: " + analysis.liquidity);
+      if (analysis.momentum) evidence.push("Displacement: " + analysis.momentum);
+      if (analysis.regime) evidence.push("Regime: " + analysis.regime);
+      if (score) evidence.push("PA score: " + score + "/100");
+    }
+    if (!lean) {
+      evidence.push(analysis ? "No clear BUY/SELL bias yet" : "Open Terminal so structure can load");
       return { lean: null, label: "NO CLEAR LEAN", confidence: score, evidence: evidence };
     }
+    if (!evidence.length) evidence.push("Structure lean from price action");
     return {
-      lean: bias,
-      label: bias,
-      confidence: Math.min(95, Math.max(score, 20)),
+      lean: lean,
+      label: lean,
+      confidence: Math.min(95, Math.max(score, lean ? 35 : 0)),
       evidence: evidence,
-      entry: analysis.entry,
-      sl: analysis.sl,
-      tp1: analysis.tp1,
-      tp2: analysis.tp2
+      entry: analysis && analysis.entry,
+      sl: analysis && analysis.sl,
+      tp1: analysis && analysis.tp1,
+      tp2: analysis && analysis.tp2
     };
   }
 
@@ -183,7 +193,8 @@
       return { dir: null, label: "WAITING FOR PRINT", note: "Need post-release candles", strength: 0 };
     }
     var relSec = Math.floor(releaseTs / 1000);
-    var pre = null, postBars = [];
+    var pre = null,
+      postBars = [];
     for (var i = 0; i < candles.length; i++) {
       var t = Number(candles[i].time);
       if (t <= relSec) pre = candles[i];
@@ -192,14 +203,18 @@
     if (!pre && candles.length) pre = candles[Math.max(0, candles.length - 6)];
     if (!postBars.length) postBars = candles.slice(-4);
     var openRef = pre ? Number(pre.close) : Number(postBars[0].open);
-    var hi = -Infinity, lo = Infinity, last = openRef;
+    var hi = -Infinity,
+      lo = Infinity,
+      last = openRef;
     for (var j = 0; j < postBars.length; j++) {
       if (postBars[j].high > hi) hi = postBars[j].high;
       if (postBars[j].low < lo) lo = postBars[j].low;
       last = Number(postBars[j].close);
     }
     if (price != null && !isNaN(Number(price))) last = Number(price);
-    var up = hi - openRef, dn = openRef - lo, net = last - openRef;
+    var up = hi - openRef,
+      dn = openRef - lo,
+      net = last - openRef;
     var dir = null;
     if (Math.abs(net) < (up + dn) * 0.05) dir = null;
     else if (net > 0 && up >= dn * 0.7) dir = "BUY";
@@ -210,16 +225,15 @@
       dir: dir,
       label: dir === "BUY" ? "SPIKE UP" : dir === "SELL" ? "SPIKE DOWN" : "TWO-WAY / CHOP",
       note: "Release ref " + openRef.toFixed(2) + " → " + last.toFixed(2),
-      strength: Math.max(up, dn),
-      openRef: openRef,
-      last: last
+      strength: Math.max(up, dn)
     };
   }
 
   function dualLegPlaybook(phase, ctx, impulse, cls) {
     var lean = ctx && ctx.lean;
     var opp = lean === "BUY" ? "SELL" : lean === "SELL" ? "BUY" : null;
-    var leg1Dir = null, leg2Dir = lean;
+    var leg1Dir = null,
+      leg2Dir = lean;
     if (phase === "FIRST IMPULSE") {
       leg1Dir = impulse && impulse.dir ? impulse.dir : null;
       if (leg1Dir && lean && leg1Dir !== lean) leg2Dir = lean;
@@ -230,6 +244,9 @@
       if (leg1Dir && lean && leg1Dir !== lean) leg2Dir = lean;
       else if (leg1Dir) leg2Dir = leg1Dir === "BUY" ? "SELL" : "BUY";
       else leg2Dir = lean;
+    } else if (phase === "ARM" || phase === "ENTRY WINDOW") {
+      leg1Dir = "PRINT DECIDES";
+      leg2Dir = lean || "WAIT STRUCTURE";
     }
     var headline = "";
     if (phase === "FIRST IMPULSE") {
@@ -239,15 +256,15 @@
     } else if (phase === "SECOND RIDE WATCH" || phase === "POST EVENT") {
       headline = leg2Dir
         ? "LEG 2 FOCUS: " + leg2Dir + (leg1Dir ? " after " + leg1Dir + " spike" : "")
-        : "LEG 2: wait for acceptance after the event";
+        : "LEG 2: wait for acceptance";
     } else if (phase === "ENTRY WINDOW" || phase === "ARM") {
       headline = lean
-        ? "Event lean " + lean + " · LEG 1 = first spike · LEG 2 often " + (opp || "fade")
-        : "ARMED — trade the first FOMC impulse, then the second ride";
+        ? "STRUCTURE LEAN " + lean + " · Leg 1 = first spike · Leg 2 often " + (opp || "fade")
+        : "ARMED — trade first impulse, then second ride";
     } else {
       headline = lean
-        ? "Pre-event context " + lean + " · arms near release"
-        : "Stand by for FOMC / high-impact · dual-leg near release";
+        ? "STRUCTURE LEAN " + lean + " into the event · dual-leg near release"
+        : "Building structure lean · dual-leg arms near release";
     }
     return {
       critical: !!(cls && cls.level === "CRITICAL"),
@@ -255,21 +272,20 @@
       leg1: {
         name: "LEG 1 · FIRST IMPULSE",
         direction: leg1Dir || "PRINT DECIDES",
-        label: leg1Dir ? (leg1Dir === "BUY" ? "BUY the spike" : "SELL the spike") : "Trade first print impulse",
+        label: leg1Dir && leg1Dir !== "PRINT DECIDES" ? (leg1Dir === "BUY" ? "BUY the spike" : "SELL the spike") : "Trade first print impulse",
         timing: "Release → ~1–3 minutes",
-        manage: "Scalp only · tight trail · do not marry the spike",
-        kill: "Spike stalls / reclaim of release open → flatten for Leg 2"
+        manage: "Scalp only · tight trail",
+        kill: "Spike stalls → flatten for Leg 2"
       },
       leg2: {
         name: "LEG 2 · SECOND RIDE",
         direction: leg2Dir || "WAIT STRUCTURE",
-        label: leg2Dir ? (leg2Dir === "BUY" ? "BUY second ride" : "SELL second ride") : "Wait acceptance",
-        timing: "After first impulse · often into next H1",
+        label: leg2Dir && leg2Dir !== "WAIT STRUCTURE" ? (leg2Dir === "BUY" ? "BUY second ride" : "SELL second ride") : "Wait acceptance",
+        timing: "After first impulse",
         manage: "Size down · wait acceptance",
-        kill: "Opposite displacement or structural invalidation"
+        kill: "Opposite displacement"
       },
-      headline: headline,
-      note: "CRITICAL Fed/FOMC — spike often fades. Not a guarantee."
+      headline: headline
     };
   }
 
@@ -281,9 +297,9 @@
     var analysis = opts.analysis || (term && term.analysis) || null;
     var candles = opts.candles || (term && term.candles) || null;
     var price = opts.price != null ? Number(opts.price) : term && term.quote && term.quote.price;
-    var ctx = structureContext(analysis);
+    var ctx = structureContext(analysis, candles);
     var picked = opts.event
-      ? { ev: opts.event, cls: classify(opts.event), rel: relevance(symbol, opts.event), ts: eventTs(opts.event) }
+      ? { ev: opts.event, cls: classify(opts.event), ts: eventTs(opts.event) }
       : pickEvent(symbol);
 
     if (!picked || !picked.ts) {
@@ -292,10 +308,10 @@
         noEvent: true,
         symbol: symbol,
         phase: "NO EVENT",
-        action: "No HIGH/CRITICAL event in window — calendar refreshes automatically",
+        action: "No HIGH/CRITICAL event in window",
         context: ctx,
         dual: null,
-        soft: { direction: "WAIT", label: "—", lean: null }
+        soft: { direction: ctx.lean || "WAIT", lean: ctx.lean, label: ctx.label }
       };
     }
 
@@ -303,12 +319,17 @@
     var phase = phaseFromMins(mins);
     var impulse = mins <= 0 ? detectImpulse(candles, picked.ts, price) : null;
     var dual = dualLegPlaybook(phase, ctx, impulse, picked.cls);
+
+    // Active trade direction (what to act on now)
     var signalDir = "WAIT";
     if (phase === "FIRST IMPULSE" && impulse && impulse.dir) signalDir = impulse.dir;
-    else if ((phase === "ARM" || phase === "ENTRY WINDOW") && ctx.lean) signalDir = ctx.lean;
-    else if ((phase === "SECOND RIDE WATCH" || phase === "POST EVENT") && dual.leg2.direction && dual.leg2.direction !== "WAIT STRUCTURE")
-      signalDir = dual.leg2.direction;
+    else if (phase === "SECOND RIDE WATCH" || phase === "POST EVENT") {
+      if (dual.leg2.direction === "BUY" || dual.leg2.direction === "SELL") signalDir = dual.leg2.direction;
+    } else if (phase === "ARM" || phase === "ENTRY WINDOW") {
+      signalDir = "PRINT DECIDES";
+    }
 
+    // Always expose structure lean separately from active signal
     return {
       ok: true,
       noEvent: false,
@@ -332,8 +353,8 @@
       dual: dual,
       soft: {
         direction: signalDir,
-        label: signalDir,
         lean: ctx.lean,
+        label: ctx.lean || "NO CLEAR LEAN",
         confidence: ctx.confidence || 0,
         status: phase
       },
@@ -354,8 +375,14 @@
           kill: dual.leg2.kill
         }
       },
-      disclaimer: "News event signal only. Leg 1 = print impulse. Leg 2 = second ride. Not a guarantee."
+      disclaimer: "Structure lean is from price action. Active signal follows event phase. Not a guarantee."
     };
+  }
+
+  function leanColor(lean) {
+    if (lean === "BUY") return "var(--buy)";
+    if (lean === "SELL") return "var(--sell)";
+    return "var(--muted)";
   }
 
   function render(plan, rootId) {
@@ -365,41 +392,83 @@
       root.innerHTML = '<div class="panel p-3 text-xs text-muted">Loading news signals…</div>';
       return;
     }
+
+    var lean = (plan.context && plan.context.lean) || (plan.soft && plan.soft.lean) || null;
+    var leanLabel = lean || "NO CLEAR LEAN";
+    var leanCol = leanColor(lean);
+    var conf = (plan.context && plan.context.confidence) || (plan.soft && plan.soft.confidence) || 0;
+
     if (plan.noEvent) {
       root.innerHTML =
-        '<div class="panel p-4 space-y-2">' +
+        '<div class="signal-card space-y-3">' +
         '<div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">News · Event Signal</div>' +
-        '<div class="text-lg font-bold">No critical event in window</div>' +
+        '<div class="rounded border border-border p-3 flex items-center justify-between">' +
+        '<div><div class="kpi">Structure lean</div><div class="text-2xl font-extrabold" style="color:' +
+        leanCol +
+        '">' +
+        leanLabel +
+        "</div></div>" +
+        '<div class="text-right text-xs text-muted">Score ' +
+        conf +
+        "</div></div>" +
         '<p class="text-xs text-muted">' +
-        (plan.action || "") +
-        "</p></div>";
+        (plan.action || "No critical event in window") +
+        "</p>" +
+        (plan.context && plan.context.evidence
+          ? '<div class="text-[11px] text-muted">' + plan.context.evidence.join(" · ") + "</div>"
+          : "") +
+        "</div>";
       return;
     }
+
     var dir = (plan.soft && plan.soft.direction) || "WAIT";
-    var color = dir === "BUY" ? "var(--buy)" : dir === "SELL" ? "var(--sell)" : "var(--muted)";
+    var dirCol = leanColor(dir === "PRINT DECIDES" ? null : dir);
     var cd = fmtCountdown(plan.countdownMs);
     var evName = (plan.event && plan.event.name) || "Event";
     var lvl = (plan.classification && plan.classification.level) || "—";
+
     var html = "";
     html += '<div class="signal-card space-y-3">';
     html += '<div class="text-[10px] uppercase font-semibold" style="color:var(--accent)">News · Event Signal</div>';
-    html += '<div class="flex flex-wrap items-start justify-between gap-2">';
-    html += "<div><div class=\"text-xl font-bold\">" + evName + "</div>";
-    html += '<div class="text-xs text-muted mono mt-1">' + lvl + " · " + (plan.phase || "") + " · " + cd + "</div></div>";
-    html += '<div class="text-3xl font-extrabold" style="color:' + color + '">' + dir + "</div></div>";
+
+    // Structure lean — always visible
+    html +=
+      '<div class="rounded border border-border p-3 grid grid-cols-2 gap-3">' +
+      '<div><div class="kpi">Structure lean</div>' +
+      '<div class="text-3xl font-extrabold" style="color:' +
+      leanCol +
+      '">' +
+      leanLabel +
+      "</div>" +
+      '<div class="text-[10px] text-muted mt-1">From Terminal price action</div></div>' +
+      '<div class="text-right"><div class="kpi">Active now</div>' +
+      '<div class="text-2xl font-extrabold" style="color:' +
+      dirCol +
+      '">' +
+      dir +
+      "</div>" +
+      '<div class="text-[10px] text-muted mt-1">' +
+      (plan.phase || "") +
+      " · " +
+      cd +
+      "</div></div></div>";
+
+    html += '<div class="text-lg font-bold">' + evName + " · " + lvl + "</div>";
     html += '<div class="text-sm">' + (plan.action || "") + "</div>";
+
     if (plan.plans) {
       html += '<div class="grid sm:grid-cols-2 gap-2 text-xs">';
       ["planA", "planB"].forEach(function (k) {
         var p = plan.plans[k];
         if (!p) return;
+        var pc = leanColor(p.direction === "PRINT DECIDES" || p.direction === "WAIT STRUCTURE" ? null : p.direction);
         html +=
           '<div class="rounded border border-border p-3">' +
           '<div class="kpi mb-1">' +
           p.name +
           "</div>" +
           '<div class="text-lg font-bold" style="color:' +
-          (p.direction === "BUY" ? "var(--buy)" : p.direction === "SELL" ? "var(--sell)" : "var(--muted)") +
+          pc +
           '">' +
           p.direction +
           "</div>" +
@@ -408,13 +477,11 @@
           "</div>" +
           "<div class=\"mt-1\">" +
           p.manage +
-          "</div>" +
-          '<div class="mt-1 text-[10px] text-muted">Kill: ' +
-          p.kill +
           "</div></div>";
       });
       html += "</div>";
     }
+
     if (plan.context && plan.context.evidence && plan.context.evidence.length) {
       html +=
         '<div class="text-[11px] text-muted">' +
@@ -434,7 +501,7 @@
     render(plan, "event-harvest-root");
     var inline = $("event-harvest-inline");
     if (inline) {
-      if (plan.noEvent) {
+      if (plan.noEvent && !(plan.context && plan.context.lean)) {
         inline.innerHTML = "";
         inline.classList.add("hidden");
       } else {
@@ -446,7 +513,6 @@
   }
 
   async function run(opts) {
-    render(null, "event-harvest-root");
     await ensureCalendar(false);
     return runSync(opts);
   }
@@ -456,7 +522,7 @@
     run({});
     state.timer = setInterval(function () {
       run({});
-    }, 15000);
+    }, 12000);
   }
 
   if (typeof document !== "undefined") {
