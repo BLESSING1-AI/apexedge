@@ -82,7 +82,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
       <div class="panel" style="padding:12px"><div class="lbl">Take profit 2</div><div class="val mono" id="setup-tp2">—</div></div>
     </div>
     <p style="font-size:12px;color:var(--muted);margin:12px 0 0;text-align:center" id="setup-order-instruction">—</p>
-    <button type="button" id="btn-why" class="btn" style="width:100%;margin-top:12px">Why this signal?</button>
+    <button type="button" id="btn-why" class="btn active" style="width:100%;margin-top:12px">Why this signal? · Gemini</button>
     <div id="why-box" class="hidden" style="font-size:12px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"></div>
   </div>
   <div id="event-harvest-inline" style="margin-top:12px"></div>
@@ -107,8 +107,8 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
 
 <div id="view-scanner" class="view">
   <div class="card" style="margin-bottom:12px">
-    <div style="font-weight:700;margin-bottom:6px">Scan a chart photo</div>
-    <div style="font-size:13px;color:var(--muted);margin-bottom:14px">Upload a screenshot. We show BUY or SELL with entry and stops.</div>
+    <div style="font-weight:700;margin-bottom:6px">Gemini · Scan chart photo</div>
+    <div style="font-size:13px;color:var(--muted);margin-bottom:14px">Upload a screenshot. Gemini reads the chart and shows BUY or SELL with entry and stops.</div>
     <div id="sc-drop" class="sc-drop">
       <div id="sc-preview-empty">
         <div style="font-weight:600">Tap to choose a photo</div>
@@ -118,11 +118,11 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
     <input id="sc-file" type="file" accept="image/*" class="hidden"/>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       <label for="sc-file" class="btn active" style="cursor:pointer">Choose photo</label>
-      <button type="button" class="btn" id="sc-btn-scan" disabled>Scan</button>
+      <button type="button" class="btn" id="sc-btn-scan" disabled>Scan with Gemini</button>
       <button type="button" class="btn" id="sc-btn-clear">Clear</button>
       <button type="button" class="btn hidden" id="sc-btn-new">New</button>
     </div>
-    <div id="sc-progress" class="hidden" style="margin-top:10px;font-size:12px;color:var(--muted)">Analyzing…</div>
+    <div id="sc-progress" class="hidden" style="margin-top:10px;font-size:12px;color:var(--muted)">Gemini analyzing…</div>
     <div id="sc-status" style="margin-top:8px;font-size:12px;color:var(--muted)"></div>
   </div>
   <div id="sc-result"></div>
@@ -130,7 +130,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
 </div>
 
 <div id="view-scalper" class="view hidden"><div id="ms-root"></div></div>
-<div id="view-settings" class="view"><div class="card" id="settings-identity"><div style="font-weight:700">ApexEdge</div><p style="color:var(--muted);font-size:13px;margin-top:8px">Gold & Bitcoin signals. Not financial advice.</p></div></div>
+<div id="view-settings" class="view"><div class="card" id="settings-identity"><div style="font-weight:700">ApexEdge</div><p style="color:var(--muted);font-size:13px;margin-top:8px">Gold & Bitcoin signals. Gemini for Why + Scan. Not financial advice.</p></div></div>
 <div id="view-signals" class="hidden"><div id="daily-signals-view"></div></div>
 <div id="view-journal" class="hidden"><div id="journal-history"></div></div>
 <div id="view-notifications" class="hidden"><div id="notifications-root"></div></div>
@@ -142,27 +142,27 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   <button type="button" data-view="settings">Info</button>
 </nav>
 
-<script src="/config/symbols.js?v=4510"></script>
-<script src="/price-action-engine.js?v=4510"></script>
-<script src="/entry-engine.js?v=4510"></script>
-<script src="/signal-lock.js?v=4510"></script>
-<script src="/order-types.js?v=4510"></script>
-<script src="/apex-boot.js?v=4510"></script>
-<script src="/event-intelligence.js?v=4510"></script>
-<script src="/market-intelligence.js?v=4510"></script>
-<script src="/app.js?v=4510"></script>
-<script src="/terminal.js?v=4510"></script>
-<script src="/momentum-scalper.js?v=4510"></script>
-<script src="/momentum-scalper-ui.js?v=4510"></script>
-<script src="/event-trade.js?v=4510"></script>
-<script src="/harvest-lock.js?v=4510"></script>
-<script src="/event-harvest.js?v=4510"></script>
-<script src="/journal.js?v=4510"></script>
-<script src="/pwa.js?v=4510"></script>
-<script src="/notif-guard.js?v=4510"></script>
-<script src="/signals-live.js?v=4510"></script>
-<script src="/auth-ui.js?v=4510"></script>
-<script src="/scanner-ui.js?v=4510"></script>
+<script src="/config/symbols.js?v=4520"></script>
+<script src="/price-action-engine.js?v=4520"></script>
+<script src="/entry-engine.js?v=4520"></script>
+<script src="/signal-lock.js?v=4520"></script>
+<script src="/order-types.js?v=4520"></script>
+<script src="/apex-boot.js?v=4520"></script>
+<script src="/event-intelligence.js?v=4520"></script>
+<script src="/market-intelligence.js?v=4520"></script>
+<script src="/app.js?v=4520"></script>
+<script src="/terminal.js?v=4520"></script>
+<script src="/momentum-scalper.js?v=4520"></script>
+<script src="/momentum-scalper-ui.js?v=4520"></script>
+<script src="/event-trade.js?v=4520"></script>
+<script src="/harvest-lock.js?v=4520"></script>
+<script src="/event-harvest.js?v=4520"></script>
+<script src="/journal.js?v=4520"></script>
+<script src="/pwa.js?v=4520"></script>
+<script src="/notif-guard.js?v=4520"></script>
+<script src="/signals-live.js?v=4520"></script>
+<script src="/auth-ui.js?v=4520"></script>
+<script src="/scanner-ui.js?v=4520"></script>
 <script>
 (function(){
   function showView(name){
