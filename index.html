@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <meta name="theme-color" content="#0a0e14"/>
-<title>ApexEdge · Price Action</title>
+<title>ApexEdge</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script>tailwind.config={theme:{extend:{colors:{ink:'#0a0e14',panel:'#111822',panel2:'#151d28',border:'#1e2a3a',muted:'#7a8a9a',accent:'#2dd4a8',warn:'#f5a524',danger:'#ef4444'}}}}</script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -15,159 +15,154 @@
 *{box-sizing:border-box}
 body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);margin:0;min-height:100vh}
 .mono{font-family:'JetBrains Mono',monospace}
-.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px}
-.buy{color:var(--buy)}.sell{color:var(--sell)}.wait{color:#94a3b8}
-.btn{padding:6px 11px;font-size:11px;font-weight:600;border:1px solid var(--border);border-radius:6px;color:var(--muted);background:#0c1219;cursor:pointer}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px}
+.buy{color:var(--buy)}.sell{color:var(--sell)}
+.btn{padding:8px 12px;font-size:12px;font-weight:600;border:1px solid var(--border);border-radius:8px;color:var(--muted);background:#0c1219;cursor:pointer}
 .btn:hover{border-color:#2a3b50;color:#c8d4e0}
 .btn.active{border-color:var(--accent);color:var(--accent);background:rgba(45,212,168,.08)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-.btn.w-full{width:100%;padding:10px 14px;font-size:13px}
-.sym-btn,.tf-btn,.ms-sym-btn{padding:6px 11px;font-size:11px;font-weight:600;border:1px solid var(--border);border-radius:6px;color:var(--muted);background:#0c1219;cursor:pointer}
-.sym-btn.active,.tf-btn.active,.ms-sym-btn.active{border-color:var(--accent);color:var(--accent);background:rgba(45,212,168,.08)}
-.live-dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;background:#6b7280}
+.btn.w-full{width:100%;padding:12px;font-size:14px}
+.sym-btn,.tf-btn{padding:7px 12px;font-size:12px;font-weight:600;border:1px solid var(--border);border-radius:8px;color:var(--muted);background:#0c1219;cursor:pointer}
+.sym-btn.active,.tf-btn.active{border-color:var(--accent);color:var(--accent);background:rgba(45,212,168,.08)}
+.live-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;background:#6b7280}
 .live-dot.on{background:var(--accent);box-shadow:0 0 8px rgba(45,212,168,.5)}
 .live-dot.off{background:var(--sell)}
-#ae-chart{width:100%;height:min(46vh,440px);min-height:280px;position:relative}
-.chart-watermark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:1;opacity:.04;font-size:clamp(40px,8vw,80px);font-weight:800;letter-spacing:.08em}
+#ae-chart{width:100%;height:min(48vh,460px);min-height:280px;position:relative}
 .view{display:none}.view.active{display:block}
-.app-shell{display:grid;grid-template-columns:200px 1fr;min-height:100vh}
-.side-nav{background:#0c1118;border-right:1px solid var(--border);padding:14px 10px;position:sticky;top:0;height:100vh;overflow-y:auto}
-.side-nav .brand{padding:4px 8px 16px;border-bottom:1px solid var(--border);margin-bottom:12px}
-.side-nav .brand .name{font-weight:800;font-size:14px;letter-spacing:.04em}
-.side-nav .brand .sub{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;margin-top:2px}
-.nav-btn{width:100%;text-align:left;padding:9px 10px;margin-bottom:2px;border:0;border-radius:6px;background:transparent;color:var(--muted);font-size:12px;font-weight:500;cursor:pointer;display:flex;align-items:center;gap:8px}
-.nav-btn:hover{background:rgba(255,255,255,.03);color:#d0dae6}
-.nav-btn.active{background:rgba(45,212,168,.1);color:var(--accent)}
-.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-bottom:1px solid var(--border);background:rgba(10,14,20,.95);position:sticky;top:0;z-index:40;backdrop-filter:blur(8px)}
+.app-shell{display:grid;grid-template-columns:180px 1fr;min-height:100vh}
+.side-nav{background:#0c1118;border-right:1px solid var(--border);padding:16px 12px;position:sticky;top:0;height:100vh}
+.side-nav .brand{padding:4px 8px 18px;border-bottom:1px solid var(--border);margin-bottom:14px}
+.side-nav .brand .name{font-weight:800;font-size:15px;letter-spacing:.03em}
+.side-nav .brand .sub{font-size:11px;color:var(--muted);margin-top:3px}
+.nav-btn{width:100%;text-align:left;padding:11px 12px;margin-bottom:4px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
+.nav-btn:hover{background:rgba(255,255,255,.04);color:#d0dae6}
+.nav-btn.active{background:rgba(45,212,168,.12);color:var(--accent)}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--border);background:rgba(10,14,20,.95);position:sticky;top:0;z-index:40}
 .main-col{min-width:0;display:flex;flex-direction:column}
-.workspace{padding:12px 16px 24px;max-width:1600px}
-.kpi{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-.kpi-v{font-size:13px;font-weight:600;margin-top:2px}
-.signal-card{border:1px solid var(--border);border-radius:8px;background:linear-gradient(180deg,#141c27,#111822);padding:14px}
-.sc-drop{border:1px dashed var(--border);border-radius:8px;padding:28px 16px;text-align:center;background:#0c1219;cursor:pointer}
-.sc-drop img{max-height:280px;max-width:100%;margin:0 auto;border-radius:6px}
+.workspace{padding:14px 16px 28px;max-width:1400px}
+.kpi{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kpi-v{font-size:15px;font-weight:700;margin-top:3px}
+.signal-card{border:1px solid var(--border);border-radius:12px;background:linear-gradient(180deg,#141c27,#111822);padding:16px}
+.sc-drop{border:1px dashed var(--border);border-radius:10px;padding:28px 16px;text-align:center;background:#0c1219;cursor:pointer}
+.sc-drop img{max-height:280px;max-width:100%;margin:0 auto;border-radius:8px}
 .bottom-nav{display:none;position:fixed;left:0;right:0;bottom:0;z-index:55;background:#0c1118;border-top:1px solid var(--border);padding-bottom:env(safe-area-inset-bottom,0)}
-.bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:9px;font-weight:600;color:var(--muted);background:transparent;border:0;cursor:pointer}
+.bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 2px;font-size:10px;font-weight:600;color:var(--muted);background:transparent;border:0;cursor:pointer}
 .bottom-nav button.active{color:var(--accent)}
 .hidden{display:none!important}
 #ae-auth-gate{display:none!important}
-@media(max-width:900px){.app-shell{grid-template-columns:1fr}.side-nav{display:none}.bottom-nav{display:flex}.workspace{padding:10px 10px 80px}#ae-chart{min-height:240px;height:min(42vh,360px)}.topbar{padding:8px 10px;flex-wrap:wrap}}
+@media(max-width:900px){.app-shell{grid-template-columns:1fr}.side-nav{display:none}.bottom-nav{display:flex}.workspace{padding:12px 12px 88px}#ae-chart{min-height:250px;height:min(44vh,380px)}.topbar{padding:10px 12px;flex-wrap:wrap}}
 </style>
 </head>
 <body>
 
 <div class="app-shell">
-  <aside class="side-nav" aria-label="Primary">
+  <aside class="side-nav">
     <div class="brand">
       <div class="name"><span class="text-white">APEX</span><span style="color:var(--accent)">EDGE</span></div>
-      <div class="sub">Price Action</div>
+      <div class="sub">Simple trading signals</div>
     </div>
-    <button type="button" class="nav-btn active" data-view="terminal">▣ Terminal</button>
-    <button type="button" class="nav-btn" data-view="scanner">◉ Scanner</button>
-    <button type="button" class="nav-btn" data-view="scalper">⚡ Scalping</button>
-    <button type="button" class="nav-btn" data-view="events">◉ News</button>
-    <button type="button" class="nav-btn" data-view="signals">◎ Signals</button>
-    <button type="button" class="nav-btn" data-view="journal">▤ Journal</button>
-    <button type="button" class="nav-btn" data-view="notifications">🔔 Alerts</button>
-    <button type="button" class="nav-btn" data-view="settings">⚙ Settings</button>
+    <button type="button" class="nav-btn active" data-view="terminal">Chart</button>
+    <button type="button" class="nav-btn" data-view="events">News</button>
+    <button type="button" class="nav-btn" data-view="scanner">Scanner</button>
+    <button type="button" class="nav-btn" data-view="scalper">Scalp</button>
+    <button type="button" class="nav-btn" data-view="settings">Settings</button>
   </aside>
   <div class="main-col">
     <header class="topbar">
       <div class="flex items-center gap-3 min-w-0">
-        <div class="hidden md:block font-bold text-sm shrink-0"><span class="text-white">APEX</span><span style="color:var(--accent)">EDGE</span></div>
-        <div class="flex gap-1 flex-wrap">
-          <button type="button" class="sym-btn active" data-sym="XAUUSD">XAUUSD</button>
-          <button type="button" class="sym-btn" data-sym="BTCUSD">BTCUSD</button>
+        <div class="flex gap-1.5 flex-wrap">
+          <button type="button" class="sym-btn active" data-sym="XAUUSD">GOLD</button>
+          <button type="button" class="sym-btn" data-sym="BTCUSD">BTC</button>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <span id="term-sym" class="font-semibold text-sm">XAUUSD</span>
-            <span id="term-price" class="mono text-lg font-bold">—</span>
+            <span id="term-price" class="mono text-xl font-bold">—</span>
             <span id="term-pct" class="text-xs text-muted">—</span>
           </div>
-          <div class="text-[10px] text-muted mono">Bid <span id="term-bid">—</span> · Ask <span id="term-ask">—</span> · Spr <span id="term-spread">—</span></div>
         </div>
       </div>
       <div class="flex items-center gap-3 text-xs shrink-0">
         <div class="flex items-center"><span id="term-live-dot" class="live-dot off"></span><span id="term-live-text" class="mono text-muted">…</span></div>
-        <button type="button" class="btn" data-view-jump="scanner">Scanner</button>
-        <button type="button" class="btn" data-view-jump="settings">Settings</button>
       </div>
     </header>
     <div class="workspace space-y-3">
+
       <div id="view-terminal" class="view active space-y-3">
         <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" class="tf-btn" data-tf="M1">M1</button>
-          <button type="button" class="tf-btn" data-tf="M5">M5</button>
-          <button type="button" class="tf-btn" data-tf="M15">M15</button>
-          <button type="button" class="tf-btn" data-tf="M30">M30</button>
-          <button type="button" class="tf-btn active" data-tf="H1">H1</button>
-          <button type="button" class="tf-btn" data-tf="H4">H4</button>
-          <button type="button" class="tf-btn" data-tf="D1">D1</button>
-          <button type="button" class="tf-btn" data-overlay="levels">Levels</button>
+          <button type="button" class="tf-btn" data-tf="M5">5m</button>
+          <button type="button" class="tf-btn" data-tf="M15">15m</button>
+          <button type="button" class="tf-btn active" data-tf="H1">1H</button>
+          <button type="button" class="tf-btn" data-tf="H4">4H</button>
+          <button type="button" class="tf-btn" data-tf="D1">1D</button>
           <button type="button" class="btn" id="btn-refresh-chart">Refresh</button>
         </div>
-        <div class="grid lg:grid-cols-[1fr_320px] gap-3">
+        <div class="grid lg:grid-cols-[1fr_300px] gap-3">
           <div id="chart-wrap" class="panel relative overflow-hidden">
-            <div class="chart-watermark">APEXEDGE</div>
             <div id="ae-chart"></div>
           </div>
           <div class="signal-card space-y-3" id="signal-card">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <div class="kpi">Price Action · <span id="setup-symbol">XAUUSD</span></div>
-                <div class="text-2xl font-bold mt-1" id="setup-bias">—</div>
-              </div>
-              <div class="text-right">
-                <div class="kpi">Status</div>
-                <div class="text-sm font-semibold mt-1" id="setup-status">—</div>
-              </div>
+            <div class="text-center py-2">
+              <div class="kpi mb-1">Signal</div>
+              <div class="text-5xl font-extrabold" id="setup-bias">—</div>
+              <div class="text-sm text-muted mt-1" id="setup-status">—</div>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-xs">
-              <div><div class="kpi">Entry</div><div id="setup-entry" class="kpi-v mono">—</div></div>
-              <div><div class="kpi">Order</div><div id="setup-order-type" class="kpi-v">—</div></div>
-              <div><div class="kpi">SL</div><div id="setup-sl" class="kpi-v mono">—</div></div>
-              <div><div class="kpi">TP1</div><div id="setup-tp1" class="kpi-v mono">—</div></div>
-              <div><div class="kpi">TP2</div><div id="setup-tp2" class="kpi-v mono">—</div></div>
-              <div><div class="kpi">R:R</div><div id="setup-rr" class="kpi-v">—</div></div>
-              <div><div class="kpi">Score</div><div id="intel-score" class="kpi-v">—</div></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="rounded border border-border p-2.5"><div class="kpi">Entry</div><div id="setup-entry" class="kpi-v mono">—</div></div>
+              <div class="rounded border border-border p-2.5"><div class="kpi">Stop loss</div><div id="setup-sl" class="kpi-v mono">—</div></div>
+              <div class="rounded border border-border p-2.5"><div class="kpi">Take profit 1</div><div id="setup-tp1" class="kpi-v mono">—</div></div>
+              <div class="rounded border border-border p-2.5"><div class="kpi">Take profit 2</div><div id="setup-tp2" class="kpi-v mono">—</div></div>
             </div>
-            <div class="grid grid-cols-2 gap-2 text-xs border-t border-border pt-2">
-              <div><div class="kpi">Structure</div><div id="intel-structure" class="kpi-v">—</div></div>
-              <div><div class="kpi">Liquidity</div><div id="intel-liquidity" class="kpi-v">—</div></div>
-              <div><div class="kpi">Displacement</div><div id="intel-momentum" class="kpi-v">—</div></div>
-              <div><div class="kpi">Regime</div><div id="intel-regime" class="kpi-v">—</div></div>
-              <div><div class="kpi">Bias</div><div id="intel-bias" class="kpi-v">—</div></div>
-              <div><div class="kpi">Session</div><div id="intel-session" class="kpi-v">—</div></div>
+            <div class="text-xs text-muted text-center" id="setup-order-instruction">—</div>
+            <div class="hidden">
+              <span id="setup-symbol">XAUUSD</span>
+              <span id="setup-order-type">—</span>
+              <span id="setup-rr">—</span>
+              <span id="intel-score">—</span>
+              <span id="intel-structure">—</span>
+              <span id="intel-liquidity">—</span>
+              <span id="intel-momentum">—</span>
+              <span id="intel-regime">—</span>
+              <span id="intel-bias">—</span>
+              <span id="intel-session">—</span>
+              <span id="setup-confirms"></span>
+              <span id="intel-status">—</span>
+              <span id="term-bid">—</span>
+              <span id="term-ask">—</span>
+              <span id="term-spread">—</span>
             </div>
-            <div class="text-xs" id="setup-confirms"></div>
-            <div class="text-[11px] text-muted" id="setup-order-instruction">—</div>
-            <button type="button" id="btn-why" class="btn w-full">Details / Invalidation</button>
+            <button type="button" id="btn-why" class="btn w-full">Why this signal?</button>
             <div id="why-box" class="hidden text-xs border-t border-border pt-2 space-y-1"></div>
-            <div class="text-[10px] text-muted" id="intel-status">—</div>
           </div>
         </div>
-        <div id="market-intel-root"></div>
-        <div id="event-intel-root"></div>
         <div id="event-harvest-inline"></div>
-        <div id="daily-signals"></div>
+        <div id="market-intel-root" class="hidden"></div>
+        <div id="event-intel-root" class="hidden"></div>
+        <div id="daily-signals" class="hidden"></div>
       </div>
+
+      <div id="view-events" class="view space-y-3">
+        <div id="event-harvest-root"></div>
+        <div id="events-root"></div>
+        <div class="panel p-3"><div class="text-[10px] uppercase text-muted mb-2">Calendar</div><table class="w-full text-xs"><tbody id="calendar-body"></tbody></table></div>
+      </div>
+
       <div id="view-scanner" class="view space-y-3">
         <div class="grid lg:grid-cols-2 gap-3">
           <div class="space-y-3">
             <div id="sc-drop" class="sc-drop">
               <div id="sc-preview-empty">
-                <div class="text-sm font-semibold mb-1">Upload chart screenshot</div>
-                <div class="text-xs text-muted">Photos / Files</div>
+                <div class="text-sm font-semibold mb-1">Upload a chart screenshot</div>
+                <div class="text-xs text-muted">From your photos</div>
               </div>
               <img id="sc-preview" class="hidden" alt="Chart preview"/>
             </div>
             <input id="sc-file" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" class="hidden"/>
             <div class="flex flex-wrap gap-2">
-              <label for="sc-file" class="btn active" style="cursor:pointer">Choose from Photos</label>
-              <button type="button" class="btn" id="sc-btn-scan" disabled>Scan Chart</button>
-              <button type="button" class="btn" id="sc-btn-clear">Remove</button>
-              <button type="button" class="btn" id="sc-btn-new">New Scan</button>
+              <label for="sc-file" class="btn active" style="cursor:pointer">Choose photo</label>
+              <button type="button" class="btn" id="sc-btn-scan" disabled>Scan</button>
+              <button type="button" class="btn" id="sc-btn-clear">Clear</button>
+              <button type="button" class="btn" id="sc-btn-new">New</button>
             </div>
             <div id="sc-progress" class="hidden panel p-3 text-xs text-muted">Analyzing…</div>
             <div id="sc-history" class="panel p-3"></div>
@@ -176,61 +171,58 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
           <div id="sc-result" class="space-y-3"></div>
         </div>
       </div>
+
       <div id="view-scalper" class="view space-y-3"><div id="ms-root"></div></div>
-      <div id="view-events" class="view space-y-3">
-        <div id="event-harvest-root"></div>
-        <div id="events-root"></div>
-        <div class="panel p-3"><div class="text-[10px] uppercase text-muted mb-2">Full calendar</div><table class="w-full text-xs"><tbody id="calendar-body"></tbody></table></div>
-      </div>
-      <div id="view-signals" class="view"><div id="daily-signals-view"></div></div>
-      <div id="view-journal" class="view"><div class="panel p-3"><div id="journal-history" class="text-xs"></div></div></div>
-      <div id="view-notifications" class="view"><div class="panel p-3" id="notifications-root"></div></div>
+      <div id="view-signals" class="view hidden"><div id="daily-signals-view"></div></div>
+      <div id="view-journal" class="view hidden"><div class="panel p-3"><div id="journal-history" class="text-xs"></div></div></div>
+      <div id="view-notifications" class="view hidden"><div class="panel p-3" id="notifications-root"></div></div>
       <div id="view-settings" class="view space-y-3"><div class="panel p-4" id="settings-identity"></div></div>
     </div>
   </div>
 </div>
-<nav class="bottom-nav" aria-label="Mobile">
-  <button type="button" data-view="terminal" class="active"><span>▣</span>Terminal</button>
-  <button type="button" data-view="scanner"><span>◉</span>Scanner</button>
-  <button type="button" data-view="scalper"><span>⚡</span>Scalp</button>
+
+<nav class="bottom-nav">
+  <button type="button" data-view="terminal" class="active"><span>▣</span>Chart</button>
   <button type="button" data-view="events"><span>◉</span>News</button>
-  <button type="button" data-view="signals"><span>◎</span>Signals</button>
+  <button type="button" data-view="scanner"><span>◎</span>Scan</button>
+  <button type="button" data-view="scalper"><span>⚡</span>Scalp</button>
+  <button type="button" data-view="settings"><span>⚙</span>More</button>
 </nav>
-<script src="/config/symbols.js?v=4200"></script>
-<script src="/price-action-engine.js?v=4200"></script>
-<script src="/entry-engine.js?v=4200"></script>
-<script src="/signal-lock.js?v=4200"></script>
-<script src="/order-types.js?v=4200"></script>
-<script src="/apex-boot.js?v=4200"></script>
-<script src="/event-intelligence.js?v=4200"></script>
-<script src="/market-intelligence.js?v=4200"></script>
-<script src="/app.js?v=4200"></script>
-<script src="/terminal.js?v=4200"></script>
-<script src="/momentum-scalper.js?v=4200"></script>
-<script src="/momentum-scalper-ui.js?v=4200"></script>
-<script src="/event-trade.js?v=4200"></script>
-<script src="/harvest-lock.js?v=4200"></script>
-<script src="/event-harvest.js?v=4200"></script>
-<script src="/journal.js?v=4200"></script>
-<script src="/pwa.js?v=4200"></script>
-<script src="/notif-guard.js?v=4200"></script>
-<script src="/signals-live.js?v=4200"></script>
-<script src="/auth-ui.js?v=4200"></script>
-<script src="/scanner-ui.js?v=4200"></script>
+
+<script src="/config/symbols.js?v=4300"></script>
+<script src="/price-action-engine.js?v=4300"></script>
+<script src="/entry-engine.js?v=4300"></script>
+<script src="/signal-lock.js?v=4300"></script>
+<script src="/order-types.js?v=4300"></script>
+<script src="/apex-boot.js?v=4300"></script>
+<script src="/event-intelligence.js?v=4300"></script>
+<script src="/market-intelligence.js?v=4300"></script>
+<script src="/app.js?v=4300"></script>
+<script src="/terminal.js?v=4300"></script>
+<script src="/momentum-scalper.js?v=4300"></script>
+<script src="/momentum-scalper-ui.js?v=4300"></script>
+<script src="/event-trade.js?v=4300"></script>
+<script src="/harvest-lock.js?v=4300"></script>
+<script src="/event-harvest.js?v=4300"></script>
+<script src="/journal.js?v=4300"></script>
+<script src="/pwa.js?v=4300"></script>
+<script src="/notif-guard.js?v=4300"></script>
+<script src="/signals-live.js?v=4300"></script>
+<script src="/auth-ui.js?v=4300"></script>
+<script src="/scanner-ui.js?v=4300"></script>
 <script>
 (function(){
   function showView(name){
-    if(name==='prop' || name==='harvest') name='events';
+    if(name==='prop'||name==='harvest'||name==='signals') name = name==='signals'?'terminal':name==='harvest'?'events':'terminal';
     document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active');});
     var el=document.getElementById('view-'+name);
     if(el) el.classList.add('active');
     document.querySelectorAll('.nav-btn,.bottom-nav button').forEach(function(b){
       var dv=b.getAttribute('data-view');
-      if(dv==='harvest') dv='events';
       if(dv) b.classList.toggle('active', dv===name);
     });
     if(name==='events'){
-      try { if(window.ApexEventHarvest) window.ApexEventHarvest.run({}); } catch(e){}
+      try { if(window.ApexEventHarvest) window.ApexEventHarvest.run(); } catch(e){}
     }
     if(name==='scalper' && window.ApexMomentumScalperUI){
       try { window.ApexMomentumScalperUI.refresh(); } catch(e){}
@@ -238,9 +230,6 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   }
   document.querySelectorAll('[data-view]').forEach(function(b){
     b.addEventListener('click', function(){ showView(b.getAttribute('data-view')); });
-  });
-  document.querySelectorAll('[data-view-jump]').forEach(function(b){
-    b.addEventListener('click', function(){ showView(b.getAttribute('data-view-jump')); });
   });
   window.ApexShowView = showView;
 })();
