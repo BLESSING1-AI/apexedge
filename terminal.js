@@ -29,6 +29,8 @@
       var htf = htfCache.candles && htfCache.symbol === state.symbol ? htfCache.candles : candles;
       return window.ApexEntryEngine.analyze({
         symbol: state.symbol,
+        timeframe: state.tf,
+        tf: state.tf,
         entryCandles: candles,
         htfCandles: htf,
         quote: quote,
@@ -101,6 +103,7 @@
       if (a.orderAltType && a.orderAltPrice != null)
         line += (line ? " · " : "") + "Alt: " + a.orderAltType + " @ " + Number(a.orderAltPrice).toFixed(2);
       if (a.invalidation) line += (line ? " · " : "") + "Invalid: " + a.invalidation;
+      if (a.lockNote) line += (line ? " · " : "") + a.lockNote;
       oi.textContent = line || "—";
     }
     t("setup-sl", a.sl != null ? Number(a.sl).toFixed(2) : "—");
