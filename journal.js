@@ -1,7 +1,6 @@
 /**
- * ApexEdge Trade Journal — auto-records locked-signal TP/SL hits
- * TP hit → 🔥 · SL hit → 😪 · Manual entries still supported
- * History lives in localStorage key: apexedge_journal_v2 (never deleted by instrument changes)
+ * ApexEdge Trade Journal — auto-records 1st TP / 2nd TP / SL hits
+ * Listens to ApexSignalLock events. History: apexedge_journal_v2
  */
 var JOURNAL_KEY = "apexedge_journal_v2";
 var journalEntries = [];
@@ -43,32 +42,53 @@ function ptsMove(dir, entry, exit) {
   return dir === "SELL" ? -raw : raw;
 }
 
-/** Auto log once per closed lock (dedupe by symbol+lockedAt+status) */
-function autoJournalFromLock(sym, lock) {
-  if (!lock || !lock.status) return;
-  if (lock.status !== "HIT TP" && lock.status !== "HIT SL") return;
-  if (lock.journaled) return;
+function dedupeExists(dedupe) {
+  for (var i = 0; i < journalEntries.length; i++) {
+    if (journalEntries[i].dedupe === dedupe) return true;
+  }
+  return false;
+}
+
+/**
+ * Record a lock outcome from ApexSignalLock event
+ * payload: { symbol, tf, lock, price, result, label }
+ */
+function journalFromLockEvent(event, payload) {
+  if (!payload || !payload.lock) return;
+  var lock = payload.lock;
+  var sym = payload.symbol || "XAUUSD";
+  var result = payload.result; // TP1 | TP2 | SL
+  var label = payload.label || result;
+  var price = payload.price;
 
   var dedupe =
-    (sym || "") +
+    sym +
     "|" +
     (lock.lockedAt || "") +
     "|" +
-    lock.status +
+    result +
     "|" +
     (lock.entry || "");
-  for (var i = 0; i < journalEntries.length; i++) {
-    if (journalEntries[i].dedupe === dedupe) {
-      lock.journaled = true;
-      return;
-    }
-  }
+  if (dedupeExists(dedupe)) return;
 
-  var isTp = lock.status === "HIT TP";
+  var isTp = result === "TP1" || result === "TP2" || result === "TP";
   var emoji = isTp ? "🔥" : "😪";
-  var resultLabel = isTp ? "TP HIT " + emoji : "SL HIT " + emoji;
-  var exitPx = lock.closePrice != null ? lock.closePrice : isTp ? lock.tp : lock.sl;
-  var move = ptsMove(lock.dir, lock.entry, exitPx);
+  var resultLabel =
+    result === "TP1"
+      ? "1st TP hit " + emoji
+      : result === "TP2"
+        ? "2nd TP hit " + emoji
+        : "SL hit " + emoji;
+
+  var exitPx =
+    price != null
+      ? price
+      : result === "TP1"
+        ? lock.tp1
+        : result === "TP2"
+          ? lock.tp2
+          : lock.sl;
+  var move = ptsMove(lock.bias || lock.dir, lock.entry, exitPx);
   var moveStr =
     move != null
       ? (move >= 0 ? "+" : "") + Number(move).toFixed(sym === "BTCUSD" ? 1 : 2)
@@ -77,40 +97,59 @@ function autoJournalFromLock(sym, lock) {
   journalEntries.unshift({
     id: journalId(),
     dedupe: dedupe,
-    at: lock.closedAt || Date.now(),
+    at: lock.closedAt || lock.tp1HitAt || Date.now(),
     symbol: sym,
-    dir: lock.dir,
+    dir: lock.bias || lock.dir,
     entry: lock.entry,
     exit: exitPx,
-    tp: lock.tp,
+    tp: lock.tp1,
+    tp2: lock.tp2,
     sl: lock.sl,
-    partial: lock.partial,
-    result: isTp ? "TP" : "SL",
+    result: result === "SL" ? "SL" : "TP",
+    resultDetail: result,
     emoji: emoji,
     resultLabel: resultLabel,
     move: move,
     moveStr: moveStr,
-    strategy: lock.strategy || "live-momentum",
-    reason: lock.reason || "",
+    strategy: lock.strategy || "price-action",
     source: "auto",
-    note: isTp ? "We killed it " + emoji : "It killed us " + emoji
+    note:
+      result === "TP1"
+        ? "1st take profit hit " + emoji
+        : result === "TP2"
+          ? "2nd take profit hit " + emoji
+          : "Stop loss hit " + emoji + " — new setup can form"
   });
 
-  lock.journaled = true;
   saveJournal();
-  if (typeof saveLocks === "function") {
-    try {
-      saveLocks();
-    } catch (e) {}
-  }
   renderJournal();
+
+  // Toast-style note on signal card if present
+  try {
+    var oi = document.getElementById("setup-order-instruction");
+    if (oi) {
+      oi.textContent = resultLabel + (moveStr && moveStr !== "—" ? " · " + moveStr + " pts" : "");
+    }
+  } catch (e) {}
 }
 
-function scanLocksForJournal() {
-  if (typeof lockedSignals === "undefined" || !lockedSignals) return;
-  Object.keys(lockedSignals).forEach(function (sym) {
-    autoJournalFromLock(sym, lockedSignals[sym]);
-  });
+function installJournalHooks() {
+  if (window.ApexSignalLock && typeof window.ApexSignalLock.onEvent === "function") {
+    window.ApexSignalLock.onEvent(function (event, payload) {
+      if (event === "HIT_TP1" || event === "HIT_TP2" || event === "HIT_SL") {
+        journalFromLockEvent(event, payload);
+      }
+    });
+  }
+  // Also listen to DOM custom events (backup)
+  try {
+    document.addEventListener("apexedge-lock", function (ev) {
+      var d = ev.detail || {};
+      if (d.event === "HIT_TP1" || d.event === "HIT_TP2" || d.event === "HIT_SL") {
+        journalFromLockEvent(d.event, d.payload);
+      }
+    });
+  } catch (e2) {}
 }
 
 function journalStats() {
@@ -124,10 +163,6 @@ function journalStats() {
     } else if (e.result === "SL") {
       losses++;
       if (e.move != null) netMove -= Math.abs(e.move);
-    } else if (e.resultNum != null) {
-      if (e.resultNum >= 0) wins++;
-      else losses++;
-      netMove += Number(e.resultNum) || 0;
     }
   });
   var total = wins + losses;
@@ -136,8 +171,6 @@ function journalStats() {
 }
 
 function renderJournal() {
-  scanLocksForJournal();
-  // HTML uses #journal-history (not journal-list)
   var list =
     document.getElementById("journal-history") ||
     document.getElementById("journal-list");
@@ -150,146 +183,66 @@ function renderJournal() {
   var elLoss = document.getElementById("j-loss");
 
   if (elCount) elCount.textContent = String(st.total);
-  if (elWins) elWins.textContent = String(st.wins) + " 🔥";
-  if (elLoss) elLoss.textContent = String(st.losses) + " 😪";
+  if (elWins) elWins.textContent = String(st.wins);
+  if (elLoss) elLoss.textContent = String(st.losses);
   if (elWr) elWr.textContent = st.wr != null ? st.wr + "%" : "—";
   if (elNet) {
     var n = st.netMove;
-    elNet.textContent =
-      (n >= 0 ? "+" : "") + n.toFixed(2) + " pts";
-    elNet.className =
-      "font-semibold mono " + (n > 0 ? "buy" : n < 0 ? "sell" : "");
+    elNet.textContent = (n >= 0 ? "+" : "") + n.toFixed(2);
   }
 
   if (!list) return;
 
   if (!journalEntries.length) {
     list.innerHTML =
-      '<div class="px-4 py-10 text-center text-muted text-sm">No trades yet.<br/><span class="text-xs">When a locked signal hits TP or SL it logs here automatically. Your history is stored on this device (apexedge_journal_v2).</span></div>';
+      '<div style="padding:16px;text-align:center;color:var(--muted);font-size:13px">No closed trades yet.<br/><span style="font-size:11px">When 1st TP or SL is hit on a locked signal, it logs here automatically.</span></div>';
     return;
   }
 
   list.innerHTML = journalEntries
+    .slice(0, 40)
     .map(function (e) {
       var badge =
-        e.result === "TP"
-          ? '<span class="text-base">🔥</span> <span class="buy font-bold text-sm">TP HIT</span>'
-          : e.result === "SL"
-            ? '<span class="text-base">😪</span> <span class="sell font-bold text-sm">SL HIT</span>'
-            : '<span class="text-muted text-sm">MANUAL</span>';
-      var dirCls = e.dir === "BUY" ? "buy" : e.dir === "SELL" ? "sell" : "";
-      var moveCls =
-        e.move != null ? (e.move >= 0 ? "buy" : "sell") : "text-muted";
+        e.resultDetail === "TP1"
+          ? '<span style="color:var(--buy);font-weight:700">1st TP hit</span>'
+          : e.resultDetail === "TP2"
+            ? '<span style="color:var(--buy);font-weight:700">2nd TP hit</span>'
+            : e.result === "TP"
+              ? '<span style="color:var(--buy);font-weight:700">TP hit</span>'
+              : '<span style="color:var(--sell);font-weight:700">SL hit</span>';
+      var dirCls = e.dir === "BUY" ? "var(--buy)" : e.dir === "SELL" ? "var(--sell)" : "var(--muted)";
       var levels =
         e.entry != null
           ? "E " +
             Number(e.entry).toFixed(2) +
             (e.exit != null ? " → " + Number(e.exit).toFixed(2) : "") +
-            (e.tp != null ? " · TP " + Number(e.tp).toFixed(2) : "") +
             (e.sl != null ? " · SL " + Number(e.sl).toFixed(2) : "")
-          : e.note || "";
-      var src =
-        e.source === "auto"
-          ? "AUTO"
-          : e.source === "manual"
-            ? "MANUAL"
-            : "";
+          : "";
       return (
-        '<div class="px-4 py-3 flex gap-3 items-start hover:bg-white/[0.02]">' +
-        '<div class="flex-1 min-w-0">' +
-        '<div class="flex flex-wrap items-center gap-2 mb-1">' +
-        '<span class="font-bold">' +
+        '<div style="padding:12px 0;border-bottom:1px solid var(--border)">' +
+        '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
+        '<div><span style="font-weight:700">' +
         (e.symbol || "—") +
-        "</span>" +
-        '<span class="text-xs font-semibold ' +
+        '</span> <span style="color:' +
         dirCls +
-        '">' +
+        ';font-weight:700;font-size:12px">' +
         (e.dir || "") +
-        "</span>" +
-        '<span class="text-[10px] text-muted uppercase">' +
-        src +
-        "</span>" +
-        "</div>" +
-        '<div class="mb-1">' +
+        "</span></div>" +
         badge +
-        (e.moveStr
-          ? ' <span class="mono text-xs ' +
-            moveCls +
-            '">' +
-            e.moveStr +
-            " pts</span>"
-          : "") +
         "</div>" +
-        '<div class="text-[11px] text-muted mono truncate">' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:4px" class="mono">' +
         levels +
+        (e.moveStr ? " · " + e.moveStr + " pts" : "") +
         "</div>" +
         (e.note
-          ? '<div class="text-xs text-gray-400 mt-1">' + e.note + "</div>"
+          ? '<div style="font-size:12px;margin-top:4px">' + e.note + "</div>"
           : "") +
-        '<div class="text-[10px] text-muted mt-1">' +
+        '<div style="font-size:10px;color:var(--muted);margin-top:4px">' +
         fmtJournalTime(e.at) +
-        "</div>" +
-        "</div>" +
-        '<button type="button" data-jid="' +
-        e.id +
-        '" class="j-del shrink-0 text-[10px] uppercase tracking-wide text-muted border border-border rounded px-2 py-1 hover:border-accent hover:text-accent">Del</button>' +
-        "</div>"
+        "</div></div>"
       );
     })
     .join("");
-
-  var dels = list.querySelectorAll(".j-del");
-  for (var d = 0; d < dels.length; d++) {
-    dels[d].addEventListener("click", function (ev) {
-      var id = ev.currentTarget.getAttribute("data-jid");
-      journalEntries = journalEntries.filter(function (x) {
-        return x.id !== id;
-      });
-      saveJournal();
-      renderJournal();
-    });
-  }
-}
-
-function addJournalEntry() {
-  var symEl = document.getElementById("j-symbol");
-  var dirEl = document.getElementById("j-dir");
-  var resEl = document.getElementById("j-result");
-  var reasonEl = document.getElementById("j-reason");
-  var outcomeEl = document.getElementById("j-outcome");
-
-  var symbol = (symEl && symEl.value.trim()) || "XAUUSD";
-  var dir = (dirEl && dirEl.value) || "BUY";
-  var resultNum = resEl ? parseFloat(resEl.value) : NaN;
-  var reason = (reasonEl && reasonEl.value.trim()) || "";
-  var outcome = (outcomeEl && outcomeEl.value) || "TP";
-
-  var isTp = outcome === "TP";
-  var emoji = isTp ? "🔥" : "😪";
-
-  journalEntries.unshift({
-    id: journalId(),
-    at: Date.now(),
-    symbol: symbol.toUpperCase(),
-    dir: dir,
-    result: isTp ? "TP" : "SL",
-    emoji: emoji,
-    resultLabel: isTp ? "TP HIT " + emoji : "SL HIT " + emoji,
-    resultNum: isNaN(resultNum) ? null : resultNum,
-    move: isNaN(resultNum) ? null : resultNum,
-    moveStr: isNaN(resultNum)
-      ? null
-      : (resultNum >= 0 ? "+" : "") + resultNum.toFixed(2),
-    note: reason || (isTp ? "We killed it " + emoji : "It killed us " + emoji),
-    source: "manual",
-    strategy: "manual"
-  });
-
-  saveJournal();
-  if (symEl) symEl.value = "";
-  if (resEl) resEl.value = "";
-  if (reasonEl) reasonEl.value = "";
-  renderJournal();
 }
 
 function clearJournalAll() {
@@ -299,29 +252,19 @@ function clearJournalAll() {
   renderJournal();
 }
 
-/** Patch lock updater so every TP/SL is journaled */
-function installJournalHooks() {
-  if (typeof updateLocksFromLive === "function") {
-    var orig = updateLocksFromLive;
-    updateLocksFromLive = function () {
-      orig.apply(this, arguments);
-      scanLocksForJournal();
-    };
-  }
-  setInterval(scanLocksForJournal, 15000);
-}
-
-document.addEventListener("DOMContentLoaded", function () {
+function bootJournal() {
   installJournalHooks();
   renderJournal();
-
-  var addBtn = document.getElementById("btn-journal-add");
-  if (addBtn) {
-    addBtn.addEventListener("click", addJournalEntry);
-  }
   var clearBtn = document.getElementById("btn-journal-clear");
   if (clearBtn) clearBtn.addEventListener("click", clearJournalAll);
-
   window.renderJournal = renderJournal;
-  window.addJournalEntry = addJournalEntry;
-});
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", bootJournal);
+} else {
+  bootJournal();
+}
+// Re-hook after engines load
+setTimeout(installJournalHooks, 500);
+setTimeout(installJournalHooks, 2000);
