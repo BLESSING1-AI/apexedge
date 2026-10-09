@@ -45,8 +45,10 @@ module.exports = async function handler(req, res) {
     var models = [
       process.env.GEMINI_MODEL || "gemini-2.0-flash",
       "gemini-2.0-flash",
-      "gemini-1.5-flash",
-      "gemini-1.5-flash-latest"
+      "gemini-2.0-flash-001",
+      "gemini-2.5-flash",
+      "gemini-flash-latest",
+      "gemini-2.0-flash-lite"
     ];
     var prompt =
       "You are ApexEdge, a professional price-action trading desk assistant. " +
@@ -143,11 +145,10 @@ module.exports = async function handler(req, res) {
         model: "apex-local-assist",
         provider: "local",
         source: "local",
-        note: g && g.error ? "Gemini unavailable: " + g.error : "Gemini key not configured"
+        note: g && g.error ? "Gemini unavailable" : "Gemini key not configured"
       });
     }
 
-    // legacy tasks
     var reply = localExplain();
     if (task === "event_trade") {
       reply =
