@@ -1,6 +1,6 @@
 /**
  * ApexEdge Signal Lock — freeze BUY/SELL and Entry/SL/TP numbers
- * Once locked, levels stay fixed until SL hit or strong opposite flip.
+ * Tracks TP1 / TP2 / SL hits against live price → journal + clear on SL
  */
 (function (global) {
   "use strict";
@@ -8,13 +8,14 @@
   var STORAGE_KEY = "apexedge_pa_locks_v3";
   var LOCKS = {};
   var CFG = {
-    minHoldMs: 20 * 60 * 1000, // 20 min before any flip allowed
-    maxHoldMs: 4 * 60 * 60 * 1000, // 4 hours max lock
+    minHoldMs: 20 * 60 * 1000,
+    maxHoldMs: 4 * 60 * 60 * 1000,
     flipScoreGap: 20,
     minFlipScore: 85,
     maintainScore: 30,
-    minLockScore: 30 // lock earlier so numbers stop jumping
+    minLockScore: 30
   };
+  var listeners = [];
 
   try {
     var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
@@ -43,11 +44,44 @@
     return st.indexOf("NO TRADE") >= 0 || st.indexOf("NO DATA") >= 0;
   }
 
-  function invalidated(lock, price) {
-    if (price == null || !isFinite(price) || !lock) return false;
-    if (lock.bias === "BUY" && lock.sl != null && price <= Number(lock.sl)) return true;
-    if (lock.bias === "SELL" && lock.sl != null && price >= Number(lock.sl)) return true;
-    return false;
+  function emit(event, payload) {
+    for (var i = 0; i < listeners.length; i++) {
+      try {
+        listeners[i](event, payload);
+      } catch (e) {}
+    }
+    try {
+      if (typeof document !== "undefined") {
+        document.dispatchEvent(
+          new CustomEvent("apexedge-lock", { detail: { event: event, payload: payload } })
+        );
+      }
+    } catch (e2) {}
+  }
+
+  function onEvent(fn) {
+    if (typeof fn === "function") listeners.push(fn);
+  }
+
+  /** Check live price vs locked levels. Returns hit type or null. */
+  function checkHits(lock, price) {
+    if (price == null || !isFinite(price) || !lock) return null;
+    var px = Number(price);
+    var bias = lock.bias;
+
+    // Stop first
+    if (bias === "BUY" && lock.sl != null && px <= Number(lock.sl)) return "HIT_SL";
+    if (bias === "SELL" && lock.sl != null && px >= Number(lock.sl)) return "HIT_SL";
+
+    // TP2 (full target)
+    if (bias === "BUY" && lock.tp2 != null && px >= Number(lock.tp2)) return "HIT_TP2";
+    if (bias === "SELL" && lock.tp2 != null && px <= Number(lock.tp2)) return "HIT_TP2";
+
+    // TP1
+    if (bias === "BUY" && lock.tp1 != null && px >= Number(lock.tp1)) return "HIT_TP1";
+    if (bias === "SELL" && lock.tp1 != null && px <= Number(lock.tp1)) return "HIT_TP1";
+
+    return null;
   }
 
   function snapshot(fresh) {
@@ -68,12 +102,17 @@
       orderType: fresh.orderType,
       orderPrice: fresh.orderPrice,
       orderInstruction: fresh.orderInstruction,
-      lockedAt: Date.now()
+      lockedAt: Date.now(),
+      hitStatus: "OPEN", // OPEN | HIT_TP1 | HIT_TP2 | HIT_SL
+      tp1Hit: false,
+      tp2Hit: false,
+      journaledTp1: false,
+      journaledTp2: false,
+      journaledSl: false
     };
   }
 
   function restore(fresh, prev) {
-    // Force frozen numbers — never let live engine overwrite while locked
     fresh.bias = prev.bias;
     fresh.entry = prev.entry;
     fresh.sl = prev.sl;
@@ -96,11 +135,109 @@
     if (fresh.why.indexOf("Levels locked — not changing") < 0) {
       fresh.why = ["Levels locked — not changing"].concat(fresh.why);
     }
-    fresh.lockState = "LOCKED";
+    if (prev.tp1Hit) {
+      if (fresh.why.indexOf("1st TP hit") < 0) fresh.why = ["1st TP hit"].concat(fresh.why);
+      if (fresh.confirms.indexOf("TP1 HIT") < 0) fresh.confirms = ["TP1 HIT"].concat(fresh.confirms);
+    }
+    fresh.lockState = prev.hitStatus === "HIT_TP1" ? "TP1_HIT" : "LOCKED";
     var age = Date.now() - (prev.lockedAt || Date.now());
     fresh.lockNote =
-      "Locked " + prev.bias + " · Entry " + prev.entry + " · " + Math.round(age / 60000) + "m held";
+      "Locked " +
+      prev.bias +
+      " · Entry " +
+      prev.entry +
+      " · " +
+      Math.round(age / 60000) +
+      "m held" +
+      (prev.tp1Hit ? " · 1st TP hit" : "");
     return fresh;
+  }
+
+  function processHits(k, prev, price, symbol, tf) {
+    if (!prev || price == null) return prev;
+    var hit = checkHits(prev, price);
+    if (!hit) return prev;
+
+    if (hit === "HIT_SL" && !prev.journaledSl) {
+      prev.hitStatus = "HIT_SL";
+      prev.closePrice = Number(price);
+      prev.closedAt = Date.now();
+      prev.journaledSl = true;
+      persist();
+      emit("HIT_SL", {
+        symbol: symbol,
+        tf: tf,
+        lock: prev,
+        price: Number(price),
+        result: "SL",
+        label: "SL hit"
+      });
+      delete LOCKS[k];
+      persist();
+      return null; // lock cleared → new setup allowed
+    }
+
+    if (hit === "HIT_TP1" && !prev.tp1Hit) {
+      prev.tp1Hit = true;
+      prev.hitStatus = "HIT_TP1";
+      prev.tp1HitAt = Date.now();
+      prev.tp1HitPrice = Number(price);
+      if (!prev.journaledTp1) {
+        prev.journaledTp1 = true;
+        persist();
+        emit("HIT_TP1", {
+          symbol: symbol,
+          tf: tf,
+          lock: prev,
+          price: Number(price),
+          result: "TP1",
+          label: "1st TP hit"
+        });
+      } else {
+        persist();
+      }
+      return prev;
+    }
+
+    if (hit === "HIT_TP2" && !prev.tp2Hit) {
+      prev.tp2Hit = true;
+      prev.tp1Hit = true;
+      prev.hitStatus = "HIT_TP2";
+      prev.closePrice = Number(price);
+      prev.closedAt = Date.now();
+      if (!prev.journaledTp2) {
+        prev.journaledTp2 = true;
+        // also mark TP1 journaled if skipped
+        if (!prev.journaledTp1) {
+          prev.journaledTp1 = true;
+          emit("HIT_TP1", {
+            symbol: symbol,
+            tf: tf,
+            lock: Object.assign({}, prev),
+            price: Number(prev.tp1),
+            result: "TP1",
+            label: "1st TP hit"
+          });
+        }
+        persist();
+        emit("HIT_TP2", {
+          symbol: symbol,
+          tf: tf,
+          lock: prev,
+          price: Number(price),
+          result: "TP2",
+          label: "2nd TP hit"
+        });
+      } else {
+        persist();
+      }
+      // Full target reached — clear lock for a fresh setup
+      delete LOCKS[k];
+      persist();
+      return null;
+    }
+
+    return prev;
   }
 
   function applyLock(fresh, opts) {
@@ -116,22 +253,23 @@
 
     var prev = LOCKS[k] || null;
 
-    // Clear if stop hit
-    if (prev && invalidated(prev, price)) {
-      delete LOCKS[k];
-      persist();
-      prev = null;
-      fresh.lockState = "INVALIDATED";
-      fresh.lockNote = "Stop hit — lock cleared";
+    // Live hit detection
+    if (prev && price != null) {
+      prev = processHits(k, prev, price, symbol, tf);
+      if (!prev) {
+        fresh.lockState = "CLOSED";
+        fresh.lockNote = "Level hit — ready for new setup";
+        // Fall through so a new lock can form on this same tick if canLock
+      }
     }
-    // Clear if max age
+
+    // Max age
     if (prev && now - prev.lockedAt > CFG.maxHoldMs) {
       delete LOCKS[k];
       persist();
       prev = null;
     }
 
-    // Can start a lock with any directional setup that has levels
     var canLock =
       isTradeBias(fresh.bias) &&
       !isNoTrade(fresh.status) &&
@@ -139,7 +277,6 @@
       fresh.entry != null &&
       fresh.sl != null;
 
-    // Also lock pure BUY/SELL with levels even if status is soft
     if (
       !canLock &&
       isTradeBias(fresh.bias) &&
@@ -154,6 +291,7 @@
       if (canLock) {
         LOCKS[k] = snapshot(fresh);
         persist();
+        emit("LOCKED", { symbol: symbol, tf: tf, lock: LOCKS[k] });
         return restore(fresh, LOCKS[k]);
       }
       fresh.lockState = "OPEN";
@@ -176,18 +314,17 @@
       persist();
       fresh.lockState = "FLIPPED";
       fresh.lockNote = "Flipped after strong opposite confirmation";
+      emit("FLIPPED", { symbol: symbol, tf: tf, lock: LOCKS[k] });
       return restore(fresh, LOCKS[k]);
     }
 
-    // ALWAYS restore locked numbers — this is the key anti-jump behavior
     return restore(fresh, prev);
   }
 
   function wrap() {
     var eng = global.ApexEntryEngine;
-    if (!eng || eng.__signalLockedV3) return;
+    if (!eng || eng.__signalLockedV3b) return;
     if (typeof eng.analyze !== "function") return;
-    // Avoid double-wrap: if already wrapped by v2, use analyzeRaw if present
     var raw = eng.analyzeRaw || eng.analyze;
     eng.analyzeRaw = function (opts) {
       return raw.call(eng, opts);
@@ -200,6 +337,7 @@
       delete LOCKS[key(symbol, tf)];
       persist();
     };
+    eng.__signalLockedV3b = true;
     eng.__signalLockedV3 = true;
     eng.__signalLocked = true;
   }
@@ -212,5 +350,14 @@
     setTimeout(wrap, 2000);
   }
 
-  global.ApexSignalLock = { applyLock: applyLock, wrap: wrap, config: CFG };
+  global.ApexSignalLock = {
+    applyLock: applyLock,
+    wrap: wrap,
+    config: CFG,
+    onEvent: onEvent,
+    getLocks: function () {
+      return LOCKS;
+    },
+    checkHits: checkHits
+  };
 })(typeof window !== "undefined" ? window : this);
