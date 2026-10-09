@@ -81,7 +81,7 @@
     t("intel-bias", a.bias);
     t("intel-strategy", a.strategy || a.model);
     var scoreTxt = a.score != null ? a.score + "/100" : "—";
-    if (a.grade) scoreTxt += " · " + a.grade;
+    if (a.status) scoreTxt += " · " + a.status;
     t("intel-score", scoreTxt);
     t("intel-status", a.status);
     t("intel-momentum", a.momentum);
@@ -90,7 +90,7 @@
     t("intel-session", a.session);
     t("setup-symbol", state.symbol);
     t("setup-bias", a.bias);
-    t("setup-status", a.status + (a.grade ? " · " + a.grade : ""));
+    t("setup-status", a.status || a.grade || "—");
     t("setup-entry", a.entry != null ? Number(a.entry).toFixed(2) : "—");
     var ot = a.orderType || "—";
     var op = a.orderPrice != null ? Number(a.orderPrice).toFixed(2) : "";
@@ -326,7 +326,7 @@
       "<div style='font-size:11px;color:var(--muted);margin-bottom:8px'>Score " +
       (a.score != null ? a.score : "—") +
       "/100 · " +
-      escapeHtml(a.grade || "—") +
+      escapeHtml(a.status || a.grade || "—") +
       " · " +
       escapeHtml(a.model || a.strategy || "price action") +
       "</div>" +
@@ -388,7 +388,7 @@
       } else {
         gem.innerHTML =
           "<div style='font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px'>GEMINI</div>" +
-          "<p style='color:var(--muted);margin:0'>Could not load Gemini. Add GEMINI_API_KEY in Vercel env.</p>";
+          "<p style='color:var(--muted);margin:0'>Could not load Gemini. Check GEMINI_API_KEY on Vercel.</p>";
       }
     } catch (e) {
       var gem2 = $("gemini-why");
