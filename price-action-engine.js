@@ -240,6 +240,21 @@
         if (alignedFvg.fresh) why.push("Fresh imbalance");
       }
     }
+
+    // Structure bias fallback — show direction when market has a clear lean
+    if (!setup && (execStruct.bias === "BUY" || execStruct.bias === "SELL")) {
+      setup = "STRUCTURE BIAS";
+      direction = execStruct.bias;
+      why.push("Structure " + (execStruct.pattern || direction));
+      if (htfStruct && htfStruct.bias === direction) why.push("Higher timeframe aligned");
+      if (disp && disp.dir === direction) why.push("Displacement leans " + direction);
+      else if (disp && disp.status === "MODERATE") why.push("Moderate momentum");
+    } else if (!setup && disp && disp.strong && (disp.dir === "BUY" || disp.dir === "SELL")) {
+      setup = "DISPLACEMENT";
+      direction = disp.dir;
+      why.push("Strong displacement " + disp.dir);
+    }
+
     if (newsPhase === "IMMINENT" || newsPhase === "LIVE") why.push("High-impact news window — reaction must confirm");
     return { setup: setup, direction: direction, why: why, fvg: alignedFvg };
   }
@@ -437,7 +452,7 @@
     var classified = classifySetup(execStruct, htfStruct, liq, disp, fvgs, newsPhase);
 
     var scoreParts = {
-      structure: execStruct.bias !== "NEUTRAL" ? 14 : 6,
+      structure: execStruct.bias !== "NEUTRAL" ? 18 : 6,
       liquidity: liq.swept ? 18 : liq.status === "LIQUIDITY BUILDUP" ? 10 : 4,
       sweep: liq.swept ? 14 : 0,
       displacement: disp.strong ? 14 : disp.status === "MODERATE" ? 8 : 2,
@@ -457,13 +472,14 @@
     var bias = classified.direction;
     var status = "NO TRADE";
     if (bias === "BUY" || bias === "SELL") {
-      if (score >= 80 && rr != null && rr >= MIN_RR) status = "A+ SETUP";
-      else if (score >= 70 && rr != null && rr >= MIN_RR) status = "A SETUP";
-      else if (score >= 60) status = "B SETUP";
-      else if (score >= 50) status = "WATCH";
-      else status = "NO TRADE";
+      if (score >= 75 && rr != null && rr >= MIN_RR) status = "A+ SETUP";
+      else if (score >= 60 && rr != null && rr >= MIN_RR) status = "A SETUP";
+      else if (score >= 45) status = "B SETUP";
+      else if (score >= 35) status = "WATCH";
+      else status = "B SETUP";
     }
-    if (status.indexOf("SETUP") >= 0 && (entry == null || sl == null)) status = "WATCH";
+    if ((bias === "BUY" || bias === "SELL") && entry != null && sl == null) status = "WATCH";
+    if ((bias === "BUY" || bias === "SELL") && entry != null && sl != null && status === "NO TRADE") status = "B SETUP";
 
     var confirms = [];
     if (levels.entrySource) confirms.push("Entry: " + levels.entrySource);
