@@ -1,32 +1,29 @@
 /**
- * ApexEdge Signal Lock v6 — HARD FREEZE
- * Once locked, Entry / SL / TP1 / TP2 NEVER change until:
- *  - SL hit, or
- *  - TP2 hit, or
- *  - user taps New setup
- * No live drifting. No pause that rewrites levels every tick.
+ * ApexEdge Signal Lock v7 — HARD FREEZE + QUALITY
+ * Locks only when status is tradeable and score is solid.
+ * Levels never drift until SL / TP2 / New setup.
  */
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "apexedge_pa_locks_v6";
-  var COOLDOWN_KEY = "apexedge_pa_cooldown_v4";
+  var STORAGE_KEY = "apexedge_pa_locks_v7";
+  var COOLDOWN_KEY = "apexedge_pa_cooldown_v5";
   var LOCKS = {};
   var COOLDOWNS = {};
   var CFG = {
     minHoldMs: 30 * 60 * 1000,
     maxHoldMs: 8 * 60 * 60 * 1000,
-    cooldownMs: 45 * 1000,
+    cooldownMs: 60 * 1000,
     flipScoreGap: 25,
     minFlipScore: 85,
-    minLockScore: 28,
+    minLockScore: 62,
     sameSetupTol: 0.8
   };
   var listeners = [];
 
   try {
-    ["apexedge_pa_locks_v3", "apexedge_pa_locks_v4", "apexedge_pa_locks_v5",
-      "apexedge_pa_cooldown_v1", "apexedge_pa_cooldown_v2", "apexedge_pa_cooldown_v3",
+    ["apexedge_pa_locks_v3", "apexedge_pa_locks_v4", "apexedge_pa_locks_v5", "apexedge_pa_locks_v6",
+      "apexedge_pa_cooldown_v1", "apexedge_pa_cooldown_v2", "apexedge_pa_cooldown_v3", "apexedge_pa_cooldown_v4",
       "apexedge_pa_pause_until"].forEach(function (k) {
       localStorage.removeItem(k);
     });
@@ -68,7 +65,17 @@
 
   function isNoTrade(st) {
     st = String(st || "").toUpperCase();
-    return st.indexOf("NO TRADE") >= 0 || st.indexOf("NO DATA") >= 0 || st.indexOf("INVALIDATED") >= 0;
+    return (
+      st.indexOf("NO TRADE") >= 0 ||
+      st.indexOf("NO DATA") >= 0 ||
+      st.indexOf("INVALIDATED") >= 0 ||
+      st.indexOf("WATCH") >= 0
+    );
+  }
+
+  function isStrongStatus(st) {
+    st = String(st || "").toUpperCase();
+    return st.indexOf("A+") >= 0 || st.indexOf("A SETUP") >= 0 || st.indexOf("B SETUP") >= 0;
   }
 
   function emit(event, payload) {
@@ -352,19 +359,11 @@
       prev = null;
     }
 
-    // Hit detection only — never rewrite locked levels
     if (prev && (price != null || (candles && candles.length))) {
       prev = processHits(k, prev, price, symbol, tf, candles);
       if (!prev) {
-        // Closed — allow next valid setup to lock (after short cooldown)
         fresh.lockState = "CLOSED";
-        fresh.lockNote = "Trade closed — next valid setup will lock";
-        if (isTradeBias(fresh.bias) && fresh.entry != null && fresh.sl != null && !isSameDeadSetup(k, fresh) && !inCooldown(k)) {
-          LOCKS[k] = snapshot(fresh);
-          persist();
-          emit("LOCKED", { symbol: symbol, tf: tf, lock: LOCKS[k] });
-          return restore(fresh, LOCKS[k]);
-        }
+        fresh.lockNote = "Trade closed — waiting for next quality setup";
         return fresh;
       }
     }
@@ -376,7 +375,6 @@
       prev = null;
     }
 
-    // HARD FREEZE — return locked numbers, ignore fresh entry/sl/tp
     if (prev) {
       return restore(fresh, prev);
     }
@@ -387,24 +385,16 @@
     var canLock =
       isTradeBias(fresh.bias) &&
       !isNoTrade(fresh.status) &&
+      isStrongStatus(fresh.status) &&
       (fresh.score || 0) >= CFG.minLockScore &&
       fresh.entry != null &&
-      fresh.sl != null;
-
-    if (
-      !canLock &&
-      isTradeBias(fresh.bias) &&
-      fresh.entry != null &&
       fresh.sl != null &&
-      (fresh.tp1 != null || fresh.tp2 != null)
-    ) {
-      canLock = true;
-    }
+      (fresh.tp1 != null || fresh.tp2 != null);
 
     if (canLock && sameDead) {
       canLock = false;
       fresh.lockState = "COOLDOWN";
-      fresh.lockNote = "Waiting for a different structure after close";
+      fresh.lockNote = "Need a different structure after the last close";
     }
 
     if (canLock && cooling) {
@@ -422,7 +412,9 @@
 
     if (!fresh.lockState) fresh.lockState = cooling ? "COOLDOWN" : "OPEN";
     if (!fresh.lockNote) {
-      fresh.lockNote = cooling ? "After close — scanning" : "Waiting for levels to lock";
+      fresh.lockNote = cooling
+        ? "After close — scanning for quality"
+        : "Waiting for A/B quality setup to lock";
     }
     return fresh;
   }
@@ -446,8 +438,8 @@
       localStorage.removeItem("apexedge_pa_locks_v3");
       localStorage.removeItem("apexedge_pa_locks_v4");
       localStorage.removeItem("apexedge_pa_locks_v5");
+      localStorage.removeItem("apexedge_pa_locks_v6");
       localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem("apexedge_pa_pause_until");
       sessionStorage.removeItem("apexedge_cont_v1");
     } catch (e) {}
     emit("CLEARED_ALL", {});
@@ -455,7 +447,7 @@
 
   function wrap() {
     var eng = global.ApexEntryEngine;
-    if (!eng || eng.__signalLockedV6) return;
+    if (!eng || eng.__signalLockedV7) return;
     if (typeof eng.analyze !== "function") return;
     var raw = eng.analyzeRaw || eng.analyze;
     eng.analyzeRaw = function (opts) {
@@ -466,7 +458,7 @@
       return applyLock(fresh, opts || {});
     };
     eng.clearSignalLock = clearLock;
-    eng.__signalLockedV6 = true;
+    eng.__signalLockedV7 = true;
     eng.__signalLocked = true;
   }
 
