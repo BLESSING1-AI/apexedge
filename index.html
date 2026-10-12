@@ -48,8 +48,10 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
 try{
   localStorage.removeItem('apexedge_pa_locks_v3');
   localStorage.removeItem('apexedge_pa_locks_v4');
+  localStorage.removeItem('apexedge_pa_locks_v5');
   localStorage.removeItem('apexedge_pa_cooldown_v1');
   localStorage.removeItem('apexedge_pa_cooldown_v2');
+  localStorage.removeItem('apexedge_pa_cooldown_v3');
 }catch(e){}
 </script>
 
@@ -176,32 +178,33 @@ try{
   <button type="button" data-view="journal">Journal</button>
 </nav>
 
-<script src="/config/symbols.js?v=4600"></script>
-<script src="/price-action-engine.js?v=4600"></script>
-<script src="/entry-engine.js?v=4600"></script>
-<script src="/signal-lock.js?v=4600"></script>
-<script src="/order-types.js?v=4600"></script>
-<script src="/apex-boot.js?v=4600"></script>
-<script src="/event-intelligence.js?v=4600"></script>
-<script src="/market-intelligence.js?v=4600"></script>
-<script src="/app.js?v=4600"></script>
-<script src="/terminal.js?v=4600"></script>
-<script src="/momentum-scalper.js?v=4600"></script>
-<script src="/momentum-scalper-ui.js?v=4600"></script>
-<script src="/gold-robot.js?v=4600"></script>
-<script src="/event-trade.js?v=4600"></script>
-<script src="/harvest-lock.js?v=4600"></script>
-<script src="/event-harvest.js?v=4600"></script>
-<script src="/journal.js?v=4600"></script>
-<script src="/pwa.js?v=4600"></script>
-<script src="/notif-guard.js?v=4600"></script>
-<script src="/signals-live.js?v=4600"></script>
-<script src="/auth-ui.js?v=4600"></script>
+<script src="/config/symbols.js?v=4610"></script>
+<script src="/price-action-engine.js?v=4610"></script>
+<script src="/entry-engine.js?v=4610"></script>
+<script src="/price-action-guard.js?v=4610"></script>
+<script src="/signal-lock.js?v=4610"></script>
+<script src="/order-types.js?v=4610"></script>
+<script src="/apex-boot.js?v=4610"></script>
+<script src="/event-intelligence.js?v=4610"></script>
+<script src="/market-intelligence.js?v=4610"></script>
+<script src="/app.js?v=4610"></script>
+<script src="/terminal.js?v=4610"></script>
+<script src="/momentum-scalper.js?v=4610"></script>
+<script src="/momentum-scalper-ui.js?v=4610"></script>
+<script src="/gold-robot.js?v=4610"></script>
+<script src="/event-trade.js?v=4610"></script>
+<script src="/harvest-lock.js?v=4610"></script>
+<script src="/event-harvest.js?v=4610"></script>
+<script src="/journal.js?v=4610"></script>
+<script src="/pwa.js?v=4610"></script>
+<script src="/notif-guard.js?v=4610"></script>
+<script src="/signals-live.js?v=4610"></script>
+<script src="/auth-ui.js?v=4610"></script>
 <script>
 (function(){
   function hardClear(){
     try{
-      ['apexedge_pa_locks_v3','apexedge_pa_locks_v4','apexedge_pa_locks_v5','apexedge_pa_cooldown_v1','apexedge_pa_cooldown_v2','apexedge_pa_cooldown_v3'].forEach(function(k){localStorage.removeItem(k);});
+      ['apexedge_pa_locks_v3','apexedge_pa_locks_v4','apexedge_pa_locks_v5','apexedge_pa_cooldown_v1','apexedge_pa_cooldown_v2','apexedge_pa_cooldown_v3','apexedge_pa_pause_until'].forEach(function(k){localStorage.removeItem(k);});
     }catch(e){}
     if(window.ApexSignalLock){
       if(window.ApexSignalLock.clearAll) window.ApexSignalLock.clearAll();
@@ -209,8 +212,10 @@ try{
     }
     var oi=document.getElementById('setup-order-instruction');
     var st=document.getElementById('setup-status');
-    if(oi) oi.textContent='Lock cleared — live analysis for 2 minutes';
-    if(st) st.textContent='UNLOCKED · live scan';
+    var bias=document.getElementById('setup-bias');
+    if(oi) oi.textContent='Lock cleared — scanning for a valid new setup';
+    if(st) st.textContent='SCANNING';
+    if(bias) bias.textContent='—';
     if(window.ApexTerminal){
       if(window.ApexTerminal.forceUnlockAndRescan) window.ApexTerminal.forceUnlockAndRescan();
       else { window.ApexTerminal.loadOHLC(); window.ApexTerminal.loadQuote(); }
