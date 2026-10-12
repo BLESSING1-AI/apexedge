@@ -1,5 +1,6 @@
 /**
  * ApexEdge Terminal — chart + price-action engine + Gemini Why
+ * On SL/TP2 hit → clear stale UI and force new analysis
  */
 (function () {
   var SUPPORTED = window.APEX_SYMBOL_IDS || ["XAUUSD", "BTCUSD"];
@@ -198,6 +199,7 @@
     }
     state.analysis = runEngine(state.candles, state.quote);
     renderPanels();
+    drawLevels();
     notifyAnalysis();
   }
 
@@ -236,6 +238,22 @@
         window.ApexBoot.runHarvest();
       } catch (e2) {}
     }
+  }
+
+  function onTradeClosed(label) {
+    var st = $("setup-status");
+    var oi = $("setup-order-instruction");
+    if (st) st.textContent = label + " — scanning new setup";
+    if (oi) oi.textContent = label + " · lock cleared · looking for a new setup";
+    // Force fresh candles + quote so engine is not stuck on old lock
+    setTimeout(function () {
+      loadOHLC();
+      loadQuote();
+    }, 400);
+    setTimeout(function () {
+      loadOHLC();
+      loadQuote();
+    }, 2500);
   }
 
   async function loadHtf() {
@@ -422,6 +440,20 @@
     loadOHLC();
   }
 
+  function forceUnlockAndRescan() {
+    if (window.ApexSignalLock && typeof window.ApexSignalLock.clearLock === "function") {
+      try {
+        window.ApexSignalLock.clearLock(state.symbol, state.tf);
+      } catch (e) {}
+    }
+    if (window.ApexEntryEngine && typeof window.ApexEntryEngine.clearSignalLock === "function") {
+      try {
+        window.ApexEntryEngine.clearSignalLock(state.symbol, state.tf);
+      } catch (e2) {}
+    }
+    onTradeClosed("Lock cleared");
+  }
+
   function start() {
     if (!$("ae-chart")) return;
     initChart();
@@ -429,8 +461,8 @@
     loadQuote();
     if (state.pollTimer) clearInterval(state.pollTimer);
     if (state.ohlcTimer) clearInterval(state.ohlcTimer);
-    state.pollTimer = setInterval(loadQuote, 5000);
-    state.ohlcTimer = setInterval(loadOHLC, 60000);
+    state.pollTimer = setInterval(loadQuote, 4000);
+    state.ohlcTimer = setInterval(loadOHLC, 45000);
     document.querySelectorAll(".sym-btn").forEach(function (b) {
       if (b.classList.contains("ms-sym-btn")) return;
       b.addEventListener("click", function () {
@@ -450,10 +482,32 @@
         loadOHLC();
         loadQuote();
       });
+
+    // When SL or full TP hits → rescan for a new setup
+    try {
+      document.addEventListener("apexedge-lock", function (ev) {
+        var d = (ev && ev.detail) || {};
+        if (d.event === "HIT_SL") onTradeClosed("SL hit");
+        else if (d.event === "HIT_TP2") onTradeClosed("2nd TP hit");
+      });
+    } catch (e3) {}
+
+    if (window.ApexSignalLock && typeof window.ApexSignalLock.onEvent === "function") {
+      window.ApexSignalLock.onEvent(function (event) {
+        if (event === "HIT_SL") onTradeClosed("SL hit");
+        else if (event === "HIT_TP2") onTradeClosed("2nd TP hit");
+      });
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
 
-  window.ApexTerminal = { state: state, loadOHLC: loadOHLC, loadQuote: loadQuote, switchSymbol: switchSymbol };
+  window.ApexTerminal = {
+    state: state,
+    loadOHLC: loadOHLC,
+    loadQuote: loadQuote,
+    switchSymbol: switchSymbol,
+    forceUnlockAndRescan: forceUnlockAndRescan
+  };
 })();
