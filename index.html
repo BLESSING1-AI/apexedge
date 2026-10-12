@@ -44,6 +44,7 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
 </style>
 </head>
 <body>
+<script>try{localStorage.removeItem('apexedge_pa_locks_v3');localStorage.removeItem('apexedge_pa_cooldown_v1');}catch(e){}</script>
 
 <header class="top">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
@@ -168,29 +169,30 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   <button type="button" data-view="journal">Journal</button>
 </nav>
 
-<script src="/config/symbols.js?v=4580"></script>
-<script src="/price-action-engine.js?v=4580"></script>
-<script src="/entry-engine.js?v=4580"></script>
-<script src="/signal-lock.js?v=4580"></script>
-<script src="/order-types.js?v=4580"></script>
-<script src="/apex-boot.js?v=4580"></script>
-<script src="/event-intelligence.js?v=4580"></script>
-<script src="/market-intelligence.js?v=4580"></script>
-<script src="/app.js?v=4580"></script>
-<script src="/terminal.js?v=4580"></script>
-<script src="/momentum-scalper.js?v=4580"></script>
-<script src="/momentum-scalper-ui.js?v=4580"></script>
-<script src="/gold-robot.js?v=4580"></script>
-<script src="/event-trade.js?v=4580"></script>
-<script src="/harvest-lock.js?v=4580"></script>
-<script src="/event-harvest.js?v=4580"></script>
-<script src="/journal.js?v=4580"></script>
-<script src="/pwa.js?v=4580"></script>
-<script src="/notif-guard.js?v=4580"></script>
-<script src="/signals-live.js?v=4580"></script>
-<script src="/auth-ui.js?v=4580"></script>
+<script src="/config/symbols.js?v=4591"></script>
+<script src="/price-action-engine.js?v=4591"></script>
+<script src="/entry-engine.js?v=4591"></script>
+<script src="/signal-lock.js?v=4591"></script>
+<script src="/order-types.js?v=4591"></script>
+<script src="/apex-boot.js?v=4591"></script>
+<script src="/event-intelligence.js?v=4591"></script>
+<script src="/market-intelligence.js?v=4591"></script>
+<script src="/app.js?v=4591"></script>
+<script src="/terminal.js?v=4591"></script>
+<script src="/momentum-scalper.js?v=4591"></script>
+<script src="/momentum-scalper-ui.js?v=4591"></script>
+<script src="/gold-robot.js?v=4591"></script>
+<script src="/event-trade.js?v=4591"></script>
+<script src="/harvest-lock.js?v=4591"></script>
+<script src="/event-harvest.js?v=4591"></script>
+<script src="/journal.js?v=4591"></script>
+<script src="/pwa.js?v=4591"></script>
+<script src="/notif-guard.js?v=4591"></script>
+<script src="/signals-live.js?v=4591"></script>
+<script src="/auth-ui.js?v=4591"></script>
 <script>
 (function(){
+  try{localStorage.removeItem('apexedge_pa_locks_v3');localStorage.removeItem('apexedge_pa_cooldown_v1');}catch(e0){}
   function showView(name){
     if(name==='prop'||name==='harvest'||name==='signals'||name==='scanner'||name==='settings'||name==='info') name='journal';
     document.querySelectorAll('.view').forEach(function(v){v.classList.remove('active');});
@@ -217,20 +219,18 @@ body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--tex
   document.querySelectorAll('[data-view]').forEach(function(b){
     b.addEventListener('click', function(){ showView(b.getAttribute('data-view')); });
   });
+  function hardClear(){
+    try{localStorage.removeItem('apexedge_pa_locks_v3');localStorage.removeItem('apexedge_pa_locks_v4');localStorage.removeItem('apexedge_pa_cooldown_v1');localStorage.removeItem('apexedge_pa_cooldown_v2');}catch(e){}
+    if(window.ApexSignalLock&&window.ApexSignalLock.clearAll)window.ApexSignalLock.clearAll();
+    if(window.ApexTerminal&&window.ApexTerminal.forceUnlockAndRescan)window.ApexTerminal.forceUnlockAndRescan();
+    else if(window.ApexTerminal){window.ApexTerminal.loadOHLC();window.ApexTerminal.loadQuote();}
+  }
   document.addEventListener('DOMContentLoaded', function(){
     var nb=document.getElementById('btn-new-setup');
-    if(nb){
-      nb.addEventListener('click', function(){
-        if(window.ApexTerminal && window.ApexTerminal.forceUnlockAndRescan){
-          window.ApexTerminal.forceUnlockAndRescan();
-        } else if(window.ApexSignalLock && window.ApexSignalLock.clearAll){
-          window.ApexSignalLock.clearAll();
-          if(window.ApexTerminal){ window.ApexTerminal.loadOHLC(); window.ApexTerminal.loadQuote(); }
-        }
-      });
-    }
+    if(nb) nb.addEventListener('click', hardClear);
   });
   window.ApexShowView = showView;
+  window.ApexHardClearLocks = hardClear;
 })();
 </script>
 </body>
