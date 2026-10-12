@@ -1,24 +1,31 @@
 /**
- * ApexEdge Signal Lock — freeze BUY/SELL and Entry/SL/TP numbers
- * On SL/TP2: journal, clear lock, cooldown, allow NEW setup only
+ * ApexEdge Signal Lock v4
+ * Freeze levels while trade is open. On SL/TP2: clear + allow new setup.
+ * Migrates off v3 so stuck SL trades cannot freeze the UI.
  */
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "apexedge_pa_locks_v3";
-  var COOLDOWN_KEY = "apexedge_pa_cooldown_v1";
+  var STORAGE_KEY = "apexedge_pa_locks_v4";
+  var COOLDOWN_KEY = "apexedge_pa_cooldown_v2";
   var LOCKS = {};
-  var COOLDOWNS = {}; // key -> { until, lastBias, lastEntry, lastSl, reason }
+  var COOLDOWNS = {};
   var CFG = {
-    minHoldMs: 15 * 60 * 1000,
-    maxHoldMs: 4 * 60 * 60 * 1000,
-    cooldownMs: 3 * 60 * 1000, // 3 min after SL/TP2 before new lock
-    flipScoreGap: 18,
-    minFlipScore: 78,
+    minHoldMs: 10 * 60 * 1000,
+    maxHoldMs: 2 * 60 * 60 * 1000,
+    cooldownMs: 90 * 1000,
+    flipScoreGap: 15,
+    minFlipScore: 72,
     minLockScore: 30,
-    sameSetupTol: 0.35 // treat entry within this as same setup (gold pts)
+    sameSetupTol: 0.5
   };
   var listeners = [];
+
+  // One-time wipe of stuck v3 locks (root cause of "no change after SL")
+  try {
+    localStorage.removeItem("apexedge_pa_locks_v3");
+    localStorage.removeItem("apexedge_pa_cooldown_v1");
+  } catch (eWipe) {}
 
   try {
     var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
@@ -106,11 +113,10 @@
     if (c.lastBias && fresh.bias !== c.lastBias) return false;
     if (c.lastEntry == null || fresh.entry == null) return false;
     var tol = CFG.sameSetupTol;
-    if (String(k).indexOf("BTC") >= 0) tol = 25;
+    if (String(k).indexOf("BTC") >= 0) tol = 40;
     return Math.abs(Number(fresh.entry) - Number(c.lastEntry)) <= tol;
   }
 
-  /** Resolve effective price: live quote preferred, else last close */
   function resolvePrice(opts, fresh) {
     if (opts && opts.quote && opts.quote.price != null && isFinite(Number(opts.quote.price))) {
       return Number(opts.quote.price);
@@ -120,11 +126,9 @@
       var last = candles[candles.length - 1];
       if (last && last.close != null) return Number(last.close);
     }
-    if (fresh && fresh.entry != null) return Number(fresh.entry);
-    return null;
+    return null; // never fall back to entry — that blocked SL detection
   }
 
-  /** Check SL/TP using price + recent candle extremes (catches wicks) */
   function checkHits(lock, price, candles) {
     if (!lock) return null;
     var bias = lock.bias;
@@ -132,7 +136,7 @@
     var hi = px;
     var lo = px;
     if (candles && candles.length) {
-      var slice = candles.slice(-3);
+      var slice = candles.slice(-5);
       for (var i = 0; i < slice.length; i++) {
         if (slice[i].high != null) hi = hi == null ? Number(slice[i].high) : Math.max(hi, Number(slice[i].high));
         if (slice[i].low != null) lo = lo == null ? Number(slice[i].low) : Math.min(lo, Number(slice[i].low));
@@ -142,7 +146,6 @@
     }
     if (px == null && hi == null && lo == null) return null;
 
-    // Stop first — use extremes so a wick through SL counts
     if (bias === "BUY" && lock.sl != null) {
       var slB = Number(lock.sl);
       if ((lo != null && lo <= slB) || (px != null && px <= slB)) return "HIT_SL";
@@ -338,7 +341,6 @@
 
     var prev = LOCKS[k] || null;
 
-    // Purge expired locks / already-closed leftovers
     if (prev && (prev.hitStatus === "HIT_SL" || prev.hitStatus === "HIT_TP2" || prev.journaledSl)) {
       delete LOCKS[k];
       persist();
@@ -346,15 +348,12 @@
       prev = null;
     }
 
-    if (prev && price != null) {
+    if (prev && (price != null || (candles && candles.length))) {
       prev = processHits(k, prev, price, symbol, tf, candles);
       if (!prev) {
         fresh.lockState = "CLOSED";
-        fresh.lockNote = "SL/TP hit — cooling down for new setup";
-        if (fresh.why && fresh.why.indexOf) {
-          /* keep */
-        } else fresh.why = [];
-        fresh.why = ["Previous trade closed — waiting for a new setup"].concat(fresh.why || []);
+        fresh.lockNote = "SL/TP hit — scanning for a new setup";
+        fresh.why = ["Previous trade closed — looking for a new setup"].concat(fresh.why || []);
       }
     }
 
@@ -363,6 +362,7 @@
       delete LOCKS[k];
       persist();
       prev = null;
+      fresh.lockNote = "Lock expired — fresh analysis";
     }
 
     var cooling = inCooldown(k);
@@ -385,24 +385,17 @@
       canLock = true;
     }
 
-    // Block re-lock of the same dead setup during/after cooldown window
     if (canLock && sameDead) {
       canLock = false;
       fresh.lockState = "COOLDOWN";
-      fresh.lockNote = "Same setup after SL — waiting for a new level";
-      if (!fresh.why) fresh.why = [];
-      fresh.why = ["Previous SL/TP closed this setup — need a new structure"].concat(fresh.why);
+      fresh.lockNote = "Same setup after SL — waiting for new levels";
+      fresh.why = ["Previous SL closed this setup — need new structure"].concat(fresh.why || []);
     }
 
-    if (canLock && cooling && !sameDead) {
-      // Allow lock only if clearly different setup (already passed sameDead)
-      // still respect short cooldown for stability
-      var left = Math.max(0, Math.round(((COOLDOWNS[k] && COOLDOWNS[k].until) || now) - now) / 1000);
-      if (left > 30 && (fresh.score || 0) < 70) {
-        canLock = false;
-        fresh.lockState = "COOLDOWN";
-        fresh.lockNote = "Cooldown " + left + "s after last close";
-      }
+    if (canLock && cooling && !sameDead && (fresh.score || 0) < 68) {
+      canLock = false;
+      fresh.lockState = "COOLDOWN";
+      fresh.lockNote = "Brief pause after close — then new lock allowed";
     }
 
     if (!prev) {
@@ -454,15 +447,19 @@
 
   function clearAll() {
     Object.keys(LOCKS).forEach(function (k) {
-      startCooldown(k, LOCKS[k], "CLEAR_ALL");
       delete LOCKS[k];
     });
     persist();
+    try {
+      localStorage.removeItem("apexedge_pa_locks_v3");
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (e) {}
+    emit("CLEARED_ALL", {});
   }
 
   function wrap() {
     var eng = global.ApexEntryEngine;
-    if (!eng || eng.__signalLockedV3c) return;
+    if (!eng || eng.__signalLockedV4) return;
     if (typeof eng.analyze !== "function") return;
     var raw = eng.analyzeRaw || eng.analyze;
     eng.analyzeRaw = function (opts) {
@@ -473,9 +470,8 @@
       return applyLock(fresh, opts || {});
     };
     eng.clearSignalLock = clearLock;
+    eng.__signalLockedV4 = true;
     eng.__signalLockedV3c = true;
-    eng.__signalLockedV3b = true;
-    eng.__signalLockedV3 = true;
     eng.__signalLocked = true;
   }
 
