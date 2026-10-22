@@ -1,11 +1,12 @@
 /**
- * ApexEdge News — clear BUY/SELL for events
- * Locks for the day; after release shows KILLED or MISSED.
+ * ApexEdge News — pure PRICE ACTION direction for events
+ * Structure + displacement + post-event reaction. Day lock. KILLED / MISSED.
+ * No forecast surprise. No indicator bias.
  */
 (function (global) {
   "use strict";
 
-  var STORAGE = "apexedge_news_day_lock_v1";
+  var STORAGE = "apexedge_news_day_lock_v2";
   var state = { lastPlan: null, timer: null, calAt: 0 };
 
   function $(id) {
@@ -103,7 +104,6 @@
       return a.timestamp - b.timestamp;
     });
 
-    // Prefer next upcoming today, else last released today (still show), else next week
     var nextToday = null;
     var lastToday = null;
     for (var j = 0; j < today.length; j++) {
@@ -159,43 +159,6 @@
     }
   }
 
-  function getBias() {
-    var term = global.ApexTerminal && global.ApexTerminal.state;
-    var a = term && term.analysis;
-    if (a) {
-      var b = String(a.bias || a.direction || a.signal || "").toUpperCase();
-      if (b === "BUY" || b === "LONG") return "BUY";
-      if (b === "SELL" || b === "SHORT") return "SELL";
-    }
-    var el = $("setup-bias") || $("intel-bias");
-    if (el) {
-      var t = String(el.textContent || "").toUpperCase();
-      if (/\bBUY\b/.test(t)) return "BUY";
-      if (/\bSELL\b/.test(t)) return "SELL";
-    }
-    var candles = term && term.candles;
-    if (candles && candles.length >= 12) {
-      var n = candles.length;
-      var a0 = Number(candles[n - 10].close);
-      var a1 = Number(candles[n - 1].close);
-      if (a1 > a0 * 1.001) return "BUY";
-      if (a1 < a0 * 0.999) return "SELL";
-    }
-    return null;
-  }
-
-  function getLevels() {
-    var term = global.ApexTerminal && global.ApexTerminal.state;
-    var a = (term && term.analysis) || {};
-    return {
-      entry: a.entry != null ? Number(a.entry) : null,
-      sl: a.sl != null ? Number(a.sl) : null,
-      tp1: a.tp1 != null ? Number(a.tp1) : null,
-      tp2: a.tp2 != null ? Number(a.tp2) : null,
-      score: a.score != null ? a.score : null
-    };
-  }
-
   function getPrice() {
     var term = global.ApexTerminal && global.ApexTerminal.state;
     if (term && term.quote && term.quote.price != null) return Number(term.quote.price);
@@ -207,33 +170,112 @@
     return (term && term.candles) || [];
   }
 
-  /** Surprise lean for USD data → gold (hawkish USD often = gold down) */
-  function surpriseLean(ev) {
-    if (!ev) return null;
-    var act = ev.actual;
-    var fc = ev.forecast;
-    if (act == null || fc == null || act === "" || fc === "") return null;
-    var a = Number(String(act).replace(/[,%]/g, ""));
-    var f = Number(String(fc).replace(/[,%]/g, ""));
-    if (!isFinite(a) || !isFinite(f)) return null;
-    var name = String(ev.name || ev.event || "").toUpperCase();
-    var strongerUsd = null;
-    if (/JOBLESS|CLAIMS|UNEMPLOYMENT/.test(name)) {
-      // Higher claims = weaker labor = softer USD = gold up
-      if (a > f) strongerUsd = false;
-      else if (a < f) strongerUsd = true;
-    } else if (/CPI|PPI|PCE|INFLATION|GDP|RETAIL|ISM|PMI|PAYROLL|NFP|HOME/.test(name)) {
-      if (a > f) strongerUsd = true;
-      else if (a < f) strongerUsd = false;
-    } else {
-      if (a > f) strongerUsd = true;
-      else if (a < f) strongerUsd = false;
+  function atr(candles, period) {
+    period = period || 14;
+    if (!candles || candles.length < period + 1) return null;
+    var sum = 0;
+    var n = 0;
+    for (var i = candles.length - period; i < candles.length; i++) {
+      var c = candles[i];
+      var p = candles[i - 1];
+      sum += Math.max(c.high - c.low, Math.abs(c.high - p.close), Math.abs(c.low - p.close));
+      n++;
     }
-    if (strongerUsd === true) return "SELL"; // stronger USD → gold down
-    if (strongerUsd === false) return "BUY";
-    return null;
+    return n ? sum / n : null;
   }
 
+  /** Pure PA structure: HH/HL → BUY, LL/LH → SELL, BOS, displacement */
+  function priceActionRead(candles) {
+    if (!candles || candles.length < 20) {
+      return { bias: null, pattern: null, swingHigh: null, swingLow: null, displacement: null, a: null };
+    }
+    var lb = 3;
+    var highs = [];
+    var lows = [];
+    for (var i = lb; i < candles.length - lb; i++) {
+      var isH = true;
+      var isL = true;
+      for (var j = 1; j <= lb; j++) {
+        if (candles[i].high <= candles[i - j].high || candles[i].high <= candles[i + j].high) isH = false;
+        if (candles[i].low >= candles[i - j].low || candles[i].low >= candles[i + j].low) isL = false;
+      }
+      if (isH) highs.push({ i: i, price: candles[i].high });
+      if (isL) lows.push({ i: i, price: candles[i].low });
+    }
+    var rh = highs.slice(-3);
+    var rl = lows.slice(-3);
+    var last = candles[candles.length - 1];
+    var a = atr(candles, 14) || last.close * 0.001;
+    var hh = rh.length >= 2 && rh[rh.length - 1].price > rh[rh.length - 2].price;
+    var hl = rl.length >= 2 && rl[rl.length - 1].price > rl[rl.length - 2].price;
+    var ll = rl.length >= 2 && rl[rl.length - 1].price < rl[rl.length - 2].price;
+    var lh = rh.length >= 2 && rh[rh.length - 1].price < rh[rh.length - 2].price;
+    var swingHigh = rh.length ? rh[rh.length - 1].price : Math.max.apply(null, candles.slice(-15).map(function (c) { return c.high; }));
+    var swingLow = rl.length ? rl[rl.length - 1].price : Math.min.apply(null, candles.slice(-15).map(function (c) { return c.low; }));
+
+    var body = Math.abs(last.close - last.open);
+    var range = last.high - last.low || 1;
+    var bodyRatio = body / range;
+    var dispDir = null;
+    if (bodyRatio >= 0.55 && body > a * 0.55) {
+      dispDir = last.close > last.open ? "BUY" : last.close < last.open ? "SELL" : null;
+    }
+
+    var bias = null;
+    var pattern = null;
+    if (hh && hl) {
+      bias = "BUY";
+      pattern = "HH → HL";
+    } else if (ll && lh) {
+      bias = "SELL";
+      pattern = "LL → LH";
+    } else if (last.close > swingHigh + a * 0.08 && bodyRatio >= 0.5) {
+      bias = "BUY";
+      pattern = "Bullish BOS";
+    } else if (last.close < swingLow - a * 0.08 && bodyRatio >= 0.5) {
+      bias = "SELL";
+      pattern = "Bearish BOS";
+    } else if (hh) {
+      bias = "BUY";
+      pattern = "Higher high";
+    } else if (ll) {
+      bias = "SELL";
+      pattern = "Lower low";
+    } else if (dispDir) {
+      bias = dispDir;
+      pattern = "Displacement " + dispDir;
+    }
+
+    // Recent close vs mid of last 12 bars (structure lean)
+    if (!bias) {
+      var slice = candles.slice(-12);
+      var hi = -Infinity;
+      var lo = Infinity;
+      for (var k = 0; k < slice.length; k++) {
+        if (slice[k].high > hi) hi = slice[k].high;
+        if (slice[k].low < lo) lo = slice[k].low;
+      }
+      var mid = (hi + lo) / 2;
+      if (last.close > mid + a * 0.15) {
+        bias = "BUY";
+        pattern = "Holding above range mid";
+      } else if (last.close < mid - a * 0.15) {
+        bias = "SELL";
+        pattern = "Holding below range mid";
+      }
+    }
+
+    return {
+      bias: bias,
+      pattern: pattern,
+      swingHigh: swingHigh,
+      swingLow: swingLow,
+      displacement: dispDir,
+      a: a
+    };
+  }
+
+  /** First impulse after release — pure candle reaction */
   function detectSpike(candles, releaseTs, price) {
     if (!candles || candles.length < 3 || !releaseTs) return null;
     var relSec = Math.floor(releaseTs / 1000);
@@ -257,8 +299,8 @@
     var up = hi - openRef;
     var dn = openRef - lo;
     var net = last - openRef;
-    if (Math.abs(net) < openRef * 0.0002 && up < openRef * 0.00035 && dn < openRef * 0.00035)
-      return null;
+    var a = atr(candles, 14) || openRef * 0.001;
+    if (Math.abs(net) < a * 0.15 && up < a * 0.25 && dn < a * 0.25) return null;
     if (net > 0 && up >= dn * 0.6) return "BUY";
     if (net < 0 && dn >= up * 0.6) return "SELL";
     if (up > dn * 1.1) return "BUY";
@@ -266,10 +308,10 @@
     return net > 0 ? "BUY" : net < 0 ? "SELL" : null;
   }
 
-  function resultFromPrice(dir, entryPx, price) {
+  function resultFromPrice(dir, entryPx, price, a) {
     if (!dir || entryPx == null || price == null) return null;
     var move = Number(price) - Number(entryPx);
-    var thresh = Math.abs(Number(entryPx)) * 0.00035;
+    var thresh = a != null && a > 0 ? a * 0.2 : Math.abs(Number(entryPx)) * 0.00035;
     if (dir === "BUY") {
       if (move > thresh) return "KILLED";
       if (move < -thresh) return "MISSED";
@@ -283,73 +325,99 @@
     return null;
   }
 
-  function buildOrders(dir, price, levels, phase) {
+  /** Levels from structure swings + ATR — pure PA */
+  function buildPaLevels(dir, price, pa) {
+    if (dir !== "BUY" && dir !== "SELL") {
+      return { entry: null, sl: null, tp1: null, tp2: null };
+    }
+    var px = price != null ? Number(price) : null;
+    if (px == null || isNaN(px)) return { entry: null, sl: null, tp1: null, tp2: null };
+    var a = (pa && pa.a) || px * 0.001;
+    var entry = px;
+    var sl;
+    var tp1;
+    var tp2;
+    if (dir === "BUY") {
+      sl = pa && pa.swingLow != null ? Math.min(pa.swingLow, entry - a * 0.35) : entry - a * 0.9;
+      if (entry - sl > a * 1.35) sl = entry - a * 1.35;
+      if (entry - sl < a * 0.35) sl = entry - a * 0.35;
+      var riskB = entry - sl;
+      tp1 = entry + riskB * 1.8;
+      tp2 = entry + riskB * 3.0;
+      if (pa && pa.swingHigh != null && pa.swingHigh > tp1) tp1 = pa.swingHigh;
+    } else {
+      sl = pa && pa.swingHigh != null ? Math.max(pa.swingHigh, entry + a * 0.35) : entry + a * 0.9;
+      if (sl - entry > a * 1.35) sl = entry + a * 1.35;
+      if (sl - entry < a * 0.35) sl = entry + a * 0.35;
+      var riskS = sl - entry;
+      tp1 = entry - riskS * 1.8;
+      tp2 = entry - riskS * 3.0;
+      if (pa && pa.swingLow != null && pa.swingLow < tp1) tp1 = pa.swingLow;
+    }
+    return {
+      entry: Math.round(entry * 100) / 100,
+      sl: Math.round(sl * 100) / 100,
+      tp1: Math.round(tp1 * 100) / 100,
+      tp2: Math.round(tp2 * 100) / 100
+    };
+  }
+
+  function buildOrders(dir, price, pa, phase) {
     if (dir !== "BUY" && dir !== "SELL") {
       return {
         firstMove: "WAIT",
-        how: "No clear direction yet. Wait for structure or the print.",
+        how: "No clear price-action direction yet. Wait for structure or the first impulse after the print.",
         entry: null,
         sl: null,
         tp1: null,
         tp2: null
       };
     }
-    var entry = levels.entry;
-    var sl = levels.sl;
-    var tp1 = levels.tp1;
-    var tp2 = levels.tp2;
-    var px = price != null ? Number(price) : null;
-    if (px != null && !isNaN(px)) {
-      var pad = px * 0.0012;
-      if (dir === "BUY") {
-        if (entry == null) entry = px;
-        if (sl == null) sl = px - pad * 2.5;
-        if (tp1 == null) tp1 = px + pad * 2.5;
-        if (tp2 == null) tp2 = px + pad * 4.5;
-      } else {
-        if (entry == null) entry = px;
-        if (sl == null) sl = px + pad * 2.5;
-        if (tp1 == null) tp1 = px - pad * 2.5;
-        if (tp2 == null) tp2 = px - pad * 4.5;
-      }
-    }
+    var lv = buildPaLevels(dir, price, pa);
     var how =
       dir === "BUY"
-        ? "Direction: BUY. First move expected up. Use entry, stop below, targets above."
-        : "Direction: SELL. First move expected down. Use entry, stop above, targets below.";
+        ? "Price action: BUY. Structure leans bullish. Entry at market / retest, stop below structure, targets at 1.8R / 3R."
+        : "Price action: SELL. Structure leans bearish. Entry at market / retest, stop above structure, targets at 1.8R / 3R.";
     if (phase === "LIVE MOVE" || phase === "AFTER NEWS") {
       how =
         dir === "BUY"
-          ? "News is out. Direction locked BUY — ride the upside while structure holds."
-          : "News is out. Direction locked SELL — ride the downside while structure holds.";
+          ? "News is out. First impulse / structure = BUY. Ride upside while higher lows hold."
+          : "News is out. First impulse / structure = SELL. Ride downside while lower highs hold.";
+    } else if (phase === "ALMOST TIME") {
+      how =
+        dir === "BUY"
+          ? "Release imminent. Pre-event structure is BUY — confirm with the first post-print candle."
+          : "Release imminent. Pre-event structure is SELL — confirm with the first post-print candle.";
     }
-    return { firstMove: dir, how: how, entry: entry, sl: sl, tp1: tp1, tp2: tp2 };
+    return {
+      firstMove: dir,
+      how: how,
+      entry: lv.entry,
+      sl: lv.sl,
+      tp1: lv.tp1,
+      tp2: lv.tp2
+    };
   }
 
-  function resolveDirection(ev, bias, candles, price, mins) {
+  function resolveDirection(ev, candles, price, mins, pa) {
     var locks = loadLocks();
     var ek = String(ev.name || "") + "_" + ev.timestamp;
     var locked = locks[ek];
 
-    // Day lock: if we already locked this event today, keep it
     if (locked && (locked.dir === "BUY" || locked.dir === "SELL")) {
       return {
         dir: locked.dir,
         locked: true,
         entryPx: locked.entryPx,
-        source: locked.source || "LOCKED"
+        source: locked.source || "LOCKED PA"
       };
     }
 
     var dir = null;
     var source = "";
 
+    // After release: first price reaction wins
     if (mins <= 0) {
-      var sur = surpriseLean(ev);
-      if (sur) {
-        dir = sur;
-        source = "SURPRISE";
-      }
       var spike = detectSpike(candles, ev.timestamp, price);
       if (spike) {
         dir = spike;
@@ -357,12 +425,13 @@
       }
     }
 
-    if (!dir && bias) {
-      dir = bias;
-      source = "CHART BIAS";
+    // Structure / displacement (always available)
+    if (!dir && pa && pa.bias) {
+      dir = pa.bias;
+      source = "STRUCTURE " + (pa.pattern || pa.bias);
     }
 
-    // Lock once we have a direction within 2h of event or after release
+    // Lock within 2h of event or after release
     if (dir && mins <= 120) {
       locks[ek] = {
         dir: dir,
@@ -376,7 +445,7 @@
       return { dir: dir, locked: true, entryPx: locks[ek].entryPx, source: source };
     }
 
-    return { dir: dir, locked: false, entryPx: price, source: source || "LIVE" };
+    return { dir: dir, locked: false, entryPx: price, source: source || "LIVE PA" };
   }
 
   function buildPlan() {
@@ -384,21 +453,21 @@
     var symbol = (term && term.symbol) || "XAUUSD";
     var candles = getCandles();
     var price = getPrice();
-    var bias = getBias();
-    var levels = getLevels();
+    var pa = priceActionRead(candles);
     var list = global._aeLastCalendarEvents || global.ALL_EVENTS || [];
     var picked = pickEvent(list);
     var ev = picked.focus;
 
     if (!ev) {
+      var dir0 = pa.bias || "WAIT";
       return {
         noEvent: true,
-        bias: bias,
-        levels: levels,
+        bias: pa.bias,
         symbol: symbol,
         price: price,
         today: picked.today || [],
-        orders: buildOrders(bias, price, levels, "WAITING")
+        pa: pa,
+        orders: buildOrders(dir0, price, pa, "WAITING")
       };
     }
 
@@ -410,14 +479,14 @@
     else if (mins > -15) phase = "LIVE MOVE";
     else phase = "AFTER NEWS";
 
-    var resolved = resolveDirection(ev, bias, candles, price, mins);
+    var resolved = resolveDirection(ev, candles, price, mins, pa);
     var direction = resolved.dir || "WAIT";
-    var orders = buildOrders(direction, price, levels, phase);
+    var orders = buildOrders(direction, price, pa, phase);
 
     var result = null;
     if (mins < -2 && (direction === "BUY" || direction === "SELL")) {
       var entryPx = resolved.entryPx != null ? resolved.entryPx : orders.entry;
-      result = resultFromPrice(direction, entryPx, price);
+      result = resultFromPrice(direction, entryPx, price, pa.a);
     }
 
     return {
@@ -428,12 +497,12 @@
       countdownMs: ev.timestamp - Date.now(),
       mins: mins,
       phase: phase,
-      bias: bias,
+      bias: pa.bias,
       direction: direction,
       locked: !!resolved.locked,
       source: resolved.source,
       result: result,
-      levels: levels,
+      pa: pa,
       price: price,
       orders: orders,
       today: picked.today || []
@@ -474,13 +543,13 @@
         '<div class="lbl" style="margin-bottom:6px">News</div>' +
         '<div style="font-size:20px;font-weight:800;margin-bottom:12px">No major USD event right now</div>' +
         '<div style="text-align:center;padding:16px 0">' +
-        '<div class="lbl">Chart direction</div>' +
+        '<div class="lbl">Price action</div>' +
         '<div class="big" style="color:' +
         dirColor +
         '">' +
         escapeHtml(dir) +
         "</div></div>" +
-        '<p style="font-size:12px;color:var(--muted);margin-top:12px">When a major event is near, this page shows a locked BUY or SELL for the day.</p></div>';
+        '<p style="font-size:12px;color:var(--muted);margin-top:12px">Direction is pure price action (structure + displacement). When a major event is near, it locks for the day.</p></div>';
       return;
     }
 
@@ -507,7 +576,7 @@
 
     var html = "";
     html += '<div class="card">';
-    html += '<div class="lbl" style="margin-bottom:4px">News</div>';
+    html += '<div class="lbl" style="margin-bottom:4px">News · Price action</div>';
     html += '<div style="font-size:18px;font-weight:800">' + evName + "</div>";
     html +=
       '<div style="font-size:13px;color:var(--muted);margin:4px 0 14px">' +
@@ -580,7 +649,7 @@
     }
 
     html +=
-      '<p style="font-size:11px;color:var(--muted);margin:12px 0 0">Direction locks for the day once set. Clears at midnight or when a new event is focused. Not financial advice.</p>';
+      '<p style="font-size:11px;color:var(--muted);margin:12px 0 0">Pure price action only — structure, displacement, first impulse. Locks for the day. Not financial advice.</p>';
     html += "</div>";
 
     root.innerHTML = html;
@@ -593,7 +662,7 @@
       else if (plan.result === "MISSED") resultBadge = " · MISSED";
       inline.innerHTML =
         '<div class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px">' +
-        "<div><div class=\"lbl\">News</div>" +
+        "<div><div class=\"lbl\">News · PA</div>" +
         '<div style="font-weight:700;margin-top:2px">' +
         evName +
         " · " +
