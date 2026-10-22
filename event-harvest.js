@@ -1,12 +1,36 @@
 /**
- * ApexEdge News — professional BUY/SELL first-move (no limit/stop jargon)
+ * ApexEdge News — clear BUY/SELL for events
+ * Locks for the day; after release shows KILLED or MISSED.
  */
 (function (global) {
   "use strict";
-  var state = { lastPlan: null, timer: null, calAt: 0, lockedDir: null, lockedAt: 0, lockedEvent: null };
+
+  var STORAGE = "apexedge_news_day_lock_v1";
+  var state = { lastPlan: null, timer: null, calAt: 0 };
 
   function $(id) {
     return document.getElementById(id);
+  }
+
+  function dayKey() {
+    var d = new Date();
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+
+  function loadLocks() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(STORAGE) || "{}");
+      if (!raw || raw.day !== dayKey()) return {};
+      return raw.locks || {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveLocks(locks) {
+    try {
+      localStorage.setItem(STORAGE, JSON.stringify({ day: dayKey(), locks: locks }));
+    } catch (e) {}
   }
 
   function fmtCountdown(ms) {
@@ -33,31 +57,68 @@
     var imp = String((ev && (ev.importance || "")) || "").toUpperCase();
     if (/NFP|NON-?FARM|\bCPI\b|FOMC|MINUTES|CORE PCE|PAYROLL|INTEREST RATE|FED\b|POWELL/.test(name))
       return "CRITICAL";
-    if (/GDP|PPI|RETAIL|JOBLESS|CLAIMS|ISM|PMI|UNEMPLOYMENT|EIA|CRUDE|HOME SALES/.test(name))
+    if (/GDP|PPI|RETAIL|JOBLESS|CLAIMS|ISM|PMI|UNEMPLOYMENT|EIA|CRUDE|HOME SALES|LEADING/.test(name))
       return "HIGH";
     if (imp === "HIGH" || imp === "CRITICAL" || imp === "3" || imp === "2") return "HIGH";
     return "MEDIUM";
   }
 
-  function pickEvent() {
-    var list = global._aeLastCalendarEvents || global.ALL_EVENTS || [];
+  function isUsdGoldRelevant(ev) {
+    var cur = String((ev && ev.currency) || "").toUpperCase();
+    var name = String((ev && (ev.name || ev.event)) || "").toUpperCase();
+    if (cur === "USD") return true;
+    if (/FOMC|FED|NFP|CPI|PPI|JOBLESS|GDP|POWELL|TREASURY|ISM|PMI/.test(name)) return true;
+    return false;
+  }
+
+  function pickEvent(list) {
     var now = Date.now();
-    var best = null;
-    var fomc = null;
+    var startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    var dayStart = startOfDay.getTime();
+    var dayEnd = dayStart + 24 * 3600000;
+
+    var today = [];
+    var upcoming = [];
     for (var i = 0; i < list.length; i++) {
       var e = list[i];
       var ts = eventTs(e);
-      if (!ts || ts < now - 90 * 60000 || ts > now + 7 * 24 * 3600000) continue;
+      if (!ts) continue;
       var lvl = classify(e);
       if (lvl !== "HIGH" && lvl !== "CRITICAL") continue;
-      var full = Object.assign({}, e, { name: e.event || e.name, timestamp: ts, level: lvl });
-      var nm = String(full.name || "").toUpperCase();
-      if (/FOMC|FED\b|INTEREST RATE|POWELL/.test(nm)) {
-        if (!fomc || ts < fomc.timestamp) fomc = full;
-      }
-      if (!best || ts < best.timestamp) best = full;
+      if (!isUsdGoldRelevant(e)) continue;
+      var full = Object.assign({}, e, {
+        name: e.event || e.name,
+        timestamp: ts,
+        level: lvl
+      });
+      if (ts >= dayStart && ts < dayEnd) today.push(full);
+      if (ts >= now - 3 * 3600000 && ts <= now + 7 * 24 * 3600000) upcoming.push(full);
     }
-    return fomc || best;
+
+    today.sort(function (a, b) {
+      return a.timestamp - b.timestamp;
+    });
+    upcoming.sort(function (a, b) {
+      return a.timestamp - b.timestamp;
+    });
+
+    // Prefer next upcoming today, else last released today (still show), else next week
+    var nextToday = null;
+    var lastToday = null;
+    for (var j = 0; j < today.length; j++) {
+      if (today[j].timestamp >= now - 5 * 60000) {
+        if (!nextToday) nextToday = today[j];
+      } else {
+        lastToday = today[j];
+      }
+    }
+    if (nextToday) return { focus: nextToday, today: today, upcoming: upcoming };
+    if (lastToday && now - lastToday.timestamp < 18 * 3600000)
+      return { focus: lastToday, today: today, upcoming: upcoming };
+    if (upcoming.length) return { focus: upcoming[0], today: today, upcoming: upcoming };
+    if (today.length) return { focus: today[today.length - 1], today: today, upcoming: upcoming };
+    return { focus: null, today: today, upcoming: upcoming };
   }
 
   async function ensureCalendar() {
@@ -135,6 +196,44 @@
     };
   }
 
+  function getPrice() {
+    var term = global.ApexTerminal && global.ApexTerminal.state;
+    if (term && term.quote && term.quote.price != null) return Number(term.quote.price);
+    return null;
+  }
+
+  function getCandles() {
+    var term = global.ApexTerminal && global.ApexTerminal.state;
+    return (term && term.candles) || [];
+  }
+
+  /** Surprise lean for USD data → gold (hawkish USD often = gold down) */
+  function surpriseLean(ev) {
+    if (!ev) return null;
+    var act = ev.actual;
+    var fc = ev.forecast;
+    if (act == null || fc == null || act === "" || fc === "") return null;
+    var a = Number(String(act).replace(/[,%]/g, ""));
+    var f = Number(String(fc).replace(/[,%]/g, ""));
+    if (!isFinite(a) || !isFinite(f)) return null;
+    var name = String(ev.name || ev.event || "").toUpperCase();
+    var strongerUsd = null;
+    if (/JOBLESS|CLAIMS|UNEMPLOYMENT/.test(name)) {
+      // Higher claims = weaker labor = softer USD = gold up
+      if (a > f) strongerUsd = false;
+      else if (a < f) strongerUsd = true;
+    } else if (/CPI|PPI|PCE|INFLATION|GDP|RETAIL|ISM|PMI|PAYROLL|NFP|HOME/.test(name)) {
+      if (a > f) strongerUsd = true;
+      else if (a < f) strongerUsd = false;
+    } else {
+      if (a > f) strongerUsd = true;
+      else if (a < f) strongerUsd = false;
+    }
+    if (strongerUsd === true) return "SELL"; // stronger USD → gold down
+    if (strongerUsd === false) return "BUY";
+    return null;
+  }
+
   function detectSpike(candles, releaseTs, price) {
     if (!candles || candles.length < 3 || !releaseTs) return null;
     var relSec = Math.floor(releaseTs / 1000);
@@ -143,14 +242,14 @@
     for (var i = 0; i < candles.length; i++) {
       var t = Number(candles[i].time);
       if (t <= relSec) pre = candles[i];
-      if (t >= relSec - 60 && t <= relSec + 900) post.push(candles[i]);
+      if (t >= relSec - 120 && t <= relSec + 1800) post.push(candles[i]);
     }
-    if (!pre) pre = candles[Math.max(0, candles.length - 6)];
-    if (!post.length) post = candles.slice(-4);
+    if (!pre) pre = candles[Math.max(0, candles.length - 8)];
+    if (!post.length) post = candles.slice(-5);
     var openRef = pre ? Number(pre.close) : Number(post[0].open);
     var last = price != null ? Number(price) : Number(post[post.length - 1].close);
-    var hi = -Infinity,
-      lo = Infinity;
+    var hi = -Infinity;
+    var lo = Infinity;
     for (var j = 0; j < post.length; j++) {
       if (post[j].high > hi) hi = post[j].high;
       if (post[j].low < lo) lo = post[j].low;
@@ -158,35 +257,48 @@
     var up = hi - openRef;
     var dn = openRef - lo;
     var net = last - openRef;
-    if (Math.abs(net) < openRef * 0.00025 && up < openRef * 0.0004 && dn < openRef * 0.0004)
+    if (Math.abs(net) < openRef * 0.0002 && up < openRef * 0.00035 && dn < openRef * 0.00035)
       return null;
-    if (net > 0 && up >= dn * 0.65) return "BUY";
-    if (net < 0 && dn >= up * 0.65) return "SELL";
-    if (up > dn * 1.15) return "BUY";
-    if (dn > up * 1.15) return "SELL";
+    if (net > 0 && up >= dn * 0.6) return "BUY";
+    if (net < 0 && dn >= up * 0.6) return "SELL";
+    if (up > dn * 1.1) return "BUY";
+    if (dn > up * 1.1) return "SELL";
     return net > 0 ? "BUY" : net < 0 ? "SELL" : null;
   }
 
-  /** Professional guidance: BUY / SELL only */
+  function resultFromPrice(dir, entryPx, price) {
+    if (!dir || entryPx == null || price == null) return null;
+    var move = Number(price) - Number(entryPx);
+    var thresh = Math.abs(Number(entryPx)) * 0.00035;
+    if (dir === "BUY") {
+      if (move > thresh) return "KILLED";
+      if (move < -thresh) return "MISSED";
+      return "FLAT";
+    }
+    if (dir === "SELL") {
+      if (move < -thresh) return "KILLED";
+      if (move > thresh) return "MISSED";
+      return "FLAT";
+    }
+    return null;
+  }
+
   function buildOrders(dir, price, levels, phase) {
     if (dir !== "BUY" && dir !== "SELL") {
       return {
         firstMove: "WAIT",
-        orderType: "WAIT",
-        how: "No clear direction yet. Wait for structure to lean BUY or SELL.",
+        how: "No clear direction yet. Wait for structure or the print.",
         entry: null,
         sl: null,
         tp1: null,
         tp2: null
       };
     }
-
     var entry = levels.entry;
     var sl = levels.sl;
     var tp1 = levels.tp1;
     var tp2 = levels.tp2;
     var px = price != null ? Number(price) : null;
-
     if (px != null && !isNaN(px)) {
       var pad = px * 0.0012;
       if (dir === "BUY") {
@@ -201,56 +313,82 @@
         if (tp2 == null) tp2 = px - pad * 4.5;
       }
     }
-
-    var how = "";
+    var how =
+      dir === "BUY"
+        ? "Direction: BUY. First move expected up. Use entry, stop below, targets above."
+        : "Direction: SELL. First move expected down. Use entry, stop above, targets below.";
     if (phase === "LIVE MOVE" || phase === "AFTER NEWS") {
       how =
         dir === "BUY"
-          ? "Direction: BUY. Enter with the first upward push. Stop below entry. Take partial at TP1."
-          : "Direction: SELL. Enter with the first downward push. Stop above entry. Take partial at TP1.";
-    } else if (phase === "ALMOST TIME") {
-      how =
-        dir === "BUY"
-          ? "Direction: BUY. Be ready at entry. Trade the first clear move up after the release."
-          : "Direction: SELL. Be ready at entry. Trade the first clear move down after the release.";
-    } else {
-      how =
-        dir === "BUY"
-          ? "Direction: BUY. First expected move is up. Plan entry, stop, and targets before the release."
-          : "Direction: SELL. First expected move is down. Plan entry, stop, and targets before the release.";
+          ? "News is out. Direction locked BUY — ride the upside while structure holds."
+          : "News is out. Direction locked SELL — ride the downside while structure holds.";
     }
-
-    return {
-      firstMove: dir,
-      orderType: dir,
-      how: how,
-      entry: entry,
-      sl: sl,
-      tp1: tp1,
-      tp2: tp2
-    };
+    return { firstMove: dir, how: how, entry: entry, sl: sl, tp1: tp1, tp2: tp2 };
   }
 
-  function lockDirection(dir, eventKey) {
-    if (dir !== "BUY" && dir !== "SELL") return dir;
-    var now = Date.now();
-    if (state.lockedDir && state.lockedEvent === eventKey && now - state.lockedAt < 8 * 60000) {
-      return state.lockedDir;
+  function resolveDirection(ev, bias, candles, price, mins) {
+    var locks = loadLocks();
+    var ek = String(ev.name || "") + "_" + ev.timestamp;
+    var locked = locks[ek];
+
+    // Day lock: if we already locked this event today, keep it
+    if (locked && (locked.dir === "BUY" || locked.dir === "SELL")) {
+      return {
+        dir: locked.dir,
+        locked: true,
+        entryPx: locked.entryPx,
+        source: locked.source || "LOCKED"
+      };
     }
-    state.lockedDir = dir;
-    state.lockedAt = now;
-    state.lockedEvent = eventKey;
-    return dir;
+
+    var dir = null;
+    var source = "";
+
+    if (mins <= 0) {
+      var sur = surpriseLean(ev);
+      if (sur) {
+        dir = sur;
+        source = "SURPRISE";
+      }
+      var spike = detectSpike(candles, ev.timestamp, price);
+      if (spike) {
+        dir = spike;
+        source = "PRICE REACTION";
+      }
+    }
+
+    if (!dir && bias) {
+      dir = bias;
+      source = "CHART BIAS";
+    }
+
+    // Lock once we have a direction within 2h of event or after release
+    if (dir && mins <= 120) {
+      locks[ek] = {
+        dir: dir,
+        entryPx: price != null ? Number(price) : null,
+        source: source,
+        lockedAt: Date.now(),
+        eventName: ev.name,
+        eventTs: ev.timestamp
+      };
+      saveLocks(locks);
+      return { dir: dir, locked: true, entryPx: locks[ek].entryPx, source: source };
+    }
+
+    return { dir: dir, locked: false, entryPx: price, source: source || "LIVE" };
   }
 
   function buildPlan() {
     var term = global.ApexTerminal && global.ApexTerminal.state;
     var symbol = (term && term.symbol) || "XAUUSD";
-    var candles = term && term.candles;
-    var price = term && term.quote && term.quote.price;
+    var candles = getCandles();
+    var price = getPrice();
     var bias = getBias();
     var levels = getLevels();
-    var ev = pickEvent();
+    var list = global._aeLastCalendarEvents || global.ALL_EVENTS || [];
+    var picked = pickEvent(list);
+    var ev = picked.focus;
 
     if (!ev) {
       return {
@@ -259,6 +397,7 @@
         levels: levels,
         symbol: symbol,
         price: price,
+        today: picked.today || [],
         orders: buildOrders(bias, price, levels, "WAITING")
       };
     }
@@ -268,20 +407,18 @@
     if (mins > 30) phase = "WAITING";
     else if (mins > 5) phase = "GET READY";
     else if (mins > 0) phase = "ALMOST TIME";
-    else if (mins > -5) phase = "LIVE MOVE";
+    else if (mins > -15) phase = "LIVE MOVE";
     else phase = "AFTER NEWS";
 
-    var direction = bias;
-    if (mins <= 0) {
-      var spike = detectSpike(candles, ev.timestamp, price);
-      if (spike) direction = spike;
-    }
-
-    if (direction && mins <= 15) {
-      direction = lockDirection(direction, (ev.name || "") + "_" + ev.timestamp);
-    }
-
+    var resolved = resolveDirection(ev, bias, candles, price, mins);
+    var direction = resolved.dir || "WAIT";
     var orders = buildOrders(direction, price, levels, phase);
+
+    var result = null;
+    if (mins < -2 && (direction === "BUY" || direction === "SELL")) {
+      var entryPx = resolved.entryPx != null ? resolved.entryPx : orders.entry;
+      result = resultFromPrice(direction, entryPx, price);
+    }
 
     return {
       noEvent: false,
@@ -292,10 +429,14 @@
       mins: mins,
       phase: phase,
       bias: bias,
-      direction: direction || "WAIT",
+      direction: direction,
+      locked: !!resolved.locked,
+      source: resolved.source,
+      result: result,
       levels: levels,
       price: price,
-      orders: orders
+      orders: orders,
+      today: picked.today || []
     };
   }
 
@@ -304,12 +445,21 @@
     return Number(v).toFixed(d != null ? d : 2);
   }
 
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&")
+      .replace(/</g, "<")
+      .replace(/>/g, ">")
+      .replace(/"/g, """);
+  }
+
   function render(plan) {
     var root = $("event-harvest-root");
     if (!root) return;
 
     if (!plan) {
-      root.innerHTML = '<div class="card" style="font-size:13px;color:var(--muted)">Loading news…</div>';
+      root.innerHTML =
+        '<div class="card" style="font-size:13px;color:var(--muted)">Loading news…</div>';
       return;
     }
 
@@ -322,29 +472,38 @@
       root.innerHTML =
         '<div class="card">' +
         '<div class="lbl" style="margin-bottom:6px">News</div>' +
-        '<div style="font-size:20px;font-weight:800;margin-bottom:12px">No major news right now</div>' +
+        '<div style="font-size:20px;font-weight:800;margin-bottom:12px">No major USD event right now</div>' +
         '<div style="text-align:center;padding:16px 0">' +
-        '<div class="lbl">Direction</div>' +
+        '<div class="lbl">Chart direction</div>' +
         '<div class="big" style="color:' +
         dirColor +
         '">' +
-        dir +
+        escapeHtml(dir) +
         "</div></div>" +
-        (o.entry != null
-          ? '<div class="grid2" style="margin-top:12px">' +
-            '<div class="panel" style="padding:12px"><div class="lbl">Entry</div><div class="val mono">' +
-            num(o.entry, d) +
-            "</div></div>" +
-            '<div class="panel" style="padding:12px"><div class="lbl">Stop loss</div><div class="val mono">' +
-            num(o.sl, d) +
-            "</div></div></div>"
-          : "") +
-        '<p style="font-size:12px;color:var(--muted);margin-top:12px">When a major event is near, this page shows BUY or SELL with entry and targets.</p></div>';
+        '<p style="font-size:12px;color:var(--muted);margin-top:12px">When a major event is near, this page shows a locked BUY or SELL for the day.</p></div>';
       return;
     }
 
-    var evName = plan.event.name || plan.event.event || "Event";
+    var evName = escapeHtml(plan.event.name || plan.event.event || "Event");
     var when = fmtCountdown(plan.countdownMs);
+    var lockLabel = plan.locked ? "LOCKED TODAY" : "LIVE";
+    var resultHtml = "";
+    if (plan.result === "KILLED") {
+      resultHtml =
+        '<div style="margin:12px 0;padding:14px;border-radius:12px;border:1px solid rgba(45,212,168,.4);background:rgba(45,212,168,.12);text-align:center">' +
+        '<div class="lbl">Result</div>' +
+        '<div style="font-size:28px;font-weight:800;color:var(--buy);margin-top:4px">KILLED IT</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:4px">Price moved our way after the release</div></div>';
+    } else if (plan.result === "MISSED") {
+      resultHtml =
+        '<div style="margin:12px 0;padding:14px;border-radius:12px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.1);text-align:center">' +
+        '<div class="lbl">Result</div>' +
+        '<div style="font-size:28px;font-weight:800;color:var(--sell);margin-top:4px">MISSED</div>' +
+        '<div style="font-size:12px;color:var(--muted);margin-top:4px">Price went against the locked direction</div></div>';
+    } else if (plan.result === "FLAT") {
+      resultHtml =
+        '<div style="margin:12px 0;padding:12px;border-radius:12px;border:1px solid var(--border);text-align:center;font-size:13px;color:var(--muted)">Result: FLAT — no clear follow-through yet</div>';
+    }
 
     var html = "";
     html += '<div class="card">';
@@ -352,11 +511,13 @@
     html += '<div style="font-size:18px;font-weight:800">' + evName + "</div>";
     html +=
       '<div style="font-size:13px;color:var(--muted);margin:4px 0 14px">' +
-      (plan.level || "") +
+      escapeHtml(plan.level || "") +
       " · " +
-      (plan.phase || "") +
+      escapeHtml(plan.phase || "") +
       " · " +
       when +
+      " · " +
+      lockLabel +
       "</div>";
 
     html +=
@@ -365,12 +526,22 @@
       '<div class="big" style="color:' +
       dirColor +
       '">' +
-      dir +
-      "</div></div>";
+      escapeHtml(dir) +
+      "</div>";
+    if (plan.source) {
+      html +=
+        '<div style="font-size:11px;color:var(--muted);margin-top:6px">' +
+        escapeHtml(plan.source) +
+        (plan.locked ? " · holds until end of day" : "") +
+        "</div>";
+    }
+    html += "</div>";
+
+    html += resultHtml;
 
     html +=
       '<div style="font-size:13px;line-height:1.5;margin-bottom:14px;padding:12px;border-radius:12px;border:1px solid var(--border)">' +
-      (o.how || "—") +
+      escapeHtml(o.how || "—") +
       "</div>";
 
     html += '<div class="grid2">';
@@ -392,19 +563,24 @@
       "</div></div>";
     html += "</div>";
 
-    var tip = "";
-    if (plan.phase === "WAITING" || plan.phase === "GET READY") {
-      tip = "Prepare for " + dir + ". Confirm levels before the release. Size carefully.";
-    } else if (plan.phase === "ALMOST TIME") {
-      tip = "Release is imminent. Direction: " + dir + ". News can reverse quickly — respect the stop.";
-    } else if (plan.phase === "LIVE MOVE") {
-      tip = "News is out. Direction: " + dir + ". Take partial at TP1 if the move extends.";
-    } else {
-      tip = "After the release. Stay with " + dir + " only while structure holds.";
+    if (plan.today && plan.today.length > 1) {
+      html += '<div style="margin-top:14px"><div class="lbl" style="margin-bottom:8px">Today</div>';
+      for (var ti = 0; ti < plan.today.length && ti < 6; ti++) {
+        var te = plan.today[ti];
+        var tname = escapeHtml(te.name || te.event || "Event");
+        var twhen = fmtCountdown(te.timestamp - Date.now());
+        html +=
+          '<div style="font-size:12px;padding:8px 0;border-top:1px solid var(--border)">' +
+          tname +
+          ' <span style="color:var(--muted)">· ' +
+          twhen +
+          "</span></div>";
+      }
+      html += "</div>";
     }
-    html += '<p style="font-size:13px;line-height:1.45;margin:14px 0 0">' + tip + "</p>";
+
     html +=
-      '<p style="font-size:11px;color:var(--muted);margin:10px 0 0">Based on chart structure and price reaction. Not a guarantee.</p>';
+      '<p style="font-size:11px;color:var(--muted);margin:12px 0 0">Direction locks for the day once set. Clears at midnight or when a new event is focused. Not financial advice.</p>';
     html += "</div>";
 
     root.innerHTML = html;
@@ -412,31 +588,46 @@
     var inline = $("event-harvest-inline");
     if (inline) {
       inline.classList.remove("hidden");
+      var resultBadge = "";
+      if (plan.result === "KILLED") resultBadge = " · KILLED";
+      else if (plan.result === "MISSED") resultBadge = " · MISSED";
       inline.innerHTML =
         '<div class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px">' +
-        "<div><div class=\"lbl\">Next news</div>" +
+        "<div><div class=\"lbl\">News</div>" +
         '<div style="font-weight:700;margin-top:2px">' +
         evName +
         " · " +
         when +
+        resultBadge +
         "</div>" +
-        '<div style="font-size:12px;color:var(--muted);margin-top:2px">Entry " +
+        '<div style="font-size:12px;color:var(--muted);margin-top:2px">' +
+        (plan.locked ? "Locked today" : "Live") +
+        " · Entry " +
         num(o.entry, d) +
         "</div></div>" +
         '<div class="big" style="font-size:36px;color:' +
         dirColor +
         '">' +
-        dir +
+        escapeHtml(dir) +
         "</div></div>";
     }
   }
 
   async function run() {
-    await ensureCalendar();
-    var plan = buildPlan();
-    state.lastPlan = plan;
-    render(plan);
-    return plan;
+    try {
+      await ensureCalendar();
+      var plan = buildPlan();
+      state.lastPlan = plan;
+      render(plan);
+      return plan;
+    } catch (err) {
+      var root = $("event-harvest-root");
+      if (root) {
+        root.innerHTML =
+          '<div class="card" style="font-size:13px;color:var(--muted)">News temporarily unavailable. Pull to refresh.</div>';
+      }
+      return null;
+    }
   }
 
   function startAuto() {
