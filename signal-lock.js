@@ -1,30 +1,38 @@
 /**
- * ApexEdge Signal Lock v7 — HARD FREEZE + QUALITY
- * Locks only when status is tradeable and score is solid.
- * Levels never drift until SL / TP2 / New setup.
+ * ApexEdge Signal Lock v8 — HARD FREEZE
+ * Once locked, Entry / SL / TP1 / TP2 / TP3 NEVER change until:
+ *   SL hit | TP2 hit | user taps New setup
+ * TP no longer drifts on every rescan.
  */
 (function (global) {
   "use strict";
 
-  var STORAGE_KEY = "apexedge_pa_locks_v7";
-  var COOLDOWN_KEY = "apexedge_pa_cooldown_v5";
+  var STORAGE_KEY = "apexedge_pa_locks_v8";
+  var COOLDOWN_KEY = "apexedge_pa_cooldown_v6";
   var LOCKS = {};
   var COOLDOWNS = {};
   var CFG = {
-    minHoldMs: 30 * 60 * 1000,
     maxHoldMs: 8 * 60 * 60 * 1000,
-    cooldownMs: 60 * 1000,
-    flipScoreGap: 25,
-    minFlipScore: 85,
-    minLockScore: 62,
-    sameSetupTol: 0.8
+    cooldownMs: 25 * 1000,
+    minLockScore: 55,
+    sameSetupTol: 2.5
   };
   var listeners = [];
 
   try {
-    ["apexedge_pa_locks_v3", "apexedge_pa_locks_v4", "apexedge_pa_locks_v5", "apexedge_pa_locks_v6",
-      "apexedge_pa_cooldown_v1", "apexedge_pa_cooldown_v2", "apexedge_pa_cooldown_v3", "apexedge_pa_cooldown_v4",
-      "apexedge_pa_pause_until"].forEach(function (k) {
+    [
+      "apexedge_pa_locks_v3",
+      "apexedge_pa_locks_v4",
+      "apexedge_pa_locks_v5",
+      "apexedge_pa_locks_v6",
+      "apexedge_pa_locks_v7",
+      "apexedge_pa_cooldown_v1",
+      "apexedge_pa_cooldown_v2",
+      "apexedge_pa_cooldown_v3",
+      "apexedge_pa_cooldown_v4",
+      "apexedge_pa_cooldown_v5",
+      "apexedge_pa_pause_until"
+    ].forEach(function (k) {
       localStorage.removeItem(k);
     });
   } catch (eWipe) {}
@@ -75,7 +83,20 @@
 
   function isStrongStatus(st) {
     st = String(st || "").toUpperCase();
-    return st.indexOf("A+") >= 0 || st.indexOf("A SETUP") >= 0 || st.indexOf("B SETUP") >= 0;
+    return (
+      st.indexOf("A+") >= 0 ||
+      st.indexOf("A SETUP") >= 0 ||
+      st.indexOf("B SETUP") >= 0 ||
+      st.indexOf("SETUP") >= 0
+    );
+  }
+
+  function roundPx(v, symbol) {
+    if (v == null || !isFinite(Number(v))) return null;
+    var n = Number(v);
+    var d = String(symbol || "").indexOf("BTC") >= 0 ? 1 : 2;
+    var m = Math.pow(10, d);
+    return Math.round(n * m) / m;
   }
 
   function emit(event, payload) {
@@ -119,14 +140,22 @@
     return true;
   }
 
+  /** Only block the exact same dead setup for a short window after SL */
   function isSameDeadSetup(k, fresh) {
     var c = COOLDOWNS[k];
     if (!c || !fresh) return false;
+    if (c.reason !== "HIT_SL" && c.reason !== "HIT_TP2") return false;
+    if (Date.now() >= c.until) return false;
     if (c.lastBias && fresh.bias !== c.lastBias) return false;
     if (c.lastEntry == null || fresh.entry == null) return false;
     var tol = CFG.sameSetupTol;
-    if (String(k).indexOf("BTC") >= 0) tol = 40;
-    return Math.abs(Number(fresh.entry) - Number(c.lastEntry)) <= tol;
+    if (String(k).indexOf("BTC") >= 0) tol = 80;
+    var entrySame = Math.abs(Number(fresh.entry) - Number(c.lastEntry)) <= tol;
+    var slSame =
+      c.lastSl != null && fresh.sl != null
+        ? Math.abs(Number(fresh.sl) - Number(c.lastSl)) <= tol
+        : entrySame;
+    return entrySame && slSame;
   }
 
   function resolvePrice(opts) {
@@ -185,23 +214,23 @@
     return null;
   }
 
-  function snapshot(fresh) {
+  function snapshot(fresh, symbol) {
     return {
       bias: fresh.bias,
       status: fresh.status,
       score: fresh.score,
       grade: fresh.grade,
-      entry: fresh.entry,
-      sl: fresh.sl,
-      tp1: fresh.tp1,
-      tp2: fresh.tp2,
-      tp3: fresh.tp3,
+      entry: roundPx(fresh.entry, symbol),
+      sl: roundPx(fresh.sl, symbol),
+      tp1: roundPx(fresh.tp1, symbol),
+      tp2: roundPx(fresh.tp2, symbol),
+      tp3: roundPx(fresh.tp3, symbol),
       rr: fresh.rr,
       strategy: fresh.strategy,
       model: fresh.model,
       invalidation: fresh.invalidation,
       orderType: fresh.orderType,
-      orderPrice: fresh.orderPrice,
+      orderPrice: roundPx(fresh.orderPrice, symbol),
       orderInstruction: fresh.orderInstruction,
       lockedAt: Date.now(),
       hitStatus: "OPEN",
@@ -214,6 +243,7 @@
   }
 
   function restore(fresh, prev) {
+    // Force frozen numbers — never let live analysis rewrite TP/Entry/SL
     fresh.bias = prev.bias;
     fresh.entry = prev.entry;
     fresh.sl = prev.sl;
@@ -233,8 +263,8 @@
     if (!fresh.confirms) fresh.confirms = [];
     if (fresh.confirms.indexOf("LOCKED") < 0) fresh.confirms = ["LOCKED"].concat(fresh.confirms);
     if (!fresh.why) fresh.why = [];
-    if (fresh.why.indexOf("Levels locked — not changing") < 0) {
-      fresh.why = ["Levels locked — not changing"].concat(fresh.why);
+    if (fresh.why.indexOf("Levels locked — TP will not move") < 0) {
+      fresh.why = ["Levels locked — TP will not move"].concat(fresh.why);
     }
     if (prev.tp1Hit) {
       if (fresh.why.indexOf("1st TP hit") < 0) fresh.why = ["1st TP hit"].concat(fresh.why);
@@ -245,14 +275,15 @@
     fresh.lockNote =
       "LOCKED " +
       prev.bias +
-      " · Entry " +
+      " · E " +
       prev.entry +
       " · SL " +
       prev.sl +
+      " · TP1 " +
+      prev.tp1 +
       " · " +
       Math.round(age / 60000) +
-      "m" +
-      (prev.tp1Hit ? " · TP1 hit" : "");
+      "m";
     return fresh;
   }
 
@@ -359,24 +390,24 @@
       prev = null;
     }
 
-    if (prev && (price != null || (candles && candles.length))) {
-      prev = processHits(k, prev, price, symbol, tf, candles);
-      if (!prev) {
-        fresh.lockState = "CLOSED";
-        fresh.lockNote = "Trade closed — waiting for next quality setup";
-        return fresh;
-      }
-    }
-
-    if (prev && now - prev.lockedAt > CFG.maxHoldMs) {
-      startCooldown(k, prev, "EXPIRED");
-      delete LOCKS[k];
-      persist();
-      prev = null;
-    }
-
+    // HARD FREEZE path: if locked, only check hits — never rewrite TP
     if (prev) {
-      return restore(fresh, prev);
+      if (price != null || (candles && candles.length)) {
+        prev = processHits(k, prev, price, symbol, tf, candles);
+        if (!prev) {
+          fresh.lockState = "CLOSED";
+          fresh.lockNote = "Trade closed — next setup can lock";
+          return fresh;
+        }
+      }
+      if (now - prev.lockedAt > CFG.maxHoldMs) {
+        startCooldown(k, prev, "EXPIRED");
+        delete LOCKS[k];
+        persist();
+        prev = null;
+      } else {
+        return restore(fresh, prev);
+      }
     }
 
     var cooling = inCooldown(k);
@@ -391,20 +422,34 @@
       fresh.sl != null &&
       (fresh.tp1 != null || fresh.tp2 != null);
 
+    // If status text is weak but we have full levels + score, still allow lock
+    if (
+      !canLock &&
+      isTradeBias(fresh.bias) &&
+      fresh.entry != null &&
+      fresh.sl != null &&
+      fresh.tp1 != null &&
+      (fresh.score || 0) >= CFG.minLockScore &&
+      !isNoTrade(fresh.status)
+    ) {
+      canLock = true;
+    }
+
     if (canLock && sameDead) {
       canLock = false;
       fresh.lockState = "COOLDOWN";
-      fresh.lockNote = "Need a different structure after the last close";
+      fresh.lockNote = "Same setup just closed — wait a moment";
     }
 
-    if (canLock && cooling) {
+    if (canLock && cooling && !sameDead) {
+      // Short pause only — do not block forever
       canLock = false;
       fresh.lockState = "COOLDOWN";
       fresh.lockNote = "Brief pause after close";
     }
 
     if (canLock) {
-      LOCKS[k] = snapshot(fresh);
+      LOCKS[k] = snapshot(fresh, symbol);
       persist();
       emit("LOCKED", { symbol: symbol, tf: tf, lock: LOCKS[k] });
       return restore(fresh, LOCKS[k]);
@@ -412,9 +457,7 @@
 
     if (!fresh.lockState) fresh.lockState = cooling ? "COOLDOWN" : "OPEN";
     if (!fresh.lockNote) {
-      fresh.lockNote = cooling
-        ? "After close — scanning for quality"
-        : "Waiting for A/B quality setup to lock";
+      fresh.lockNote = cooling ? "After close — scanning" : "Waiting for setup to lock";
     }
     return fresh;
   }
@@ -423,23 +466,34 @@
     var k = key(symbol, tf);
     var prev = LOCKS[k];
     delete LOCKS[k];
+    delete COOLDOWNS[k];
     persist();
-    if (prev) startCooldown(k, prev, "MANUAL_CLEAR");
+    persistCooldown();
     emit("CLEARED", { symbol: symbol, tf: tf, lock: prev });
   }
 
   function clearAll() {
-    Object.keys(LOCKS).forEach(function (k) {
-      if (LOCKS[k]) startCooldown(k, LOCKS[k], "CLEAR_ALL");
-      delete LOCKS[k];
-    });
+    LOCKS = {};
+    COOLDOWNS = {};
     persist();
+    persistCooldown();
     try {
-      localStorage.removeItem("apexedge_pa_locks_v3");
-      localStorage.removeItem("apexedge_pa_locks_v4");
-      localStorage.removeItem("apexedge_pa_locks_v5");
-      localStorage.removeItem("apexedge_pa_locks_v6");
-      localStorage.removeItem(STORAGE_KEY);
+      [
+        "apexedge_pa_locks_v3",
+        "apexedge_pa_locks_v4",
+        "apexedge_pa_locks_v5",
+        "apexedge_pa_locks_v6",
+        "apexedge_pa_locks_v7",
+        STORAGE_KEY,
+        "apexedge_pa_cooldown_v1",
+        "apexedge_pa_cooldown_v2",
+        "apexedge_pa_cooldown_v3",
+        "apexedge_pa_cooldown_v4",
+        "apexedge_pa_cooldown_v5",
+        COOLDOWN_KEY
+      ].forEach(function (k) {
+        localStorage.removeItem(k);
+      });
       sessionStorage.removeItem("apexedge_cont_v1");
     } catch (e) {}
     emit("CLEARED_ALL", {});
@@ -447,7 +501,7 @@
 
   function wrap() {
     var eng = global.ApexEntryEngine;
-    if (!eng || eng.__signalLockedV7) return;
+    if (!eng || eng.__signalLockedV8) return;
     if (typeof eng.analyze !== "function") return;
     var raw = eng.analyzeRaw || eng.analyze;
     eng.analyzeRaw = function (opts) {
@@ -458,7 +512,7 @@
       return applyLock(fresh, opts || {});
     };
     eng.clearSignalLock = clearLock;
-    eng.__signalLockedV7 = true;
+    eng.__signalLockedV8 = true;
     eng.__signalLocked = true;
   }
 
