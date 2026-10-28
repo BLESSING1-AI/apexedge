@@ -1,12 +1,11 @@
 /**
- * ApexEdge News — pure PRICE ACTION direction for events
- * Structure + displacement + post-event reaction. Day lock. KILLED / MISSED.
- * No forecast surprise. No indicator bias.
+ * ApexEdge News — pure PRICE ACTION for events (FOMC-aware)
+ * Day lock. KILLED / MISSED. No broken strings.
  */
 (function (global) {
   "use strict";
 
-  var STORAGE = "apexedge_news_day_lock_v2";
+  var STORAGE = "apexedge_news_day_lock_v3";
   var state = { lastPlan: null, timer: null, calAt: 0 };
 
   function $(id) {
@@ -56,7 +55,7 @@
   function classify(ev) {
     var name = String((ev && (ev.name || ev.event)) || "").toUpperCase();
     var imp = String((ev && (ev.importance || "")) || "").toUpperCase();
-    if (/NFP|NON-?FARM|\bCPI\b|FOMC|MINUTES|CORE PCE|PAYROLL|INTEREST RATE|FED\b|POWELL/.test(name))
+    if (/NFP|NON-?FARM|\bCPI\b|FOMC|MINUTES|CORE PCE|PAYROLL|INTEREST RATE|FED\b|FEDERAL FUNDS|POWELL|WARSH/.test(name))
       return "CRITICAL";
     if (/GDP|PPI|RETAIL|JOBLESS|CLAIMS|ISM|PMI|UNEMPLOYMENT|EIA|CRUDE|HOME SALES|LEADING/.test(name))
       return "HIGH";
@@ -64,11 +63,16 @@
     return "MEDIUM";
   }
 
+  function isFomc(ev) {
+    var name = String((ev && (ev.name || ev.event)) || "").toUpperCase();
+    return /FOMC|FED INTEREST|FEDERAL FUNDS|INTEREST RATE DECISION|FOMC STATEMENT|FOMC PRESS/.test(name);
+  }
+
   function isUsdGoldRelevant(ev) {
     var cur = String((ev && ev.currency) || "").toUpperCase();
     var name = String((ev && (ev.name || ev.event)) || "").toUpperCase();
     if (cur === "USD") return true;
-    if (/FOMC|FED|NFP|CPI|PPI|JOBLESS|GDP|POWELL|TREASURY|ISM|PMI/.test(name)) return true;
+    if (/FOMC|FED|NFP|CPI|PPI|JOBLESS|GDP|POWELL|WARSH|TREASURY|ISM|PMI/.test(name)) return true;
     return false;
   }
 
@@ -81,6 +85,8 @@
 
     var today = [];
     var upcoming = [];
+    var fomcToday = null;
+
     for (var i = 0; i < list.length; i++) {
       var e = list[i];
       var ts = eventTs(e);
@@ -93,8 +99,15 @@
         timestamp: ts,
         level: lvl
       });
-      if (ts >= dayStart && ts < dayEnd) today.push(full);
-      if (ts >= now - 3 * 3600000 && ts <= now + 7 * 24 * 3600000) upcoming.push(full);
+      if (ts >= dayStart && ts < dayEnd) {
+        today.push(full);
+        if (isFomc(full)) {
+          if (!fomcToday || /INTEREST RATE|FEDERAL FUNDS/.test(String(full.name || "").toUpperCase())) {
+            fomcToday = full;
+          }
+        }
+      }
+      if (ts >= now - 4 * 3600000 && ts <= now + 7 * 24 * 3600000) upcoming.push(full);
     }
 
     today.sort(function (a, b) {
@@ -104,10 +117,12 @@
       return a.timestamp - b.timestamp;
     });
 
+    if (fomcToday) return { focus: fomcToday, today: today, upcoming: upcoming };
+
     var nextToday = null;
     var lastToday = null;
     for (var j = 0; j < today.length; j++) {
-      if (today[j].timestamp >= now - 5 * 60000) {
+      if (today[j].timestamp >= now - 10 * 60000) {
         if (!nextToday) nextToday = today[j];
       } else {
         lastToday = today[j];
@@ -124,7 +139,7 @@
   async function ensureCalendar() {
     var now = Date.now();
     var existing = global._aeLastCalendarEvents || global.ALL_EVENTS || [];
-    if (existing.length && now - state.calAt < 30000) return existing;
+    if (existing.length && now - state.calAt < 20000) return existing;
     try {
       var r = await fetch("/api/calendar?_=" + now);
       var d = await r.json();
@@ -184,7 +199,6 @@
     return n ? sum / n : null;
   }
 
-  /** Pure PA structure: HH/HL → BUY, LL/LH → SELL, BOS, displacement */
   function priceActionRead(candles) {
     if (!candles || candles.length < 20) {
       return { bias: null, pattern: null, swingHigh: null, swingLow: null, displacement: null, a: null };
@@ -210,8 +224,22 @@
     var hl = rl.length >= 2 && rl[rl.length - 1].price > rl[rl.length - 2].price;
     var ll = rl.length >= 2 && rl[rl.length - 1].price < rl[rl.length - 2].price;
     var lh = rh.length >= 2 && rh[rh.length - 1].price < rh[rh.length - 2].price;
-    var swingHigh = rh.length ? rh[rh.length - 1].price : Math.max.apply(null, candles.slice(-15).map(function (c) { return c.high; }));
-    var swingLow = rl.length ? rl[rl.length - 1].price : Math.min.apply(null, candles.slice(-15).map(function (c) { return c.low; }));
+    var swingHigh = rh.length
+      ? rh[rh.length - 1].price
+      : Math.max.apply(
+          null,
+          candles.slice(-15).map(function (c) {
+            return c.high;
+          })
+        );
+    var swingLow = rl.length
+      ? rl[rl.length - 1].price
+      : Math.min.apply(
+          null,
+          candles.slice(-15).map(function (c) {
+            return c.low;
+          })
+        );
 
     var body = Math.abs(last.close - last.open);
     var range = last.high - last.low || 1;
@@ -246,7 +274,6 @@
       pattern = "Displacement " + dispDir;
     }
 
-    // Recent close vs mid of last 12 bars (structure lean)
     if (!bias) {
       var slice = candles.slice(-12);
       var hi = -Infinity;
@@ -275,7 +302,6 @@
     };
   }
 
-  /** First impulse after release — pure candle reaction */
   function detectSpike(candles, releaseTs, price) {
     if (!candles || candles.length < 3 || !releaseTs) return null;
     var relSec = Math.floor(releaseTs / 1000);
@@ -325,7 +351,6 @@
     return null;
   }
 
-  /** Levels from structure swings + ATR — pure PA */
   function buildPaLevels(dir, price, pa) {
     if (dir !== "BUY" && dir !== "SELL") {
       return { entry: null, sl: null, tp1: null, tp2: null };
@@ -362,11 +387,13 @@
     };
   }
 
-  function buildOrders(dir, price, pa, phase) {
+  function buildOrders(dir, price, pa, phase, isCritical) {
     if (dir !== "BUY" && dir !== "SELL") {
       return {
         firstMove: "WAIT",
-        how: "No clear price-action direction yet. Wait for structure or the first impulse after the print.",
+        how: isCritical
+          ? "FOMC window — wait for the first clear price impulse after the decision, then lock with structure."
+          : "No clear price-action direction yet. Wait for structure or the first impulse after the print.",
         entry: null,
         sl: null,
         tp1: null,
@@ -376,18 +403,18 @@
     var lv = buildPaLevels(dir, price, pa);
     var how =
       dir === "BUY"
-        ? "Price action: BUY. Structure leans bullish. Entry at market / retest, stop below structure, targets at 1.8R / 3R."
-        : "Price action: SELL. Structure leans bearish. Entry at market / retest, stop above structure, targets at 1.8R / 3R.";
+        ? "Price action: BUY. Structure leans bullish. Entry at market / retest, stop below structure, targets 1.8R / 3R."
+        : "Price action: SELL. Structure leans bearish. Entry at market / retest, stop above structure, targets 1.8R / 3R.";
     if (phase === "LIVE MOVE" || phase === "AFTER NEWS") {
       how =
         dir === "BUY"
           ? "News is out. First impulse / structure = BUY. Ride upside while higher lows hold."
           : "News is out. First impulse / structure = SELL. Ride downside while lower highs hold.";
-    } else if (phase === "ALMOST TIME") {
+    } else if (phase === "ALMOST TIME" || phase === "GET READY") {
       how =
         dir === "BUY"
-          ? "Release imminent. Pre-event structure is BUY — confirm with the first post-print candle."
-          : "Release imminent. Pre-event structure is SELL — confirm with the first post-print candle.";
+          ? "Release soon. Pre-event structure is BUY — confirm with the first post-print candle."
+          : "Release soon. Pre-event structure is SELL — confirm with the first post-print candle.";
     }
     return {
       firstMove: dir,
@@ -415,8 +442,8 @@
 
     var dir = null;
     var source = "";
+    var critical = classify(ev) === "CRITICAL" || isFomc(ev);
 
-    // After release: first price reaction wins
     if (mins <= 0) {
       var spike = detectSpike(candles, ev.timestamp, price);
       if (spike) {
@@ -425,14 +452,13 @@
       }
     }
 
-    // Structure / displacement (always available)
     if (!dir && pa && pa.bias) {
       dir = pa.bias;
       source = "STRUCTURE " + (pa.pattern || pa.bias);
     }
 
-    // Lock within 2h of event or after release
-    if (dir && mins <= 120) {
+    var lockWindow = critical ? 360 : 120;
+    if (dir && mins <= lockWindow) {
       locks[ek] = {
         dir: dir,
         entryPx: price != null ? Number(price) : null,
@@ -467,21 +493,22 @@
         price: price,
         today: picked.today || [],
         pa: pa,
-        orders: buildOrders(dir0, price, pa, "WAITING")
+        orders: buildOrders(dir0, price, pa, "WAITING", false)
       };
     }
 
     var mins = (ev.timestamp - Date.now()) / 60000;
     var phase;
-    if (mins > 30) phase = "WAITING";
-    else if (mins > 5) phase = "GET READY";
+    if (mins > 60) phase = "WAITING";
+    else if (mins > 15) phase = "GET READY";
     else if (mins > 0) phase = "ALMOST TIME";
-    else if (mins > -15) phase = "LIVE MOVE";
+    else if (mins > -20) phase = "LIVE MOVE";
     else phase = "AFTER NEWS";
 
+    var critical = classify(ev) === "CRITICAL" || isFomc(ev);
     var resolved = resolveDirection(ev, candles, price, mins, pa);
     var direction = resolved.dir || "WAIT";
-    var orders = buildOrders(direction, price, pa, phase);
+    var orders = buildOrders(direction, price, pa, phase, critical);
 
     var result = null;
     if (mins < -2 && (direction === "BUY" || direction === "SELL")) {
@@ -505,7 +532,8 @@
       pa: pa,
       price: price,
       orders: orders,
-      today: picked.today || []
+      today: picked.today || [],
+      isFomc: isFomc(ev)
     };
   }
 
@@ -527,8 +555,7 @@
     if (!root) return;
 
     if (!plan) {
-      root.innerHTML =
-        '<div class="card" style="font-size:13px;color:var(--muted)">Loading news…</div>';
+      root.innerHTML = '<div class="card" style="font-size:13px;color:var(--muted)">Loading news…</div>';
       return;
     }
 
@@ -549,13 +576,15 @@
         '">' +
         escapeHtml(dir) +
         "</div></div>" +
-        '<p style="font-size:12px;color:var(--muted);margin-top:12px">Direction is pure price action (structure + displacement). When a major event is near, it locks for the day.</p></div>';
+        '<p style="font-size:12px;color:var(--muted);margin-top:12px">Direction is pure price action. When FOMC or a major event is near, it shows here and locks for the day.</p></div>';
       return;
     }
 
     var evName = escapeHtml(plan.event.name || plan.event.event || "Event");
     var when = fmtCountdown(plan.countdownMs);
     var lockLabel = plan.locked ? "LOCKED TODAY" : "LIVE";
+    var titleExtra = plan.isFomc ? " · FOMC" : "";
+
     var resultHtml = "";
     if (plan.result === "KILLED") {
       resultHtml =
@@ -576,7 +605,7 @@
 
     var html = "";
     html += '<div class="card">';
-    html += '<div class="lbl" style="margin-bottom:4px">News · Price action</div>';
+    html += '<div class="lbl" style="margin-bottom:4px">News · Price action' + titleExtra + "</div>";
     html += '<div style="font-size:18px;font-weight:800">' + evName + "</div>";
     html +=
       '<div style="font-size:13px;color:var(--muted);margin:4px 0 14px">' +
@@ -634,7 +663,7 @@
 
     if (plan.today && plan.today.length > 1) {
       html += '<div style="margin-top:14px"><div class="lbl" style="margin-bottom:8px">Today</div>';
-      for (var ti = 0; ti < plan.today.length && ti < 6; ti++) {
+      for (var ti = 0; ti < plan.today.length && ti < 8; ti++) {
         var te = plan.today[ti];
         var tname = escapeHtml(te.name || te.event || "Event");
         var twhen = fmtCountdown(te.timestamp - Date.now());
@@ -649,7 +678,7 @@
     }
 
     html +=
-      '<p style="font-size:11px;color:var(--muted);margin:12px 0 0">Pure price action only — structure, displacement, first impulse. Locks for the day. Not financial advice.</p>';
+      '<p style="font-size:11px;color:var(--muted);margin:12px 0 0">Pure price action — structure + first impulse. Direction locks for the day. Not financial advice.</p>';
     html += "</div>";
 
     root.innerHTML = html;
@@ -662,7 +691,9 @@
       else if (plan.result === "MISSED") resultBadge = " · MISSED";
       inline.innerHTML =
         '<div class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px">' +
-        "<div><div class=\"lbl\">News · PA</div>" +
+        "<div><div class=\"lbl\">News" +
+        (plan.isFomc ? " · FOMC" : "") +
+        "</div>" +
         '<div style="font-weight:700;margin-top:2px">' +
         evName +
         " · " +
@@ -702,7 +733,7 @@
   function startAuto() {
     if (state.timer) clearInterval(state.timer);
     run();
-    state.timer = setInterval(run, 10000);
+    state.timer = setInterval(run, 8000);
   }
 
   if (typeof document !== "undefined") {
