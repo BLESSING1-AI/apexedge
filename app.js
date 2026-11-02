@@ -88,7 +88,7 @@ function updateActionAlert(){var mins=minutesToNextEvent(),day=new Date().getDay
 function updateCountdown(){var next=getNextEvent(),nas=nasWindowState();if(nas.phase==="pre"||nas.phase==="live")setText("countdown","NAS 15:30 · "+nas.status);else if(next){var diff=new Date(next.datetime).getTime()-Date.now();if(diff<=0){setText("countdown","EVENT · POST");renderEventMode();}else{var h=Math.floor(diff/3600000),m=Math.floor((diff%3600000)/60000);setText("countdown",next.event.slice(0,28)+" · "+h+"h "+m+"m");}}else setText("countdown","—");}
 function updateClock(){var el=$("live-clock");if(el)el.textContent=new Date().toLocaleTimeString("en-ZA",{timeZone:"Africa/Johannesburg"})+" SAST";}
 function renderInstrumentTabs(){var root=$("instrument-tabs");if(!root)return;root.innerHTML=INSTRUMENTS.map(function(ins){var active=ins.symbol===selectedSymbol?"border-accent text-accent":"border-border text-muted";return'<button type="button" data-sym="'+ins.symbol+'" class="px-3 py-1.5 text-xs border rounded '+active+'">'+ins.symbol+'</button>';}).join("");root.querySelectorAll("button").forEach(function(b){b.addEventListener("click",function(){selectedSymbol=b.getAttribute("data-sym");renderInstrumentTabs();renderCommandCenter();});});}
-async function refreshPrices(){try{var r=await fetch("/api/price?_="+Date.now());var d=await r.json();if(d&&d.quotes){liveQuotes=d.quotes;liveProvider=d.provider||"—";renderDailySignals();renderQuotes();renderCommandCenter();renderNas();}}catch(e){}}
+async function refreshPrices(){try{var r=await fetch("/api/price?_="+Date.now());var d=await r.json();if(d&&d.quotes){liveQuotes=d.quotes;liveProvider=d.provider||"—";updateLocksFromLive();renderDailySignals();renderQuotes();renderCommandCenter();renderNas();updateActionAlert();}}catch(e){}}
 function calcRisk(){var bal=Number(($("risk-balance")||{}).value)||0,pct=Number(($("risk-pct")||{}).value)||1;var risk=bal*pct/100;setText("risk-out",risk?("R "+risk.toFixed(2)):"—");}
 async function callGemini(payload){var r=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});var t=await r.text();var d=null;try{d=JSON.parse(t);}catch(e){throw new Error("AI non-JSON");}if(!r.ok)throw new Error((d&&(d.message||d.error))||"AI failed");return(d&&d.reply)||"No reply";}
 async function runGeminiEventAnalysis(){var resultEl=$("ai-event-result"),btn=$("btn-ai-event"),next=getNextEvent();if(!resultEl)return;if(!next){resultEl.textContent="No upcoming event loaded yet. Wait for calendar.";return;}resultEl.textContent="Running…";if(btn)btn.disabled=true;try{resultEl.textContent=await callGemini({task:"event_playbook",context:{event:next.event,time:(next.date||"")+" "+(next.time||"")+" UTC",fakeout:next.fakeout,move:next.move,gold:liveBias("XAUUSD").detail,nas:liveBias("NAS100").detail}});}catch(e){resultEl.textContent=e.message;}finally{if(btn)btn.disabled=false;}}
@@ -113,9 +113,9 @@ document.addEventListener("DOMContentLoaded",function(){
   refreshPrices();
   loadCalendar();
   setInterval(function(){updateCountdown();updateClock();},1000);
-  setInterval(function(){updateActionAlert();renderCommandCenter();renderEventMode();renderNas();},30000);
-  setInterval(refreshPrices,15000);
-  setInterval(loadCalendar,5*60000);
+  setInterval(function(){updateActionAlert();renderCommandCenter();renderEventMode();renderNas();},10000);
+  setInterval(refreshPrices,3000);
+  setInterval(loadCalendar,3*60000);
   if($("btn-ai-event"))$("btn-ai-event").addEventListener("click",runGeminiEventAnalysis);
   if($("btn-ai-nas"))$("btn-ai-nas").addEventListener("click",runGeminiNas);
   if($("btn-ai-gap"))$("btn-ai-gap").addEventListener("click",runGeminiGap);
