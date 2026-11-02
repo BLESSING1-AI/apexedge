@@ -1,9 +1,5 @@
 /**
- * Live quotes for all Micro Intelligence markets
- * XAUUSD · NAS100 · GER30 · BTCUSD · US30
- *
- * Cascade per symbol:
- *   Bridge (if available) → Yahoo chart (no key) → Coinbase (gold/btc) → Twelve Data
+ * Live quotes — Coinbase-first for gold/BTC, Yahoo for indices
  */
 const SYMBOLS = ["XAUUSD", "NAS100", "GER30", "BTCUSD", "US30"];
 
@@ -33,10 +29,10 @@ const UA =
 
 function biasFromPct(pct) {
   if (pct == null || isNaN(pct)) return "NEUTRAL";
-  if (pct <= -0.35) return "SELL";
-  if (pct >= 0.35) return "BUY";
-  if (pct < -0.1) return "SELL bias";
-  if (pct > 0.1) return "BUY bias";
+  if (pct <= -0.08) return "SELL";
+  if (pct >= 0.08) return "BUY";
+  if (pct < -0.03) return "SELL";
+  if (pct > 0.03) return "BUY";
   return "NEUTRAL";
 }
 
@@ -77,7 +73,7 @@ async function fetchYahoo(our, ySym) {
   var url =
     "https://query1.finance.yahoo.com/v8/finance/chart/" +
     encodeURIComponent(ySym) +
-    "?interval=5m&range=1d&includePrePost=false";
+    "?interval=1m&range=1d&includePrePost=true";
   var r = await fetch(url, {
     headers: {
       "User-Agent": UA,
@@ -112,54 +108,74 @@ async function fetchYahoo(our, ySym) {
       : prevClose
         ? (change / prevClose) * 100
         : 0;
-  var up = 0,
-    down = 0;
-  for (var i = Math.max(1, closes.length - 6); i < closes.length; i++) {
-    if (closes[i] > closes[i - 1]) up++;
-    else if (closes[i] < closes[i - 1]) down++;
-  }
-  var bias = "NEUTRAL";
-  if (pct <= -0.35 && down >= up) bias = "SELL";
-  else if (pct >= 0.35 && up >= down) bias = "BUY";
-  else if (pct < -0.1) bias = "SELL bias";
-  else if (pct > 0.1) bias = "BUY bias";
   return {
     ok: true,
-    price: price,
-    prevClose: prevClose,
+    price: Number(price),
+    prevClose: prevClose != null ? Number(prevClose) : null,
     change: change,
-    pct: pct,
-    bias: bias,
+    pct: Number(pct),
+    bias: biasFromPct(pct),
     high: meta.regularMarketDayHigh || null,
     low: meta.regularMarketDayLow || null,
     feed: ySym,
     source: "yahoo",
-    age_ms: null,
-    status: "LIVE"
+    age_ms: 0,
+    status: "LIVE",
+    ts: Date.now()
   };
 }
 
-async function fetchCoinbaseSpot(ourSymbol, coinbasePair) {
-  var r = await fetch(
-    "https://api.coinbase.com/v2/prices/" + encodeURIComponent(coinbasePair) + "/spot",
-    { headers: { Accept: "application/json" } }
-  );
-  if (!r.ok) throw new Error("Coinbase HTTP " + r.status);
-  var data = await r.json();
-  var price = parseFloat(data && data.data && data.data.amount);
+async function fetchCoinbaseLive(ourSymbol, coinbasePair) {
+  var spotUrl =
+    "https://api.coinbase.com/v2/prices/" + encodeURIComponent(coinbasePair) + "/spot";
+  var statsUrl =
+    "https://api.exchange.coinbase.com/products/" + encodeURIComponent(coinbasePair) + "/stats";
+
+  var spotRes = await fetch(spotUrl, {
+    headers: { Accept: "application/json", "User-Agent": UA }
+  });
+  if (!spotRes.ok) throw new Error("Coinbase spot HTTP " + spotRes.status);
+  var spotData = await spotRes.json();
+  var price = parseFloat(spotData && spotData.data && spotData.data.amount);
   if (!plausible(ourSymbol, price)) throw new Error("Coinbase price out of range for " + ourSymbol);
+
+  var open = null,
+    high = null,
+    low = null,
+    last = price;
+  try {
+    var stRes = await fetch(statsUrl, {
+      headers: { Accept: "application/json", "User-Agent": UA }
+    });
+    if (stRes.ok) {
+      var st = await stRes.json();
+      open = parseFloat(st.open);
+      high = parseFloat(st.high);
+      low = parseFloat(st.low);
+      if (st.last != null) last = parseFloat(st.last) || price;
+      if (plausible(ourSymbol, last)) price = last;
+    }
+  } catch (e) {}
+
+  var prevClose = open != null && isFinite(open) ? open : null;
+  var change = prevClose != null ? price - prevClose : null;
+  var pct = prevClose ? ((price - prevClose) / prevClose) * 100 : null;
+
   return {
     ok: true,
-    price: price,
-    prevClose: null,
-    change: null,
-    pct: null,
-    bias: "NEUTRAL",
+    price: Number(price),
+    prevClose: prevClose,
+    change: change,
+    pct: pct != null ? Number(pct) : null,
+    bias: biasFromPct(pct),
+    high: high,
+    low: low,
     feed: coinbasePair,
     source: "coinbase",
-    age_ms: null,
+    age_ms: 0,
     status: "LIVE",
-    proxy: ourSymbol === "XAUUSD"
+    proxy: ourSymbol === "XAUUSD",
+    ts: Date.now()
   };
 }
 
@@ -198,8 +214,9 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
     bias: biasFromPct(pct),
     feed: tdSym,
     source: "twelvedata",
-    age_ms: null,
-    status: "LIVE"
+    age_ms: 0,
+    status: "LIVE",
+    ts: Date.now()
   };
 }
 
@@ -240,7 +257,8 @@ async function fromBridge(sym) {
       age_ms: age,
       status: "LIVE",
       bid: tick.bid != null ? tick.bid : null,
-      ask: tick.ask != null ? tick.ask : null
+      ask: tick.ask != null ? tick.ask : null,
+      ts: Date.now()
     };
   } catch (e) {
     return null;
@@ -250,7 +268,8 @@ async function fromBridge(sym) {
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
+  res.setHeader("Pragma", "no-cache");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
@@ -261,7 +280,6 @@ module.exports = async function handler(req, res) {
 
     await Promise.all(
       SYMBOLS.map(async function (sym) {
-        // 1) Bridge
         var b = await fromBridge(sym);
         if (b && b.ok) {
           quotes[sym] = b;
@@ -269,25 +287,21 @@ module.exports = async function handler(req, res) {
           return;
         }
 
-        // 2) Yahoo (works for all markets, no API key)
-        try {
-          quotes[sym] = await fetchYahoo(sym, YAHOO_MAP[sym]);
-          if (sourcesUsed.indexOf("yahoo") === -1) sourcesUsed.push("yahoo");
-          return;
-        } catch (eY) {
-          // continue cascade
-        }
-
-        // 3) Coinbase for gold / btc
+        // Coinbase FIRST for gold + btc (free, real-time spot)
         if (COINBASE_SPOT[sym]) {
           try {
-            quotes[sym] = await fetchCoinbaseSpot(sym, COINBASE_SPOT[sym]);
+            quotes[sym] = await fetchCoinbaseLive(sym, COINBASE_SPOT[sym]);
             if (sourcesUsed.indexOf("coinbase") === -1) sourcesUsed.push("coinbase");
             return;
           } catch (eC) {}
         }
 
-        // 4) Twelve Data
+        try {
+          quotes[sym] = await fetchYahoo(sym, YAHOO_MAP[sym]);
+          if (sourcesUsed.indexOf("yahoo") === -1) sourcesUsed.push("yahoo");
+          return;
+        } catch (eY) {}
+
         if (TWELVE_MAP[sym] && keys.length) {
           try {
             quotes[sym] = await fetchTwelveWithKeys(keys, sym, TWELVE_MAP[sym]);
