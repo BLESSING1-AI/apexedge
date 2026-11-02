@@ -168,6 +168,7 @@
     t("ms-tp1", a.tp1 != null ? a.tp1 : "-");
     t("ms-tp2", a.tp2 != null ? a.tp2 : "-");
     t("ms-rr", a.rr != null ? "1 : " + a.rr : "-");
+    t("ms-retest", a.retestLevel != null ? a.retestLevel : "-");
 
     var heat = $("ms-heatmap");
     if (heat && a.heatmap) {
@@ -181,6 +182,13 @@
     var conf = $("ms-confirms");
     if (conf) {
       var lines = [];
+      if (a.retestLevel != null) {
+        lines.push(
+          '<div style="color:#f59e0b;padding:2px 0;font-weight:700">◎ Retest @ ' +
+            a.retestLevel +
+            "</div>"
+        );
+      }
       (a.confirms || []).forEach(function (c) {
         lines.push('<div style="color:var(--buy);padding:2px 0">✓ ' + c + "</div>");
       });
@@ -196,6 +204,12 @@
     if (whyBtn) {
       whyBtn.textContent = a.entryTrigger ? "Why this entry?" : "Why waiting?";
     }
+
+    try {
+      if (window.ApexTerminal && typeof window.ApexTerminal.redrawLevels === "function") {
+        window.ApexTerminal.redrawLevels();
+      }
+    } catch (eR) {}
   }
 
   function showWhy() {
