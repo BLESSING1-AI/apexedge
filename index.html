@@ -61,7 +61,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 </div>
 
 <div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Locked setups only. Chart shows Entry / TP / SL / Retest when levels lock.</p>
+<p class="text-sm text-muted">Day trading bias (momentum locks). Locks when move ≥ ~0.08% with bias. Chart shows Entry / TP / SL / Retest when levels lock.</p>
 <div class="panel rounded-lg p-3">
 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
 <div class="flex flex-wrap gap-1" id="chart-sym-tabs"></div>
@@ -88,17 +88,32 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="text-xl font-bold" id="event-title">—</div>
 <div class="text-sm text-muted mono mb-3" id="event-time">—</div>
 <div class="grid grid-cols-2 gap-3 mb-3">
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Bias</div><div id="event-bias" class="font-semibold text-sm">PREPARE</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout risk</div><div id="event-fakeout" class="font-semibold text-sm">—</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Expected move</div><div id="event-move" class="font-semibold text-sm text-accent">—</div></div>
+<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Entry window</div><div class="font-semibold text-sm">30–60s prior</div></div>
+</div>
+<div class="border border-accent/40 rounded-md p-3 bg-accent/5 mb-4">
+<div class="text-[10px] uppercase text-accent font-semibold mb-2">Event direction (trails)</div>
+<div id="event-trails" class="space-y-2 text-sm">
+  <div class="text-muted text-xs">Loading playbook…</div>
+</div>
+<p class="text-[11px] text-muted mt-2" id="event-trail-note">1st trail = initial spike · 2nd trail = continuation or reverse after exhaust.</p>
 </div>
 <div class="border border-accent/30 rounded-md p-3 bg-accent/5 mb-4">
 <div class="text-[10px] uppercase text-accent font-semibold mb-1">Pre-event plan</div>
-<div class="text-sm" id="event-bias">PREPARE</div>
+<div class="font-semibold text-sm mb-1" id="event-plan">—</div>
+<p class="text-sm text-muted" id="event-plan-text">—</p>
+</div>
+<div class="border border-border rounded-md p-3 bg-black/30 mb-4">
+<div class="text-[10px] uppercase text-muted font-semibold mb-1">Post-event</div>
+<p class="text-sm text-gray-300" id="event-post">After spike: exhaust then pullback or reverse.</p>
 </div>
 <button type="button" id="btn-ai-event" class="px-3 py-1.5 text-xs font-semibold bg-accent text-white rounded">Gemini event plan</button>
 <pre id="ai-event-result" class="ai-box text-sm text-gray-300 mt-3">—</pre>
 </div>
 <div class="panel rounded-lg overflow-hidden">
+<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">Calendar</div>
 <table class="w-full text-sm"><tbody id="calendar-body"></tbody></table>
 </div>
 </div>
@@ -155,6 +170,6 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 
 </main>
 
-<script src="/app.js?v=nov2chart"></script>
+<script src="/app.js?v=nov2trails"></script>
 </body>
 </html>
