@@ -147,6 +147,7 @@ try{
       <div class="panel" style="padding:10px"><div class="lbl">Take profit 2</div><div class="val mono" id="ms-tp2">—</div></div>
     </div>
     <div class="panel" style="padding:10px;margin-top:10px"><div class="lbl">R:R</div><div class="val mono" id="ms-rr">—</div></div>
+    <div class="panel" style="padding:10px;margin-top:10px"><div class="lbl">Retest level</div><div class="val mono" id="ms-retest" style="color:#f59e0b">—</div></div>
     <div id="ms-confirms" style="margin-top:10px;font-size:12px"></div>
     <button type="button" id="ms-btn-why" class="btn active" style="width:100%;margin-top:12px">Why waiting? / Why entry?</button>
     <div id="ms-why-box" class="hidden" style="font-size:12px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"></div>
@@ -240,29 +241,29 @@ try{
   <button type="button" data-view="journal">Journal</button>
 </nav>
 
-<script src="/config/symbols.js?v=4655"></script>
-<script src="/price-action-engine.js?v=4655"></script>
-<script src="/entry-engine.js?v=4655"></script>
-<script src="/price-action-guard.js?v=4655"></script>
-<script src="/signal-quality.js?v=4655"></script>
-<script src="/signal-lock.js?v=4655"></script>
-<script src="/order-types.js?v=4655"></script>
-<script src="/apex-boot.js?v=4655"></script>
-<script src="/event-intelligence.js?v=4655"></script>
-<script src="/market-intelligence.js?v=4655"></script>
-<script src="/app.js?v=4655"></script>
-<script src="/terminal.js?v=4655"></script>
-<script src="/momentum-scalper.js?v=4655"></script>
-<script src="/momentum-scalper-ui.js?v=4655"></script>
-<script src="/gold-robot.js?v=4655"></script>
-<script src="/event-trade.js?v=4655"></script>
-<script src="/harvest-lock.js?v=4655"></script>
-<script src="/event-harvest.js?v=4655"></script>
-<script src="/journal.js?v=4655"></script>
-<script src="/pwa.js?v=4655"></script>
-<script src="/notif-guard.js?v=4655"></script>
-<script src="/signals-live.js?v=4655"></script>
-<script src="/auth-ui.js?v=4655"></script>
+<script src="/config/symbols.js?v=4657"></script>
+<script src="/price-action-engine.js?v=4657"></script>
+<script src="/entry-engine.js?v=4657"></script>
+<script src="/price-action-guard.js?v=4657"></script>
+<script src="/signal-quality.js?v=4657"></script>
+<script src="/signal-lock.js?v=4657"></script>
+<script src="/order-types.js?v=4657"></script>
+<script src="/apex-boot.js?v=4657"></script>
+<script src="/event-intelligence.js?v=4657"></script>
+<script src="/market-intelligence.js?v=4657"></script>
+<script src="/app.js?v=4657"></script>
+<script src="/terminal.js?v=4657"></script>
+<script src="/momentum-scalper.js?v=4657"></script>
+<script src="/momentum-scalper-ui.js?v=4657"></script>
+<script src="/gold-robot.js?v=4657"></script>
+<script src="/event-trade.js?v=4657"></script>
+<script src="/harvest-lock.js?v=4657"></script>
+<script src="/event-harvest.js?v=4657"></script>
+<script src="/journal.js?v=4657"></script>
+<script src="/pwa.js?v=4657"></script>
+<script src="/notif-guard.js?v=4657"></script>
+<script src="/signals-live.js?v=4657"></script>
+<script src="/auth-ui.js?v=4657"></script>
 <script>
 (function(){
   function hardClear(){
@@ -294,6 +295,14 @@ try{
     if(name==='scalper'){
       if(window.ApexMomentumScalperUI && window.ApexMomentumScalperUI.refresh){ try{ window.ApexMomentumScalperUI.refresh(); }catch(e3){} }
       if(typeof scanGoldRobot==='function'){ try{ scanGoldRobot(true); }catch(e4){} }
+    }
+    if(name==='terminal' && window.ApexTerminal){
+      try{
+        if(typeof window.ApexTerminal.redrawLevels==='function') window.ApexTerminal.redrawLevels();
+        if(window.ApexTerminal.state && window.ApexTerminal.state.series){
+          if(window.ApexTerminal.loadQuote) window.ApexTerminal.loadQuote();
+        }
+      }catch(e5){}
     }
   }
   document.querySelectorAll('[data-view]').forEach(function(b){
