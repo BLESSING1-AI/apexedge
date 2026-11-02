@@ -1,6 +1,6 @@
 /**
  * ApexEdge Scalper UI - classic Momentum Scalper dashboard
- * Uses static HTML in #view-scalper (no self-mount overwrite)
+ * RESTORED: late-September classic version
  */
 (function () {
   var state = {
@@ -168,7 +168,6 @@
     t("ms-tp1", a.tp1 != null ? a.tp1 : "-");
     t("ms-tp2", a.tp2 != null ? a.tp2 : "-");
     t("ms-rr", a.rr != null ? "1 : " + a.rr : "-");
-    t("ms-retest", a.retestLevel != null ? a.retestLevel : "-");
 
     var heat = $("ms-heatmap");
     if (heat && a.heatmap) {
@@ -182,13 +181,6 @@
     var conf = $("ms-confirms");
     if (conf) {
       var lines = [];
-      if (a.retestLevel != null) {
-        lines.push(
-          '<div style="color:#f59e0b;padding:2px 0;font-weight:700">◎ Retest @ ' +
-            a.retestLevel +
-            "</div>"
-        );
-      }
       (a.confirms || []).forEach(function (c) {
         lines.push('<div style="color:var(--buy);padding:2px 0">✓ ' + c + "</div>");
       });
@@ -204,24 +196,6 @@
     if (whyBtn) {
       whyBtn.textContent = a.entryTrigger ? "Why this entry?" : "Why waiting?";
     }
-
-    // Align Chart tab symbol with Momentum so MS Retest draws on the signal chart
-    try {
-      if (
-        window.ApexTerminal &&
-        a.symbol &&
-        window.ApexTerminal.state &&
-        window.ApexTerminal.state.symbol !== a.symbol &&
-        typeof window.ApexTerminal.switchSymbol === "function"
-      ) {
-        if (a.retestLevel != null || a.entryTrigger || a.entry != null) {
-          window.ApexTerminal.switchSymbol(a.symbol);
-        }
-      }
-      if (window.ApexTerminal && typeof window.ApexTerminal.redrawLevels === "function") {
-        window.ApexTerminal.redrawLevels();
-      }
-    } catch (eR) {}
   }
 
   function showWhy() {
