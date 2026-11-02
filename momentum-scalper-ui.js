@@ -205,7 +205,19 @@
       whyBtn.textContent = a.entryTrigger ? "Why this entry?" : "Why waiting?";
     }
 
+    // Align Chart tab symbol with Momentum so MS Retest draws on the signal chart
     try {
+      if (
+        window.ApexTerminal &&
+        a.symbol &&
+        window.ApexTerminal.state &&
+        window.ApexTerminal.state.symbol !== a.symbol &&
+        typeof window.ApexTerminal.switchSymbol === "function"
+      ) {
+        if (a.retestLevel != null || a.entryTrigger || a.entry != null) {
+          window.ApexTerminal.switchSymbol(a.symbol);
+        }
+      }
       if (window.ApexTerminal && typeof window.ApexTerminal.redrawLevels === "function") {
         window.ApexTerminal.redrawLevels();
       }
