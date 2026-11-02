@@ -1,6 +1,6 @@
 /**
- * ApexEdge Terminal — chart + price-action engine + Gemini Why
- * On SL/TP2 hit → clear stale UI and force new analysis
+ * ApexEdge Terminal - chart + price-action engine + Gemini Why
+ * Draws main setup levels AND Momentum retest levels on the same chart
  */
 (function () {
   var SUPPORTED = window.APEX_SYMBOL_IDS || ["XAUUSD", "BTCUSD"];
@@ -55,35 +55,55 @@
     if (!state.series || !state.overlays.levels) return;
     clearPriceLines();
     var a = state.analysis;
-    if (!a) return;
-    function add(price, color, title) {
+    function add(price, color, title, width) {
       if (price == null || !isFinite(Number(price))) return;
       try {
         state.priceLines.push(
-          state.series.createPriceLine({ price: Number(price), color: color, lineWidth: 1, title: title })
+          state.series.createPriceLine({
+            price: Number(price),
+            color: color,
+            lineWidth: width || 1,
+            title: title
+          })
         );
       } catch (e) {}
     }
-    add(a.entry, "#22c55e", "Entry");
-    add(a.sl, "#ef4444", "SL");
-    add(a.tp1, "#3b82f6", "TP1");
-    add(a.tp2, "#6366f1", "TP2");
-    add(a.tp3, "#8b5cf6", "TP3");
-    if (a.swingHigh) add(a.swingHigh, "#64748b", "SH");
-    if (a.swingLow) add(a.swingLow, "#64748b", "SLW");
+    if (a) {
+      add(a.entry, "#22c55e", "Entry", 2);
+      add(a.sl, "#ef4444", "SL", 2);
+      add(a.tp1, "#3b82f6", "TP1");
+      add(a.tp2, "#6366f1", "TP2");
+      add(a.tp3, "#8b5cf6", "TP3");
+      if (a.swingHigh) add(a.swingHigh, "#64748b", "SH");
+      if (a.swingLow) add(a.swingLow, "#64748b", "SLW");
+    }
+    try {
+      var ms =
+        (window.ApexMomentumScalperUI &&
+          window.ApexMomentumScalperUI.state &&
+          window.ApexMomentumScalperUI.state.analysis) ||
+        null;
+      if (ms && ms.symbol === state.symbol) {
+        if (ms.retestLevel != null) add(ms.retestLevel, "#f59e0b", "MS Retest", 2);
+        if (ms.entry != null && Number(ms.entry) !== Number(ms.retestLevel)) add(ms.entry, "#14b8a6", "MS Entry");
+        if (ms.sl != null) add(ms.sl, "#f97316", "MS SL");
+        if (ms.tp1 != null) add(ms.tp1, "#38bdf8", "MS TP1");
+        if (ms.tp2 != null) add(ms.tp2, "#a78bfa", "MS TP2");
+      }
+    } catch (eMs) {}
   }
 
   function renderPanels() {
     var a = state.analysis || {};
     function t(id, v) {
       var el = $(id);
-      if (el) el.textContent = v != null && v !== "" ? v : "—";
+      if (el) el.textContent = v != null && v !== "" ? v : "-";
     }
     t("term-sym", state.symbol);
     t("intel-regime", a.regime);
     t("intel-bias", a.bias);
     t("intel-strategy", a.strategy || a.model);
-    var scoreTxt = a.score != null ? a.score + "/100" : "—";
+    var scoreTxt = a.score != null ? a.score + "/100" : "-";
     if (a.status) scoreTxt += " · " + a.status;
     t("intel-score", scoreTxt);
     t("intel-status", a.status);
@@ -93,9 +113,9 @@
     t("intel-session", a.session);
     t("setup-symbol", state.symbol);
     t("setup-bias", a.bias);
-    t("setup-status", a.status || a.grade || "—");
-    t("setup-entry", a.entry != null ? Number(a.entry).toFixed(2) : "—");
-    var ot = a.orderType || "—";
+    t("setup-status", a.status || a.grade || "-");
+    t("setup-entry", a.entry != null ? Number(a.entry).toFixed(2) : "-");
+    var ot = a.orderType || "-";
     var op = a.orderPrice != null ? Number(a.orderPrice).toFixed(2) : "";
     t("setup-order-type", ot + (op ? " @ " + op : ""));
     var oi = $("setup-order-instruction");
@@ -105,21 +125,12 @@
         line += (line ? " · " : "") + "Alt: " + a.orderAltType + " @ " + Number(a.orderAltPrice).toFixed(2);
       if (a.invalidation) line += (line ? " · " : "") + "Invalid: " + a.invalidation;
       if (a.lockNote) line += (line ? " · " : "") + a.lockNote;
-      oi.textContent = line || "—";
+      oi.textContent = line || "-";
     }
-    t("setup-sl", a.sl != null ? Number(a.sl).toFixed(2) : "—");
-    t("setup-tp1", a.tp1 != null ? Number(a.tp1).toFixed(2) : "—");
-    t("setup-tp2", a.tp2 != null ? Number(a.tp2).toFixed(2) : "—");
-    t("setup-rr", a.rr != null ? a.rr : "—");
-    var conf = $("setup-confirms");
-    if (conf) {
-      var lines = a.confirms || [];
-      conf.innerHTML = lines.length
-        ? lines.map(function (x) {
-            return "<div class='confirm-ok'>✓ " + x + "</div>";
-          }).join("")
-        : "<div class=\"text-muted text-xs\">No confirmations yet</div>";
-    }
+    t("setup-sl", a.sl != null ? Number(a.sl).toFixed(2) : "-");
+    t("setup-tp1", a.tp1 != null ? Number(a.tp1).toFixed(2) : "-");
+    t("setup-tp2", a.tp2 != null ? Number(a.tp2).toFixed(2) : "-");
+    t("setup-rr", a.rr != null ? a.rr : "-");
   }
 
   function setFeedStatus(ok, detail) {
@@ -208,21 +219,21 @@
       var el = $(id);
       if (el) el.textContent = v;
     }
-    t("term-price", q.price != null ? Number(q.price).toFixed(2) : "—");
+    t("term-price", q.price != null ? Number(q.price).toFixed(2) : "-");
     var pct = q.pct != null ? Number(q.pct) : null;
     var pctEl = $("term-pct");
     if (pctEl) {
-      pctEl.textContent = pct != null ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : "—";
+      pctEl.textContent = pct != null ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : "-";
       pctEl.className = "text-sm " + (pct == null ? "text-muted" : pct >= 0 ? "buy" : "sell");
     }
-    t("term-bid", q.bid != null && isFinite(Number(q.bid)) ? Number(q.bid).toFixed(2) : "—");
-    t("term-ask", q.ask != null && isFinite(Number(q.ask)) ? Number(q.ask).toFixed(2) : "—");
+    t("term-bid", q.bid != null && isFinite(Number(q.bid)) ? Number(q.bid).toFixed(2) : "-");
+    t("term-ask", q.ask != null && isFinite(Number(q.ask)) ? Number(q.ask).toFixed(2) : "-");
     var spr = null;
     if (q.spread != null && isFinite(Number(q.spread))) spr = Number(q.spread);
     else if (q.bid != null && q.ask != null) spr = Number(q.ask) - Number(q.bid);
-    t("term-spread", spr != null ? spr.toFixed(2) : "—");
+    t("term-spread", spr != null ? spr.toFixed(2) : "-");
     var feedLabel = q.feed || q.source || "";
-    if (q.proxy || q.status === "PROXY") setFeedStatus(true, "proxy:" + feedLabel + " ≠ broker");
+    if (q.proxy || q.status === "PROXY") setFeedStatus(true, "proxy:" + feedLabel + " != broker");
     else setFeedStatus(true, (q.source || "") + (feedLabel ? ":" + feedLabel : ""));
   }
 
@@ -243,9 +254,8 @@
   function onTradeClosed(label) {
     var st = $("setup-status");
     var oi = $("setup-order-instruction");
-    if (st) st.textContent = label + " — scanning new setup";
+    if (st) st.textContent = label + " - scanning new setup";
     if (oi) oi.textContent = label + " · lock cleared · looking for a new setup";
-    // Force fresh candles + quote so engine is not stuck on old lock
     setTimeout(function () {
       loadOHLC();
       loadQuote();
@@ -275,7 +285,7 @@
   }
 
   async function loadOHLC() {
-    setFeedStatus(false, "Loading…");
+    setFeedStatus(false, "Loading...");
     try {
       var r = await fetch(
         "/api/ohlc?symbol=" +
@@ -345,9 +355,9 @@
       escapeHtml(title) +
       "</div>" +
       "<div style='font-size:11px;color:var(--muted);margin-bottom:8px'>Score " +
-      (a.score != null ? a.score : "—") +
+      (a.score != null ? a.score : "-") +
       "/100 · " +
-      escapeHtml(a.status || a.grade || "—") +
+      escapeHtml(a.status || a.grade || "-") +
       " · " +
       escapeHtml(a.model || a.strategy || "price action") +
       "</div>" +
@@ -356,7 +366,7 @@
       inv +
       "<div id='gemini-why' style='margin-top:12px;padding-top:12px;border-top:1px solid var(--border)'>" +
       "<div style='font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px'>GEMINI ANALYSIS</div>" +
-      "<div style='color:var(--muted)'>Asking Gemini…</div></div>";
+      "<div style='color:var(--muted)'>Asking Gemini...</div></div>";
 
     if (state.whyLoading) return;
     state.whyLoading = true;
@@ -378,12 +388,6 @@
             tp1: a.tp1,
             tp2: a.tp2,
             rr: a.rr,
-            entrySource: a.entrySource,
-            slSource: a.slSource,
-            tpSource: a.tpSource,
-            structure: a.structure,
-            liquidity: a.liquidity,
-            momentum: a.momentum,
             why: a.why,
             invalidation: a.invalidation
           }
@@ -396,27 +400,25 @@
         var badge =
           data.provider === "gemini"
             ? "GEMINI · " + escapeHtml(data.model || "")
-            : "LOCAL ASSIST" +
-              (data.note ? " (" + escapeHtml(data.note) + ")" : "");
+            : "LOCAL ASSIST";
         gem.innerHTML =
           "<div style='font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px'>" +
           badge +
           "</div>" +
           "<p style='line-height:1.5;margin:0'>" +
           escapeHtml(data.reply) +
-          "</p>" +
-          "<p style='font-size:11px;color:var(--muted);margin:10px 0 0'>Guidance only — not a guarantee.</p>";
+          "</p>";
       } else {
         gem.innerHTML =
-          "<div style='font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px'>GEMINI</div>" +
-          "<p style='color:var(--muted);margin:0'>Could not load Gemini. Check GEMINI_API_KEY on Vercel.</p>";
+          "<div style='font-size:11px;font-weight:700;color:var(--accent)'>GEMINI</div>" +
+          "<p style='color:var(--muted)'>Could not load Gemini.</p>";
       }
     } catch (e) {
       var gem2 = $("gemini-why");
       if (gem2)
         gem2.innerHTML =
           "<div style='font-size:11px;font-weight:700;color:var(--accent)'>GEMINI</div>" +
-          "<p style='color:var(--muted)'>Request failed. Check network / API key.</p>";
+          "<p style='color:var(--muted)'>Request failed.</p>";
     }
     state.whyLoading = false;
   }
@@ -483,7 +485,6 @@
         loadQuote();
       });
 
-    // When SL or full TP hits → rescan for a new setup
     try {
       document.addEventListener("apexedge-lock", function (ev) {
         var d = (ev && ev.detail) || {};
@@ -508,6 +509,8 @@
     loadOHLC: loadOHLC,
     loadQuote: loadQuote,
     switchSymbol: switchSymbol,
-    forceUnlockAndRescan: forceUnlockAndRescan
+    forceUnlockAndRescan: forceUnlockAndRescan,
+    drawLevels: drawLevels,
+    redrawLevels: drawLevels
   };
 })();
