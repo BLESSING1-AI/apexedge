@@ -1,5 +1,5 @@
-force-deploy-2026-11-02-chart-trails
-apexedge-live
-Signals chart ENTRY TP SL RETEST
-Events 1st/2nd trail directions
-sha: cb4b3d9cc59293bfbe35464b7c90425ee254a777
+force-deploy-2026-11-04-coinbase-live
+apexedge-live + apexedge-omega
+Coinbase-first XAUUSD/BTCUSD
+Yahoo 1m indices
+sha: abc9eecc691b3ab04c107bfd79ac7311e77cc5c8
