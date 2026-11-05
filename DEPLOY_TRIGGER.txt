@@ -1,5 +1,5 @@
-force-deploy-2026-11-04-coinbase-live
-apexedge-live + apexedge-omega
-Coinbase-first XAUUSD/BTCUSD
-Yahoo 1m indices
-sha: abc9eecc691b3ab04c107bfd79ac7311e77cc5c8
+force-deploy-2026-11-05-scalp-tab
+apexedge-live
+Scalp tab with 1.5s poll on tab
+Tight 0.03% bias levels
+sha: 830f29b52257b04c03ac2fff3c07cbb6f3bd9334
