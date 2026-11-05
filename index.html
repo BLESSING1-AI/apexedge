@@ -16,6 +16,8 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 .ai-box{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;line-height:1.55}
 .tab-btn.active{color:#fff;border-bottom:2px solid #dc2626}
 .view{display:none}.view.active{display:block}
+.pulse-live{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
 </style>
 </head>
 <body class="min-h-screen antialiased">
@@ -31,6 +33,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <button type="button" data-view="command" class="tab-btn active shrink-0 px-3 py-2.5 text-muted">Command</button>
 <button type="button" data-view="quotes" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Quotes</button>
 <button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
+<button type="button" data-view="scalp" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Scalp</button>
 <button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
 <button type="button" data-view="open1530" class="tab-btn shrink-0 px-3 py-2.5 text-muted">15:30 NAS</button>
 <button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
@@ -80,6 +83,24 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 <div class="text-[11px] text-muted mt-1" id="chart-level-legend">No active lock — watching structure</div>
 </div>
 <div class="space-y-3" id="daily-signals"></div>
+</div>
+
+<div id="view-scalp" class="view space-y-4">
+<div class="flex items-center justify-between">
+<p class="text-sm text-muted">Fast scalp bias · locks ≥ ~0.03% · prices refresh ~1–2s while this tab is open.</p>
+<span class="text-[10px] text-accent uppercase font-semibold pulse-live" id="scalp-live-badge">LIVE</span>
+</div>
+<div class="panel rounded-lg p-3">
+<div class="flex flex-wrap gap-1 mb-2" id="scalp-sym-tabs"></div>
+<div class="grid grid-cols-2 gap-2 text-sm">
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Live price</div><div class="font-bold mono text-lg" id="scalp-price">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Change</div><div class="font-bold mono" id="scalp-pct">—</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Bias</div><div class="font-bold" id="scalp-bias">WATCH</div></div>
+<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Last tick</div><div class="font-semibold mono text-xs" id="scalp-tick">—</div></div>
+</div>
+</div>
+<div id="scalp-levels" class="space-y-2"></div>
+<p class="text-[11px] text-muted">Tight levels only. Confirm on MT5. High risk — size small. Do not chase after the move is already printed.</p>
 </div>
 
 <div id="view-events" class="view space-y-5">
@@ -170,6 +191,6 @@ body{font-family:Inter,system-ui,sans-serif;background:#050505;color:#e5e5e5}
 
 </main>
 
-<script src="/app.js?v=nov2trails"></script>
+<script src="/app.js?v=nov5scalp"></script>
 </body>
 </html>
