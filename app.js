@@ -37,7 +37,6 @@ function fmtEventTime(iso){if(!iso)return"—";try{var d=new Date(iso);return d.
 function impactClass(imp){if(imp==="HIGH")return"text-accent font-bold";if(imp==="MEDIUM")return"text-amber-400";return"text-muted";}
 function buildPlaybook(ev){if(!ev)return{bias:"PREPARE",fakeout:"Medium",move:"—",trails:[],plan:"Wait for next high-impact",planText:"No active high-impact window."};
 var name=(ev.name||"").toUpperCase();
-var cur=ev.currency||"";
 var isPPI=name.indexOf("PPI")>=0;
 var isCPI=name.indexOf("CPI")>=0||name.indexOf("INFLATION")>=0;
 var isRetail=name.indexOf("RETAIL")>=0;
@@ -90,12 +89,11 @@ if(isPPI||isCPI||isRetail){
 }
 return{bias:bias,fakeout:fakeout,move:move,trails:trails,plan:plan,planText:planText};}
 function renderEvents(){
-  var tbody=$("calendar--body");
+  var tbody=$("calendar-body");
   if(tbody){
     if(!calendarEvents.length){tbody.innerHTML='<tr><td class="px-4 py-3 text-muted text-sm" colspan="4">No events loaded</td></tr>';}
     else{
       var now=Date.now();
-      // Show from 2h ago forward (skip stale prior-day noise), HIGH/MEDIUM first then rest
       var filtered=calendarEvents.filter(function(e){return e.timestamp&&e.timestamp>now-2*3600000;});
       if(filtered.length<8)filtered=calendarEvents.slice(-40);
       filtered=filtered.slice(0,45);
@@ -181,15 +179,13 @@ async function loadCalendar(){
 }
 async function refreshPrices(){try{var r=await fetch("/api/price?_="+Date.now());var d=await r.json();if(d&&d.quotes){liveQuotes=d.quotes;liveProvider=d.provider||"mixed";renderQuotes();renderCommandCenter();renderScalp();renderDailySignals();updateActionAlert();updateScalpLastPrice();render1530();}}catch(e){console.warn("price fetch",e);}}
 function updateActionAlert(){var lb=liveBias(selectedSymbol);setText("action-alert",lb.action);setText("action-detail",lb.source?"via "+lb.source:"Waiting");}
-
-/* ---- 15:30 NAS window + local AI plans ---- */
 function sastParts(d){try{return new Intl.DateTimeFormat("en-ZA",{timeZone:"Africa/Johannesburg",hour:"2-digit",minute:"2-digit",hour12:false,weekday:"short"}).formatToParts(d).reduce(function(a,p){a[p.type]=p.value;return a;},{});}catch(e){return{};}}
 function render1530(){
   var now=new Date();
   var parts=sastParts(now);
   var hh=parseInt(parts.hour||"0",10), mm=parseInt(parts.minute||"0",10);
   var mins=hh*60+mm;
-  var openMins=15*60+30; // 15:30 SAST
+  var openMins=15*60+30;
   var diff=openMins-mins;
   var winEl=$("nas-window");
   if(winEl){
@@ -217,51 +213,18 @@ function localEventPlan(){
   var ev=nextHighEvent;
   if(!ev)return "No high-impact event loaded. Stay structure-based on XAUUSD / NAS100.";
   var pb=buildPlaybook(ev);
-  var lines=[
-    "EVENT: "+(ev.currency||"")+" "+(ev.name||""),
-    "TIME: "+fmtEventTime(ev.time),
-    "FORECAST: "+(ev.forecast!=null?ev.forecast:"—")+" | PREV: "+(ev.previous!=null?ev.previous:"—"),
-    "",
-    "BIAS: "+pb.bias,
-    "FAKEOUT: "+pb.fakeout,
-    "EXPECTED: "+pb.move,
-    "",
-    "PLAN: "+pb.plan,
-    pb.planText,
-    "",
-    "TRAILS:"
-  ];
+  var lines=["EVENT: "+(ev.currency||"")+" "+(ev.name||""),"TIME: "+fmtEventTime(ev.time),"FORECAST: "+(ev.forecast!=null?ev.forecast:"—")+" | PREV: "+(ev.previous!=null?ev.previous:"—"),"","BIAS: "+pb.bias,"FAKEOUT: "+pb.fakeout,"EXPECTED: "+pb.move,"","PLAN: "+pb.plan,pb.planText,"","TRAILS:"];
   (pb.trails||[]).forEach(function(t){lines.push("• "+t.label+": "+t.text);});
   lines.push("","RULES: size small · confirm on MT5 · no chase after the first spike.");
   return lines.join("\n");
 }
 function localNasPlan(){
   var lb=liveBias("NAS100");
-  return [
-    "NAS100 15:30 SAST CASH OPEN",
-    "Live: "+(lb.action||"—")+" @ "+(lb.price!=null?fmtPx("NAS100",lb.price):"—")+" ("+(lb.pct!=null?(lb.pct>=0?"+":"")+lb.pct.toFixed(2)+"%":"—")+")",
-    "",
-    "WINDOW: 15:25–16:00 SAST is highest noise.",
-    "1) Mark pre-open high/low on M5.",
-    "2) First 60–90s = discovery. Flat preferred.",
-    "3) Trade break + retest of that range only.",
-    "4) SL beyond opposite side of range. TP 1:1 then trail.",
-    "",
-    "Risk: 0.5–1% max. Avoid if major USD data is <30m away."
-  ].join("\n");
+  return ["NAS100 15:30 SAST CASH OPEN","Live: "+(lb.action||"—")+" @ "+(lb.price!=null?fmtPx("NAS100",lb.price):"—")+" ("+(lb.pct!=null?(lb.pct>=0?"+":"")+lb.pct.toFixed(2)+"%":"—")+")","","WINDOW: 15:25–16:00 SAST is highest noise.","1) Mark pre-open high/low on M5.","2) First 60–90s = discovery. Flat preferred.","3) Trade break + retest of that range only.","4) SL beyond opposite side of range. TP 1:1 then trail.","","Risk: 0.5–1% max. Avoid if major USD data is <30m away."].join("\n");
 }
 function localGapPlan(){
   var g=liveBias("XAUUSD"), n=liveBias("NAS100"), d=liveBias("US30");
-  return [
-    "WEEKEND GAP RISK",
-    "Gold: "+(g.action||"—")+" "+(g.price!=null?fmtPx("XAUUSD",g.price):"—"),
-    "NAS:  "+(n.action||"—")+" "+(n.price!=null?fmtPx("NAS100",n.price):"—"),
-    "US30: "+(d.action||"—")+" "+(d.price!=null?fmtPx("US30",d.price):"—"),
-    "",
-    "Friday: reduce size into London close if holding swings.",
-    "Sunday open: wait 15–30m for gap fill / rejection before entry.",
-    "Gold gaps more on geopolitics; indices on US equity news."
-  ].join("\n");
+  return ["WEEKEND GAP RISK","Gold: "+(g.action||"—")+" "+(g.price!=null?fmtPx("XAUUSD",g.price):"—"),"NAS:  "+(n.action||"—")+" "+(n.price!=null?fmtPx("NAS100",n.price):"—"),"US30: "+(d.action||"—")+" "+(d.price!=null?fmtPx("US30",d.price):"—"),"","Friday: reduce size into London close if holding swings.","Sunday open: wait 15–30m for gap fill / rejection before entry.","Gold gaps more on geopolitics; indices on US equity news."].join("\n");
 }
 function wireAiButtons(){
   var be=$("btn-ai-event");
