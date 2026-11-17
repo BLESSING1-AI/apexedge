@@ -40,56 +40,72 @@ var name=(ev.name||"").toUpperCase();
 var cur=ev.currency||"";
 var isPPI=name.indexOf("PPI")>=0;
 var isCPI=name.indexOf("CPI")>=0||name.indexOf("INFLATION")>=0;
-var isNFP=name.indexOf("NFP")>=0||name.indexOf("NON-FARM")>=0||name.indexOf("PAYROLL")>=0;
+var isRetail=name.indexOf("RETAIL")>=0;
+var isNFP=name.indexOf("NFP")>=0||name.indexOf("NON-FARM")>=0||name.indexOf("PAYROLL")>=0||name.indexOf("EMPLOYMENT")>=0||name.indexOf("JOBLESS")>=0||name.indexOf("UNEMPLOYMENT")>=0;
 var isGDP=name.indexOf("GDP")>=0;
-var isFOMC=name.indexOf("FOMC")>=0||name.indexOf("FED")>=0||name.indexOf("RATE")>=0;
+var isFOMC=name.indexOf("FOMC")>=0||name.indexOf("FED")>=0||name.indexOf("RATE DECISION")>=0||name.indexOf("INTEREST RATE")>=0;
+var isSpeech=name.indexOf("SPEAK")>=0||name.indexOf("SPEECH")>=0||name.indexOf("TESTIMONY")>=0;
 var trails=[],bias="PREPARE",fakeout="High",move="Watch",plan="",planText="";
-if(isPPI||isCPI){
+if(isPPI||isCPI||isRetail){
   bias="DATA-DEPENDENT";
   fakeout="Very High";
-  move=isPPI?"Gold/USD 30–80 pts spike":"Gold/USD 50–120 pts";
+  if(isRetail){move="Gold 40–100 · NAS 80–200 pts";}
+  else if(isPPI){move="Gold/USD 30–80 pts spike";}
+  else{move="Gold/USD 50–120 pts";}
   trails=[
-    {label:"1st trail",text:"Initial spike in direction of surprise (hot = USD↑ / Gold↓ · cool = USD↓ / Gold↑)"},
-    {label:"2nd trail",text:"Exhaustion 1–3 min later → fade or continuation if volume holds"},
-    {label:"Retest",text:"Often retests pre-print level before real move"}
+    {label:"1st trail",text:"Initial spike on surprise (hot data = USD↑ Gold↓ NAS risk-off · cool = opposite)"},
+    {label:"2nd trail",text:"Exhaustion 1–3 min later → fade spike or ride continuation if volume holds"},
+    {label:"Retest",text:"Often retests pre-print level before the real directional move"}
   ];
   plan="Stand aside 30–60s before print";
-  planText="Do not enter into the number. Wait for the first 15–30s candle close, then trade the trail with tight SL."
+  planText="Do not enter into the number. Wait first 15–30s candle close on M1, then trade the trail with tight SL. Size small.";
 }else if(isNFP){
   bias="HIGH VOL";
   fakeout="Extreme";
   move="Gold 80–200+ · NAS 100–300 pts";
-  trails=[{label:"1st trail",text:"Massive spike both ways common"},{label:"2nd trail",text:"True direction usually after 2–5 min"}];
+  trails=[{label:"1st trail",text:"Massive two-way spike common — ignore first prints"},{label:"2nd trail",text:"True direction usually clears after 2–5 minutes"}];
   plan="Avoid first 2 minutes";
-  planText="NFP is pure noise first. Wait for structure."
+  planText="Jobs data is pure noise first. Flat until structure forms on M1/M5.";
 }else if(isGDP||isFOMC){
   bias="TREND BIAS";
   fakeout="Medium-High";
-  move="Sustained move possible";
-  trails=[{label:"1st trail",text:"Direction of surprise"},{label:"2nd trail",text:"Continuation more reliable than CPI"}];
+  move="Sustained multi-hour move possible";
+  trails=[{label:"1st trail",text:"Direction of surprise / statement tone"},{label:"2nd trail",text:"Continuation more reliable than pure inflation prints"}];
   plan="Prepare limit entries";
-  planText="Can be cleaner than inflation prints."
+  planText="Cleaner than CPI-style prints. Use wider stops, ride the trend.";
+}else if(isSpeech){
+  bias="HEADLINE RISK";
+  fakeout="Medium";
+  move="Gold/NAS 20–60 pts on hawkish/dovish surprise";
+  trails=[{label:"Trail",text:"React only if language clearly shifts rate path odds"}];
+  plan="Light size / quick scalp only";
+  planText="Speeches often fade. Only trade clear hawkish/dovish surprise vs consensus.";
 }else{
   bias="WATCH";
   fakeout="Medium";
   move="Variable";
-  trails=[{label:"Trail",text:"React to actual vs forecast"}];
+  trails=[{label:"Trail",text:"React to actual vs forecast if HIGH impact"}];
   plan="Light size only";
-  planText="Secondary event — treat as context."
+  planText="Secondary event — treat as context unless price already moving.";
 }
 return{bias:bias,fakeout:fakeout,move:move,trails:trails,plan:plan,planText:planText};}
 function renderEvents(){
-  var tbody=$("calendar-body");
+  var tbody=$("calendar--body");
   if(tbody){
     if(!calendarEvents.length){tbody.innerHTML='<tr><td class="px-4 py-3 text-muted text-sm" colspan="4">No events loaded</td></tr>';}
     else{
       var now=Date.now();
-      tbody.innerHTML=calendarEvents.slice(0,40).map(function(e){
+      // Show from 2h ago forward (skip stale prior-day noise), HIGH/MEDIUM first then rest
+      var filtered=calendarEvents.filter(function(e){return e.timestamp&&e.timestamp>now-2*3600000;});
+      if(filtered.length<8)filtered=calendarEvents.slice(-40);
+      filtered=filtered.slice(0,45);
+      tbody.innerHTML=filtered.map(function(e){
         var past=e.timestamp&&e.timestamp<now;
         var imp=e.importance||"LOW";
         var act=e.actual!=null?e.actual:(e.forecast!=null?"f: "+e.forecast:"—");
         var prev=e.previous!=null?e.previous:"—";
-        return '<tr class="border-b border-border '+(past?"opacity-50":"")+'"><td class="px-3 py-2 mono text-xs whitespace-nowrap">'+fmtEventTime(e.time)+'</td><td class="px-2 py-2 text-xs '+impactClass(imp)+'">'+imp+'</td><td class="px-2 py-2"><span class="font-semibold">'+ (e.currency||"") +'</span> '+ (e.name||"") +'</td><td class="px-3 py-2 text-right mono text-xs">'+act+' <span class="text-muted">('+prev+')</span></td></tr>';
+        var rowCls=past?"opacity-40":(imp==="HIGH"?"bg-accent/5":"");
+        return '<tr class="border-b border-border '+rowCls+'"><td class="px-3 py-2 mono text-xs whitespace-nowrap">'+fmtEventTime(e.time)+'</td><td class="px-2 py-2 text-xs '+impactClass(imp)+'">'+imp+'</td><td class="px-2 py-2"><span class="font-semibold">'+ (e.currency||"") +'</span> '+ (e.name||"") +'</td><td class="px-3 py-2 text-right mono text-xs">'+act+' <span class="text-muted">('+prev+')</span></td></tr>';
       }).join("");
     }
   }
@@ -163,8 +179,98 @@ async function loadCalendar(){
     updateEventRisk();
   }catch(err){console.warn("calendar",err);}
 }
-async function refreshPrices(){try{var r=await fetch("/api/price?_="+Date.now());var d=await r.json();if(d&&d.quotes){liveQuotes=d.quotes;liveProvider=d.provider||"mixed";renderQuotes();renderCommandCenter();renderScalp();renderDailySignals();updateActionAlert();updateScalpLastPrice();}}catch(e){console.warn("price fetch",e);}}
+async function refreshPrices(){try{var r=await fetch("/api/price?_="+Date.now());var d=await r.json();if(d&&d.quotes){liveQuotes=d.quotes;liveProvider=d.provider||"mixed";renderQuotes();renderCommandCenter();renderScalp();renderDailySignals();updateActionAlert();updateScalpLastPrice();render1530();}}catch(e){console.warn("price fetch",e);}}
 function updateActionAlert(){var lb=liveBias(selectedSymbol);setText("action-alert",lb.action);setText("action-detail",lb.source?"via "+lb.source:"Waiting");}
-function showView(name){var views=document.querySelectorAll(".view");for(var i=0;i<views.length;i++)views[i].classList.remove("active");var el=$("view-"+name);if(el)el.classList.add("active");var tabs=document.querySelectorAll(".tab-btn");for(var j=0;j<tabs.length;j++)tabs[j].classList.toggle("active",tabs[j].getAttribute("data-view")===name);if(name==="scalp"){renderScalpSymTabs();renderScalp();setTimeout(function(){initScalpChart();loadScalpCandles();},80);}if(name==="signals")renderDailySignals();if(name==="journal")renderJournal();if(name==="events"){renderEvents();loadCalendar();}}
+
+/* ---- 15:30 NAS window + local AI plans ---- */
+function sastParts(d){try{return new Intl.DateTimeFormat("en-ZA",{timeZone:"Africa/Johannesburg",hour:"2-digit",minute:"2-digit",hour12:false,weekday:"short"}).formatToParts(d).reduce(function(a,p){a[p.type]=p.value;return a;},{});}catch(e){return{};}}
+function render1530(){
+  var now=new Date();
+  var parts=sastParts(now);
+  var hh=parseInt(parts.hour||"0",10), mm=parseInt(parts.minute||"0",10);
+  var mins=hh*60+mm;
+  var openMins=15*60+30; // 15:30 SAST
+  var diff=openMins-mins;
+  var winEl=$("nas-window");
+  if(winEl){
+    if(diff>0)winEl.textContent="Opens in "+Math.floor(diff/60)+"h "+(diff%60)+"m";
+    else if(diff>-30)winEl.textContent="OPEN · first 30m live";
+    else winEl.textContent="Cash session open";
+  }
+  var lb=liveBias("NAS100");
+  var biasEl=$("nas-live-bias");
+  if(biasEl){
+    var px=lb.price!=null?fmtPx("NAS100",lb.price):"—";
+    var pct=lb.pct!=null?(lb.pct>=0?"+":"")+lb.pct.toFixed(2)+"%":"";
+    biasEl.textContent=lb.action+" · "+px+" "+pct;
+    biasEl.className="text-sm font-semibold "+(lb.bias==="BUY"?"buy":lb.bias==="SELL"?"sell":"");
+  }
+  var planEl=$("nas-plan");
+  if(planEl){
+    if(diff>60)planEl.textContent="Plan levels now. Mark pre-open range. No chase at the bell.";
+    else if(diff>0)planEl.textContent="Final prep — tighten watch. First 1–3 min is noise.";
+    else if(diff>-15)planEl.textContent="Cash open volatility. Trade only clear break + retest.";
+    else planEl.textContent="Session underway. Bias follows structure, not the open print.";
+  }
+}
+function localEventPlan(){
+  var ev=nextHighEvent;
+  if(!ev)return "No high-impact event loaded. Stay structure-based on XAUUSD / NAS100.";
+  var pb=buildPlaybook(ev);
+  var lines=[
+    "EVENT: "+(ev.currency||"")+" "+(ev.name||""),
+    "TIME: "+fmtEventTime(ev.time),
+    "FORECAST: "+(ev.forecast!=null?ev.forecast:"—")+" | PREV: "+(ev.previous!=null?ev.previous:"—"),
+    "",
+    "BIAS: "+pb.bias,
+    "FAKEOUT: "+pb.fakeout,
+    "EXPECTED: "+pb.move,
+    "",
+    "PLAN: "+pb.plan,
+    pb.planText,
+    "",
+    "TRAILS:"
+  ];
+  (pb.trails||[]).forEach(function(t){lines.push("• "+t.label+": "+t.text);});
+  lines.push("","RULES: size small · confirm on MT5 · no chase after the first spike.");
+  return lines.join("\n");
+}
+function localNasPlan(){
+  var lb=liveBias("NAS100");
+  return [
+    "NAS100 15:30 SAST CASH OPEN",
+    "Live: "+(lb.action||"—")+" @ "+(lb.price!=null?fmtPx("NAS100",lb.price):"—")+" ("+(lb.pct!=null?(lb.pct>=0?"+":"")+lb.pct.toFixed(2)+"%":"—")+")",
+    "",
+    "WINDOW: 15:25–16:00 SAST is highest noise.",
+    "1) Mark pre-open high/low on M5.",
+    "2) First 60–90s = discovery. Flat preferred.",
+    "3) Trade break + retest of that range only.",
+    "4) SL beyond opposite side of range. TP 1:1 then trail.",
+    "",
+    "Risk: 0.5–1% max. Avoid if major USD data is <30m away."
+  ].join("\n");
+}
+function localGapPlan(){
+  var g=liveBias("XAUUSD"), n=liveBias("NAS100"), d=liveBias("US30");
+  return [
+    "WEEKEND GAP RISK",
+    "Gold: "+(g.action||"—")+" "+(g.price!=null?fmtPx("XAUUSD",g.price):"—"),
+    "NAS:  "+(n.action||"—")+" "+(n.price!=null?fmtPx("NAS100",n.price):"—"),
+    "US30: "+(d.action||"—")+" "+(d.price!=null?fmtPx("US30",d.price):"—"),
+    "",
+    "Friday: reduce size into London close if holding swings.",
+    "Sunday open: wait 15–30m for gap fill / rejection before entry.",
+    "Gold gaps more on geopolitics; indices on US equity news."
+  ].join("\n");
+}
+function wireAiButtons(){
+  var be=$("btn-ai-event");
+  if(be)be.onclick=function(){var el=$("ai-event-result");if(el)el.textContent=localEventPlan();};
+  var bn=$("btn-ai-nas");
+  if(bn)bn.onclick=function(){var el=$("ai-nas-result");if(el)el.textContent=localNasPlan();};
+  var bg=$("btn-ai-gap");
+  if(bg)bg.onclick=function(){var el=$("ai-gap-result");if(el)el.textContent=localGapPlan();};
+}
+function showView(name){var views=document.querySelectorAll(".view");for(var i=0;i<views.length;i++)views[i].classList.remove("active");var el=$("view-"+name);if(el)el.classList.add("active");var tabs=document.querySelectorAll(".tab-btn");for(var j=0;j<tabs.length;j++)tabs[j].classList.toggle("active",tabs[j].getAttribute("data-view")===name);if(name==="scalp"){renderScalpSymTabs();renderScalp();setTimeout(function(){initScalpChart();loadScalpCandles();},80);}if(name==="signals")renderDailySignals();if(name==="journal")renderJournal();if(name==="events"){renderEvents();loadCalendar();}if(name==="open1530")render1530();}
 function addResetButton(){var scalpView=$("view-scalp");if(scalpView&&!$("btn-reset-scalp")){var btn=document.createElement("button");btn.id="btn-reset-scalp";btn.className="px-3 py-1 text-xs border border-border rounded text-muted mt-2";btn.textContent="Reset Scalp View";btn.onclick=function(){localStorage.removeItem("apexedge_locked_signals");lockedSignals={};renderScalp();};scalpView.appendChild(btn);}}
-document.addEventListener("DOMContentLoaded",function(){document.querySelectorAll(".tab-btn").forEach(function(b){b.onclick=function(){showView(b.getAttribute("data-view"));};});renderInstrumentTabs();renderScalpSymTabs();wireScalpTf();addResetButton();updateClock();setInterval(updateClock,1000);setInterval(refreshPrices,1500);setInterval(updateCountdown,1000);refreshPrices();loadCalendar();if($("btn-journal-add"))$("btn-journal-add").onclick=addJournalEntry;if($("btn-calc-risk"))$("btn-calc-risk").onclick=calcRisk;renderJournal();});
+document.addEventListener("DOMContentLoaded",function(){document.querySelectorAll(".tab-btn").forEach(function(b){b.onclick=function(){showView(b.getAttribute("data-view"));};});renderInstrumentTabs();renderScalpSymTabs();wireScalpTf();addResetButton();wireAiButtons();updateClock();setInterval(updateClock,1000);setInterval(refreshPrices,1500);setInterval(updateCountdown,1000);refreshPrices();loadCalendar();render1530();if($("btn-journal-add"))$("btn-journal-add").onclick=addJournalEntry;if($("btn-calc-risk"))$("btn-calc-risk").onclick=calcRisk;renderJournal();});
