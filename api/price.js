@@ -1,5 +1,6 @@
 /**
- * Live quotes — Coinbase-first for gold (PAXG) + BTC, Yahoo for indices
+ * Live quotes — Yahoo-first for all symbols (closer to broker/MT5)
+ * Coinbase only as fallback for BTC / gold
  */
 const SYMBOLS = ["XAUUSD", "NAS100", "GER30", "BTCUSD", "US30"];
 
@@ -247,7 +248,14 @@ module.exports = async function handler(req, res) {
 
     await Promise.all(
       SYMBOLS.map(async function (sym) {
-        // Coinbase FIRST for gold + BTC
+        // Yahoo FIRST for all
+        try {
+          quotes[sym] = await fetchYahoo(sym, YAHOO_MAP[sym]);
+          if (sourcesUsed.indexOf("yahoo") === -1) sourcesUsed.push("yahoo");
+          return;
+        } catch (eY) {}
+
+        // Coinbase fallback for gold / BTC
         if (COINBASE_SPOT[sym]) {
           try {
             quotes[sym] = await fetchCoinbaseLive(sym, COINBASE_SPOT[sym]);
@@ -255,13 +263,6 @@ module.exports = async function handler(req, res) {
             return;
           } catch (eC) {}
         }
-
-        // Yahoo for indices + fallback
-        try {
-          quotes[sym] = await fetchYahoo(sym, YAHOO_MAP[sym]);
-          if (sourcesUsed.indexOf("yahoo") === -1) sourcesUsed.push("yahoo");
-          return;
-        } catch (eY) {}
 
         // Twelve last resort
         if (TWELVE_MAP[sym] && keys.length) {
