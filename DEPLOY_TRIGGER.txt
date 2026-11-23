@@ -1,5 +1,7 @@
-force-deploy-2026-11-05-scalp-tab
-apexedge-live
-Scalp tab with 1.5s poll on tab
-Tight 0.03% bias levels
-sha: 830f29b52257b04c03ac2fff3c07cbb6f3bd9334
+ApexEdge deploy trigger
+Time: 2026-09-14 17:20 SAST
+Expected after this deploy:
+- Signals: live price + daily %
+- Journal: Del button on each entry
+- No Trade tab
+- /api/price returns Yahoo quotes with pct

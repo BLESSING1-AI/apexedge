@@ -1,481 +1,521 @@
 /**
- * Gold 03:00 SAST Robot Strategy — XAUUSD
- * 4H structure → 1H refine → 15M breakout confirm → 5M retest entry
- * Price action + BOS/CHoCH + liquidity + breakout/retest
+ * ApexEdge Gold robot — 4H→1H→15M→5M breakout + retest
+ * SL / TP / Partial from STRUCTURE only (not fixed pip widths)
  */
-
-var GRAN = { M5: 300, M15: 900, H1: 3600, H4: 14400 };
-var CB_NATIVE = { 300: true, 900: true, 3600: true, 86400: true };
-
-function cors(res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Cache-Control", "no-store");
+function collectKeys() {
+  var keys = [];
+  ["TWELVE_DATA_API_KEY", "TWELVEDATA_API_KEY", "TWELVE_DATA_API_KEY_2", "TWELVE_DATA_API_KEY_3"].forEach(function (n) {
+    var v = (process.env[n] || "").trim();
+    if (v && keys.indexOf(v) === -1) keys.push(v);
+  });
+  return keys;
 }
 
-function isPrimaryWindow() {
-  // SAST = UTC+2
-  var h = (new Date().getUTCHours() + 2) % 24;
-  var m = new Date().getUTCMinutes();
-  if (h === 2 && m >= 30) return true;
-  if (h >= 3 && h < 8) return true; // primary window through early London
-  return false;
+async function fetchSeries(key, interval, outputsize) {
+  var url =
+    "https://api.twelvedata.com/time_series?symbol=" +
+    encodeURIComponent("XAU/USD") +
+    "&interval=" +
+    interval +
+    "&outputsize=" +
+    outputsize +
+    "&apikey=" +
+    encodeURIComponent(key);
+  var r = await fetch(url, { headers: { Accept: "application/json" } });
+  var data = await r.json();
+  if (data.status === "error" || data.code) {
+    throw new Error(data.message || "Twelve time_series error");
+  }
+  var values = (data.values || []).slice().reverse();
+  return values.map(function (v) {
+    return {
+      t: v.datetime,
+      o: parseFloat(v.open),
+      h: parseFloat(v.high),
+      l: parseFloat(v.low),
+      c: parseFloat(v.close)
+    };
+  });
 }
 
-function mapRows(rows) {
-  return rows
-    .map(function (row) {
-      return {
-        time: Number(row[0]),
-        open: Number(row[3]),
-        high: Number(row[2]),
-        low: Number(row[1]),
-        close: Number(row[4]),
-        volume: Number(row[5] || 0)
-      };
-    })
-    .filter(function (c) {
-      return c.time && c.open && c.high && c.low && c.close;
-    })
-    .sort(function (a, b) {
-      return a.time - b.time;
-    });
-}
-
-function aggregateBars(bars, targetSec) {
-  if (!bars || !bars.length) return [];
-  var out = [];
-  var bucket = null;
-  var bucketStart = 0;
-  for (var i = 0; i < bars.length; i++) {
-    var b = bars[i];
-    var start = Math.floor(b.time / targetSec) * targetSec;
-    if (!bucket || start !== bucketStart) {
-      if (bucket) out.push(bucket);
-      bucketStart = start;
-      bucket = {
-        time: start,
-        open: b.open,
-        high: b.high,
-        low: b.low,
-        close: b.close,
-        volume: b.volume || 0
-      };
-    } else {
-      if (b.high > bucket.high) bucket.high = b.high;
-      if (b.low < bucket.low) bucket.low = b.low;
-      bucket.close = b.close;
-      bucket.volume += b.volume || 0;
+async function fetchSeriesAnyKey(keys, interval, outputsize) {
+  var last = "no key";
+  for (var i = 0; i < keys.length; i++) {
+    try {
+      return await fetchSeries(keys[i], interval, outputsize);
+    } catch (e) {
+      last = e.message;
     }
   }
-  if (bucket) out.push(bucket);
-  return out;
+  throw new Error(last);
 }
 
-async function coinbaseRaw(gran) {
-  var url =
-    "https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity=" + gran;
-  var r = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "ApexEdge/1.2" }
-  });
-  if (!r.ok) throw new Error("Coinbase " + r.status);
-  var rows = await r.json();
-  if (!Array.isArray(rows) || !rows.length) throw new Error("Coinbase empty");
-  return mapRows(rows);
-}
-
-async function fetchTf(tf) {
-  var target = GRAN[tf];
-  if (!target) throw new Error("bad tf " + tf);
-  if (CB_NATIVE[target]) return coinbaseRaw(target);
-  // H4 from H1 aggregate
-  if (tf === "H4") {
-    var h1 = await coinbaseRaw(3600);
-    return aggregateBars(h1, 14400);
-  }
-  throw new Error("no path for " + tf);
-}
-
-function atr(candles, period) {
-  period = period || 14;
-  if (!candles || candles.length < period + 1) return null;
-  var sum = 0;
-  var n = 0;
-  for (var i = candles.length - period; i < candles.length; i++) {
-    var c = candles[i];
-    var p = candles[i - 1];
-    sum += Math.max(c.high - c.low, Math.abs(c.high - p.close), Math.abs(c.low - p.close));
-    n++;
-  }
-  return n ? sum / n : null;
-}
-
-function swings(candles, lb) {
-  lb = lb || 3;
+function swingPoints(bars, left, right) {
+  left = left || 2;
+  right = right || 2;
   var highs = [];
   var lows = [];
-  if (!candles || candles.length < lb * 2 + 3) return { highs: highs, lows: lows };
-  for (var i = lb; i < candles.length - lb; i++) {
+  for (var i = left; i < bars.length - right; i++) {
     var isH = true;
     var isL = true;
-    for (var j = 1; j <= lb; j++) {
-      if (candles[i].high <= candles[i - j].high || candles[i].high <= candles[i + j].high) isH = false;
-      if (candles[i].low >= candles[i - j].low || candles[i].low >= candles[i + j].low) isL = false;
+    for (var j = 1; j <= left; j++) {
+      if (bars[i].h <= bars[i - j].h) isH = false;
+      if (bars[i].l >= bars[i - j].l) isL = false;
     }
-    if (isH) highs.push({ i: i, price: candles[i].high });
-    if (isL) lows.push({ i: i, price: candles[i].low });
+    for (var k = 1; k <= right; k++) {
+      if (bars[i].h <= bars[i + k].h) isH = false;
+      if (bars[i].l >= bars[i + k].l) isL = false;
+    }
+    if (isH) highs.push({ i: i, price: bars[i].h, t: bars[i].t });
+    if (isL) lows.push({ i: i, price: bars[i].l, t: bars[i].t });
   }
   return { highs: highs, lows: lows };
 }
 
-function structure(candles) {
-  if (!candles || candles.length < 40) {
-    return {
-      bias: "NEUTRAL",
-      pattern: "INSUFFICIENT",
-      bos: null,
-      choch: null,
-      swingHigh: null,
-      swingLow: null,
-      support: [],
-      resistance: []
-    };
+function clusterLevels(prices, tol) {
+  if (!prices.length) return [];
+  var sorted = prices.slice().sort(function (a, b) {
+    return a - b;
+  });
+  var clusters = [];
+  var cur = [sorted[0]];
+  for (var i = 1; i < sorted.length; i++) {
+    if (Math.abs(sorted[i] - cur[cur.length - 1]) <= tol) cur.push(sorted[i]);
+    else {
+      clusters.push(
+        cur.reduce(function (s, x) {
+          return s + x;
+        }, 0) / cur.length
+      );
+      cur = [sorted[i]];
+    }
   }
-  var sw = swings(candles, 3);
-  var rh = sw.highs.slice(-5);
-  var rl = sw.lows.slice(-5);
-  var last = candles[candles.length - 1];
-  var a = atr(candles, 14) || last.close * 0.001;
+  clusters.push(
+    cur.reduce(function (s, x) {
+      return s + x;
+    }, 0) / cur.length
+  );
+  return clusters;
+}
 
-  var hh = rh.length >= 2 && rh[rh.length - 1].price > rh[rh.length - 2].price;
-  var hl = rl.length >= 2 && rl[rl.length - 1].price > rl[rl.length - 2].price;
-  var ll = rl.length >= 2 && rl[rl.length - 1].price < rl[rl.length - 2].price;
-  var lh = rh.length >= 2 && rh[rh.length - 1].price < rh[rh.length - 2].price;
+function structureBias(swings) {
+  var hs = swings.highs;
+  var ls = swings.lows;
+  if (hs.length < 2 || ls.length < 2) return "RANGE";
+  var lastH = hs[hs.length - 1].price;
+  var prevH = hs[hs.length - 2].price;
+  var lastL = ls[ls.length - 1].price;
+  var prevL = ls[ls.length - 2].price;
+  if (lastH > prevH && lastL > prevL) return "BULLISH";
+  if (lastH < prevH && lastL < prevL) return "BEARISH";
+  if (lastH < prevH && lastL > prevL) return "CHOCH_UP";
+  if (lastH > prevH && lastL < prevL) return "CHOCH_DOWN";
+  return "RANGE";
+}
 
-  var swingHigh = rh.length ? rh[rh.length - 1].price : Math.max.apply(null, candles.slice(-20).map(function (c) { return c.high; }));
-  var swingLow = rl.length ? rl[rl.length - 1].price : Math.min.apply(null, candles.slice(-20).map(function (c) { return c.low; }));
+function nearestLevels(price, levels, n) {
+  return levels
+    .map(function (lv) {
+      return { level: lv, dist: Math.abs(lv - price) };
+    })
+    .sort(function (a, b) {
+      return a.dist - b.dist;
+    })
+    .slice(0, n);
+}
 
-  var body = Math.abs(last.close - last.open);
-  var range = last.high - last.low || 1;
-  var strong = body / range >= 0.55;
-
-  var bos = null;
-  if (last.close > swingHigh + a * 0.05 && strong) bos = "BULLISH BOS";
-  if (last.close < swingLow - a * 0.05 && strong) bos = "BEARISH BOS";
-
-  var bias = "NEUTRAL";
-  var pattern = "RANGE / MIXED";
-  if (hh && hl) {
-    bias = "BUY";
-    pattern = "HH → HL";
-  } else if (ll && lh) {
-    bias = "SELL";
-    pattern = "LL → LH";
-  } else if (hh) {
-    bias = "BUY";
-    pattern = "Higher high";
-  } else if (ll) {
-    bias = "SELL";
-    pattern = "Lower low";
+function detectBreakRetest(bars, level, tol) {
+  if (!bars || bars.length < 8) return null;
+  var brokenDown = false;
+  var brokenUp = false;
+  var breakIdx = -1;
+  for (var i = 3; i < bars.length - 2; i++) {
+    if (!brokenDown && !brokenUp) {
+      if (bars[i].c < level - tol && bars[i - 1].c >= level - tol) {
+        brokenDown = true;
+        breakIdx = i;
+      } else if (bars[i].c > level + tol && bars[i - 1].c <= level + tol) {
+        brokenUp = true;
+        breakIdx = i;
+      }
+    }
   }
+  if (breakIdx < 0) return { state: "NO_BREAK", level: level };
 
-  var choch = null;
-  if (bias === "BUY" && bos === "BEARISH BOS") choch = "BEARISH CHoCH";
-  if (bias === "SELL" && bos === "BULLISH BOS") choch = "BULLISH CHoCH";
-
-  // Areas of interest = recent swing levels (S/R)
-  var resistance = rh
-    .slice(-4)
-    .map(function (x) {
-      return { level: Number(x.price.toFixed(2)), type: "RESISTANCE" };
-    })
-    .reverse();
-  var support = rl
-    .slice(-4)
-    .map(function (x) {
-      return { level: Number(x.price.toFixed(2)), type: "SUPPORT" };
-    })
-    .reverse();
-
+  for (var j = breakIdx + 1; j < bars.length; j++) {
+    var b = bars[j];
+    if (brokenDown) {
+      if (b.h >= level - tol && b.c < level) {
+        var hold = j === bars.length - 1 || bars[bars.length - 1].c < level;
+        return {
+          state: hold ? "SELL_RETEST_HOLD" : "SELL_RETEST",
+          dir: "SELL",
+          level: level,
+          breakIdx: breakIdx,
+          retestIdx: j
+        };
+      }
+    }
+    if (brokenUp) {
+      if (b.l <= level + tol && b.c > level) {
+        var holdUp = j === bars.length - 1 || bars[bars.length - 1].c > level;
+        return {
+          state: holdUp ? "BUY_RETEST_HOLD" : "BUY_RETEST",
+          dir: "BUY",
+          level: level,
+          breakIdx: breakIdx,
+          retestIdx: j
+        };
+      }
+    }
+  }
   return {
-    bias: bias,
-    pattern: pattern,
-    bos: bos,
-    choch: choch,
-    swingHigh: swingHigh,
-    swingLow: swingLow,
-    support: support,
-    resistance: resistance,
-    atr: a
+    state: brokenDown ? "BROKEN_SUPPORT_WAIT_RETEST" : "BROKEN_RESISTANCE_WAIT_RETEST",
+    dir: brokenDown ? "SELL" : "BUY",
+    level: level,
+    breakIdx: breakIdx
   };
 }
 
-function nearLevel(price, level, atr) {
-  return Math.abs(price - level) <= atr * 0.35;
+function sastHour() {
+  return (new Date().getUTCHours() + 2) % 24;
 }
 
-function detectBreakout(candles, levels, atr) {
-  if (!candles || candles.length < 5 || !levels || !levels.length) return null;
-  var last = candles[candles.length - 1];
-  var prev = candles[candles.length - 2];
-  var body = Math.abs(last.close - last.open);
-  var range = last.high - last.low || 1;
-  var disp = body / range >= 0.5;
-
-  for (var i = 0; i < levels.length; i++) {
-    var lv = levels[i];
-    var L = lv.level;
-    // Break above resistance
-    if (lv.type === "RESISTANCE" && prev.close <= L && last.close > L && disp) {
-      return { dir: "BUY", level: L, type: "RESISTANCE_BREAK", quality: strongDisp(last, atr) ? "STRONG" : "OK" };
-    }
-    // Break below support
-    if (lv.type === "SUPPORT" && prev.close >= L && last.close < L && disp) {
-      return { dir: "SELL", level: L, type: "SUPPORT_BREAK", quality: strongDisp(last, atr) ? "STRONG" : "OK" };
-    }
-  }
-  return null;
-}
-
-function strongDisp(candle, atr) {
-  var body = Math.abs(candle.close - candle.open);
-  return atr && body >= atr * 0.45;
-}
-
-function detectRetest(candles, dir, level, atr) {
-  if (!candles || !level || !dir) return { ok: false, quality: "NONE" };
-  var last = candles[candles.length - 1];
-  var near =
-    nearLevel(last.close, level, atr) ||
-    nearLevel(last.low, level, atr) ||
-    nearLevel(last.high, level, atr);
-  if (!near) return { ok: false, quality: "NOT_NEAR" };
-
-  if (dir === "BUY") {
-    // Retest resistance from above — hold
-    var hold = last.close >= level - atr * 0.12 && last.close >= last.open;
-    // wick into level but close above
-    if (last.low <= level + atr * 0.05 && last.close > level) hold = true;
-    return { ok: hold, quality: hold ? "RETEST HOLD" : "RETEST FAIL" };
-  }
-  // SELL — retest support from below
-  var holdS = last.close <= level + atr * 0.12 && last.close <= last.open;
-  if (last.high >= level - atr * 0.05 && last.close < level) holdS = true;
-  return { ok: holdS, quality: holdS ? "RETEST HOLD" : "RETEST FAIL" };
-}
-
-function mergeAOI(h4, h1) {
-  var levels = [];
-  function add(arr) {
-    (arr || []).forEach(function (x) {
-      var exists = levels.some(function (y) {
-        return Math.abs(y.level - x.level) < 1.5;
-      });
-      if (!exists) levels.push(x);
-    });
-  }
-  add(h4.resistance);
-  add(h4.support);
-  add(h1.resistance);
-  add(h1.support);
-  // Prefer confluence: levels near both TF swings get higher priority (already unique)
-  return levels.slice(0, 10);
-}
-
-function buildLevels(dir, entry, atr, brokenLevel) {
-  var risk = Math.max(atr * 0.9, atr * 0.7);
-  if (brokenLevel != null) {
-    var structRisk = Math.abs(entry - brokenLevel) + atr * 0.15;
-    risk = Math.min(Math.max(structRisk, atr * 0.55), atr * 1.4);
-  }
-  var sl, tp1, tp2, partial;
-  if (dir === "BUY") {
-    sl = entry - risk;
-    if (brokenLevel != null && brokenLevel < entry) sl = Math.min(sl, brokenLevel - atr * 0.12);
-    partial = entry + risk * 1.5;
-    tp1 = entry + risk * 2.0;
-    tp2 = entry + risk * 3.0;
-  } else {
-    sl = entry + risk;
-    if (brokenLevel != null && brokenLevel > entry) sl = Math.max(sl, brokenLevel + atr * 0.12);
-    partial = entry - risk * 1.5;
-    tp1 = entry - risk * 2.0;
-    tp2 = entry - risk * 3.0;
+function primaryWindowStatus() {
+  var h = sastHour();
+  var m = new Date().getUTCMinutes();
+  if (h === 3 || (h === 2 && m >= 30) || (h >= 3 && h < 6)) {
+    return { active: true, label: "PRIMARY WINDOW (03:00 SAST focus)", hour: h };
   }
   return {
-    entry: Number(entry.toFixed(2)),
-    sl: Number(sl.toFixed(2)),
-    partial: Number(partial.toFixed(2)),
-    tp: Number(tp1.toFixed(2)),
-    tp2: Number(tp2.toFixed(2)),
-    rr: Number((Math.abs(tp1 - entry) / Math.abs(entry - sl)).toFixed(2))
+    active: false,
+    label: "Outside primary 03:00 SAST window — analysis still runs",
+    hour: h
+  };
+}
+
+function rnd(x) {
+  return Math.round(x * 100) / 100;
+}
+
+/** Recent swing extreme on 5M around retest (price action invalidation) */
+function retestSwingExtreme(m5, dir, retestIdx) {
+  if (!m5 || !m5.length) return null;
+  var from = Math.max(0, (retestIdx != null ? retestIdx : m5.length - 6) - 2);
+  var to = m5.length;
+  var lo = Infinity;
+  var hi = -Infinity;
+  for (var i = from; i < to; i++) {
+    if (m5[i].l < lo) lo = m5[i].l;
+    if (m5[i].h > hi) hi = m5[i].h;
+  }
+  if (dir === "BUY") return isFinite(lo) ? lo : null;
+  return isFinite(hi) ? hi : null;
+}
+
+/** AOIs in trade direction sorted by distance from entry */
+function targetsInDirection(entry, dir, aoiLevels) {
+  var list = (aoiLevels || []).filter(function (lv) {
+    if (dir === "BUY") return lv > entry + 1;
+    return lv < entry - 1;
+  });
+  list.sort(function (a, b) {
+    return dir === "BUY" ? a - b : b - a;
+  });
+  return list;
+}
+
+/**
+ * Structure-based Entry / SL / Partial / TP
+ *
+ * BUY:
+ *   SL  = under retest swing low OR under broken level (whichever is safer invalidation)
+ *   Partial = first HTF AOI above
+ *   TP  = second HTF AOI above (or next 1H swing high)
+ * SELL: mirror
+ */
+function buildStructureLevels(opts) {
+  var dir = opts.dir;
+  var entry = opts.entry;
+  var brokenLevel = opts.brokenLevel;
+  var m5 = opts.m5;
+  var retestIdx = opts.retestIdx;
+  var aoiLevels = opts.aoiLevels || [];
+  var swings1h = opts.swings1h || { highs: [], lows: [] };
+
+  var spreadBuf = 2.5; // small buffer past structure for spread/wick
+  var swing = retestSwingExtreme(m5, dir, retestIdx);
+
+  var sl;
+  var slNote;
+
+  if (dir === "BUY") {
+    // Invalidation = below retest low and below broken resistance
+    var candidates = [];
+    if (swing != null) candidates.push(swing);
+    if (brokenLevel != null) candidates.push(brokenLevel);
+    if (!candidates.length) candidates.push(entry - 15);
+    sl = Math.min.apply(null, candidates) - spreadBuf;
+    // Never put SL above entry
+    if (sl >= entry) sl = entry - Math.max(10, Math.abs(entry - (brokenLevel || entry)) + spreadBuf);
+    slNote = "SL under retest/broken structure";
+  } else {
+    var cands = [];
+    if (swing != null) cands.push(swing);
+    if (brokenLevel != null) cands.push(brokenLevel);
+    if (!cands.length) cands.push(entry + 15);
+    sl = Math.max.apply(null, cands) + spreadBuf;
+    if (sl <= entry) sl = entry + Math.max(10, Math.abs((brokenLevel || entry) - entry) + spreadBuf);
+    slNote = "SL above retest/broken structure";
+  }
+
+  var targets = targetsInDirection(entry, dir, aoiLevels);
+
+  // Fallback targets from 1H swings if no AOI ahead
+  if (targets.length < 2) {
+    if (dir === "BUY") {
+      swings1h.highs.forEach(function (h) {
+        if (h.price > entry + 1) targets.push(h.price);
+      });
+      targets.sort(function (a, b) {
+        return a - b;
+      });
+    } else {
+      swings1h.lows.forEach(function (l) {
+        if (l.price < entry - 1) targets.push(l.price);
+      });
+      targets.sort(function (a, b) {
+        return b - a;
+      });
+    }
+  }
+
+  // Deduplicate close levels
+  var uniq = [];
+  targets.forEach(function (t) {
+    if (!uniq.length || Math.abs(t - uniq[uniq.length - 1]) > 3) uniq.push(t);
+  });
+  targets = uniq;
+
+  var partial;
+  var tp;
+  var tpNote;
+
+  if (targets.length >= 2) {
+    partial = targets[0];
+    tp = targets[1];
+    tpNote = "Partial @ first AOI, TP @ next AOI";
+  } else if (targets.length === 1) {
+    partial = targets[0];
+    // extension beyond first target ~ equal to risk
+    var risk = Math.abs(entry - sl);
+    tp = dir === "BUY" ? targets[0] + risk * 0.8 : targets[0] - risk * 0.8;
+    tpNote = "Partial @ AOI, TP extension past AOI";
+  } else {
+    // last resort: measured move from risk (still anchored to SL structure)
+    var r = Math.abs(entry - sl);
+    if (r < 8) r = 12;
+    partial = dir === "BUY" ? entry + r * 1.2 : entry - r * 1.2;
+    tp = dir === "BUY" ? entry + r * 2.2 : entry - r * 2.2;
+    tpNote = "No forward AOI — measured move from structure risk";
+  }
+
+  // Sanity: TP must be beyond partial in direction
+  if (dir === "BUY" && tp <= partial) tp = partial + Math.abs(entry - sl) * 0.5;
+  if (dir === "SELL" && tp >= partial) tp = partial - Math.abs(entry - sl) * 0.5;
+
+  return {
+    entry: rnd(entry),
+    sl: rnd(sl),
+    partial: rnd(partial),
+    tp: rnd(tp),
+    slNote: slNote,
+    tpNote: tpNote,
+    riskPts: rnd(Math.abs(entry - sl))
   };
 }
 
 module.exports = async function handler(req, res) {
-  cors(res);
-  if (req.method === "OPTIONS") return res.status(204).end();
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.setHeader("Cache-Control", "s-maxage=60, stale-while-revalidate=120");
+  if (req.method === "OPTIONS") return res.status(200).end();
+  if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
-  var windowActive = isPrimaryWindow();
-  var windowLabel = windowActive
-    ? "PRIMARY WINDOW (03:00 SAST) · breakout & retest active"
-    : "Outside primary 03:00 SAST window — scan still runs";
+  var keys = collectKeys();
+  if (!keys.length) {
+    return res.status(500).json({
+      ok: false,
+      error: "TWELVE_DATA_API_KEY required for Gold strategy OHLC"
+    });
+  }
 
   try {
-    var bags = await Promise.all([
-      fetchTf("H4").then(function (c) { return { tf: "H4", c: c }; }),
-      fetchTf("H1").then(function (c) { return { tf: "H1", c: c }; }),
-      fetchTf("M15").then(function (c) { return { tf: "M15", c: c }; }),
-      fetchTf("M5").then(function (c) { return { tf: "M5", c: c }; })
-    ]);
+    var h4 = await fetchSeriesAnyKey(keys, "4h", 40);
+    var h1 = await fetchSeriesAnyKey(keys, "1h", 50);
+    var m15 = await fetchSeriesAnyKey(keys, "15min", 40);
+    var m5 = await fetchSeriesAnyKey(keys, "5min", 40);
 
-    var byTf = {};
-    bags.forEach(function (b) {
-      byTf[b.tf] = b.c;
+    if (!h4.length || !h1.length) {
+      return res.status(502).json({ ok: false, error: "Insufficient OHLC data" });
+    }
+
+    var price = m5.length ? m5[m5.length - 1].c : h1[h1.length - 1].c;
+    var sw4 = swingPoints(h4, 2, 2);
+    var sw1 = swingPoints(h1, 2, 2);
+    var tol = 1.2;
+
+    var levels4 = clusterLevels(
+      sw4.highs
+        .map(function (x) {
+          return x.price;
+        })
+        .concat(
+          sw4.lows.map(function (x) {
+            return x.price;
+          })
+        ),
+      tol * 2
+    );
+    var levels1 = clusterLevels(
+      sw1.highs
+        .map(function (x) {
+          return x.price;
+        })
+        .concat(
+          sw1.lows.map(function (x) {
+            return x.price;
+          })
+        ),
+      tol
+    );
+
+    var merged = clusterLevels(levels4.concat(levels1), tol * 1.5);
+    var near = nearestLevels(price, merged, 8);
+    var aoiFlat = near.map(function (n) {
+      return n.level;
     });
+    var bias4 = structureBias(sw4);
+    var bias1 = structureBias(sw1);
 
-    var h4s = structure(byTf.H4);
-    var h1s = structure(byTf.H1);
-    var m15s = structure(byTf.M15);
-    var aoi = mergeAOI(h4s, h1s);
-    var a15 = atr(byTf.M15, 14) || atr(byTf.H1, 14) || 5;
-    var a5 = atr(byTf.M5, 14) || a15;
+    var setups = [];
+    for (var i = 0; i < Math.min(3, near.length); i++) {
+      var lv = near[i].level;
+      setups.push({
+        level: lv,
+        m15: detectBreakRetest(m15, lv, tol),
+        m5: detectBreakRetest(m5, lv, tol * 0.8)
+      });
+    }
 
-    var lastPx = byTf.M5[byTf.M5.length - 1].close;
+    var signal = null;
+    for (var s = 0; s < setups.length; s++) {
+      var st = setups[s];
+      var m5s = st.m5 && st.m5.state;
+      var m15s = st.m15 && st.m15.state;
+      if (m5s === "SELL_RETEST_HOLD" || m5s === "BUY_RETEST_HOLD") {
+        var dir = st.m5.dir;
+        var aligned =
+          dir === "SELL"
+            ? bias4 === "BEARISH" || bias1 === "BEARISH" || bias4 === "CHOCH_DOWN"
+            : bias4 === "BULLISH" || bias1 === "BULLISH" || bias4 === "CHOCH_UP";
 
-    // 15M breakout of AOI
-    var bo = detectBreakout(byTf.M15, aoi, a15);
-    // Also accept H1 BOS as breakout context
-    if (!bo && h1s.bos) {
-      bo = {
-        dir: h1s.bos.indexOf("BULL") >= 0 ? "BUY" : "SELL",
-        level: h1s.bos.indexOf("BULL") >= 0 ? h1s.swingHigh : h1s.swingLow,
-        type: h1s.bos,
-        quality: "H1_BOS"
+        var levels = buildStructureLevels({
+          dir: dir,
+          entry: price,
+          brokenLevel: st.level,
+          m5: m5,
+          retestIdx: st.m5.retestIdx,
+          aoiLevels: aoiFlat,
+          swings1h: sw1
+        });
+
+        signal = {
+          valid: true,
+          dir: dir,
+          phase: "5M_RETEST_HOLD",
+          level: st.level,
+          entry: levels.entry,
+          tp: levels.tp,
+          partial: levels.partial,
+          sl: levels.sl,
+          riskPts: levels.riskPts,
+          htfAligned: aligned,
+          score: aligned ? 78 : 62,
+          reason:
+            dir +
+            " retest hold @ " +
+            st.level.toFixed(2) +
+            ". " +
+            levels.slNote +
+            ". " +
+            levels.tpNote +
+            ". 4H " +
+            bias4 +
+            " / 1H " +
+            bias1 +
+            (m15s ? ". 15M " + m15s : "")
+        };
+        break;
+      }
+      if (
+        !signal &&
+        (m15s === "BROKEN_SUPPORT_WAIT_RETEST" ||
+          m15s === "BROKEN_RESISTANCE_WAIT_RETEST" ||
+          m5s === "BROKEN_SUPPORT_WAIT_RETEST" ||
+          m5s === "BROKEN_RESISTANCE_WAIT_RETEST")
+      ) {
+        signal = {
+          valid: false,
+          dir: (st.m5 && st.m5.dir) || (st.m15 && st.m15.dir) || null,
+          phase: "WAIT_RETEST",
+          level: st.level,
+          score: 45,
+          reason: "Break of " + st.level.toFixed(2) + " — wait 5M retest hold before levels lock"
+        };
+      }
+    }
+
+    if (!signal) {
+      signal = {
+        valid: false,
+        dir: null,
+        phase: "SCAN",
+        score: 30,
+        reason: "No breakout+retest at priority AOI. Watching structure."
       };
     }
 
-    var phase = "SCAN";
-    var dir = "WATCH";
-    var valid = false;
-    var score = 35;
-    var reasonParts = [];
-    var retest = { ok: false, quality: "NONE" };
-
-    reasonParts.push("4H " + h4s.pattern + (h4s.bos ? " · " + h4s.bos : ""));
-    reasonParts.push("1H " + h1s.pattern + (h1s.bos ? " · " + h1s.bos : "") + (h1s.choch ? " · " + h1s.choch : ""));
-
-    if (bo) {
-      phase = "BREAKOUT_15M";
-      dir = bo.dir;
-      score += 20;
-      reasonParts.push("15M " + bo.type + " @ " + Number(bo.level).toFixed(2));
-
-      // HTF alignment bonus
-      if (h4s.bias === dir || h4s.bias === "NEUTRAL") score += 10;
-      else score -= 8;
-      if (h1s.bias === dir) score += 12;
-      else if (h1s.choch && ((dir === "BUY" && h1s.choch.indexOf("BULL") >= 0) || (dir === "SELL" && h1s.choch.indexOf("BEAR") >= 0)))
-        score += 8;
-
-      retest = detectRetest(byTf.M5, dir, bo.level, a5);
-      if (retest.ok) {
-        phase = "RETEST_5M";
-        score += 22;
-        reasonParts.push("5M " + retest.quality + " of " + Number(bo.level).toFixed(2));
-        valid = score >= 62 && (h4s.bias === dir || h1s.bias === dir || h1s.bos);
-        if (valid) phase = "ENTRY";
-      } else {
-        reasonParts.push("Waiting 5M retest of " + Number(bo.level).toFixed(2) + " (" + retest.quality + ")");
-        phase = "WAIT_RETEST";
-      }
-    } else {
-      // Approach AOI
-      var nearest = null;
-      var nearestDist = Infinity;
-      aoi.forEach(function (lv) {
-        var d = Math.abs(lastPx - lv.level);
-        if (d < nearestDist) {
-          nearestDist = d;
-          nearest = lv;
-        }
-      });
-      if (nearest && nearestDist <= a15 * 1.2) {
-        phase = "AT_AOI";
-        score += 8;
-        reasonParts.push("Price near " + nearest.type + " " + nearest.level + " — waiting breakout");
-      } else {
-        phase = "MAP_LEVELS";
-        reasonParts.push("No 15M breakout of AOI yet — mapping 4H/1H levels");
-      }
-      dir = h1s.bias !== "NEUTRAL" ? h1s.bias : h4s.bias !== "NEUTRAL" ? h4s.bias : "WATCH";
-    }
-
-    score = Math.max(0, Math.min(100, Math.round(score)));
-
-    var levels = null;
-    if (bo && (retest.ok || phase === "WAIT_RETEST")) {
-      levels = buildLevels(bo.dir, lastPx, a5, bo.level);
-    }
-
-    // Only mark valid entry when retest confirmed
-    if (valid && levels) {
-      // ok
-    } else {
-      valid = false;
-    }
-
-    var signal = {
-      valid: valid,
-      dir: valid ? bo.dir : dir === "BUY" || dir === "SELL" ? dir : "WATCH",
-      phase: phase,
-      entry: levels ? levels.entry : null,
-      sl: levels ? levels.sl : null,
-      tp: levels ? levels.tp : null,
-      tp2: levels ? levels.tp2 : null,
-      partial: levels ? levels.partial : null,
-      rr: levels ? levels.rr : null,
-      score: score,
-      reason: reasonParts.join(" · "),
-      brokenLevel: bo ? Number(bo.level.toFixed(2)) : null,
-      retest: retest.quality
-    };
-
     return res.status(200).json({
       ok: true,
-      strategy: "03:00 SAST · 4H→1H→15M→5M Breakout & Retest",
+      strategy: "Gold PA + Breakout & Retest (structure SL/TP)",
       market: "XAUUSD",
-      price: Number(lastPx.toFixed(2)),
-      source: "coinbase:PAXG-USD",
       at: new Date().toISOString(),
-      window: {
-        active: windowActive,
-        label: windowLabel
-      },
+      price: price,
+      window: primaryWindowStatus(),
       htf: {
-        bias4h: h4s.bias,
-        pattern4h: h4s.pattern,
-        bos4h: h4s.bos,
-        bias1h: h1s.bias,
-        pattern1h: h1s.pattern,
-        bos1h: h1s.bos,
-        choch1h: h1s.choch,
-        areasOfInterest: aoi.map(function (x) {
-          return { level: x.level, type: x.type };
+        bias4h: bias4,
+        bias1h: bias1,
+        swings4h: { highs: sw4.highs.slice(-4), lows: sw4.lows.slice(-4) },
+        swings1h: { highs: sw1.highs.slice(-4), lows: sw1.lows.slice(-4) },
+        areasOfInterest: near.map(function (n) {
+          return {
+            level: Math.round(n.level * 100) / 100,
+            dist: Math.round(n.dist * 100) / 100
+          };
         })
       },
-      mtf: {
-        m15: { bias: m15s.bias, pattern: m15s.pattern, bos: m15s.bos },
-        breakout: bo,
-        retest: retest
-      },
+      setups: setups.map(function (x) {
+        return {
+          level: Math.round(x.level * 100) / 100,
+          m15: x.m15 && x.m15.state,
+          m5: x.m5 && x.m5.state,
+          dir: (x.m5 && x.m5.dir) || (x.m15 && x.m15.dir) || null
+        };
+      }),
       signal: signal
     });
-  } catch (e) {
-    return res.status(502).json({
-      ok: false,
-      error: e.message || "gold strategy failed",
-      window: { active: windowActive, label: windowLabel }
-    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
   }
 };
