@@ -1,5 +1,8 @@
 /**
- * Live quotes — Coinbase-first for gold/BTC (public, no key), Yahoo for indices
+ * Live quotes
+ * - BTC: Coinbase first (matches well)
+ * - Gold XAUUSD: Yahoo GC=F first (closer to broker/MT5), PAXG only as fallback
+ * - Indices: Yahoo
  */
 const SYMBOLS = ["XAUUSD", "NAS100", "GER30", "BTCUSD", "US30"];
 
@@ -19,8 +22,8 @@ const TWELVE_MAP = {
   GER30: "GDAXI"
 };
 
+// Coinbase only for BTC by default; gold uses Yahoo so it tracks MT5/broker XAUUSD
 const COINBASE_SPOT = {
-  XAUUSD: "PAXG-USD",
   BTCUSD: "BTC-USD"
 };
 
@@ -174,7 +177,7 @@ async function fetchCoinbaseLive(ourSymbol, coinbasePair) {
     source: "coinbase",
     age_ms: 0,
     status: "LIVE",
-    proxy: ourSymbol === "XAUUSD",
+    proxy: false,
     ts: Date.now()
   };
 }
@@ -247,7 +250,7 @@ module.exports = async function handler(req, res) {
 
     await Promise.all(
       SYMBOLS.map(async function (sym) {
-        // Coinbase FIRST for gold + btc (public, no API key)
+        // BTC: Coinbase first
         if (COINBASE_SPOT[sym]) {
           try {
             quotes[sym] = await fetchCoinbaseLive(sym, COINBASE_SPOT[sym]);
@@ -256,14 +259,24 @@ module.exports = async function handler(req, res) {
           } catch (eC) {}
         }
 
-        // Yahoo for indices (and fallback for gold/btc)
+        // Gold + indices: Yahoo first (GC=F tracks broker XAUUSD much closer than PAXG)
         try {
           quotes[sym] = await fetchYahoo(sym, YAHOO_MAP[sym]);
           if (sourcesUsed.indexOf("yahoo") === -1) sourcesUsed.push("yahoo");
           return;
         } catch (eY) {}
 
-        // Twelve as last resort if keys exist on Vercel
+        // Gold fallback: Coinbase PAXG if Yahoo fails
+        if (sym === "XAUUSD") {
+          try {
+            quotes[sym] = await fetchCoinbaseLive(sym, "PAXG-USD");
+            quotes[sym].proxy = true;
+            if (sourcesUsed.indexOf("coinbase") === -1) sourcesUsed.push("coinbase");
+            return;
+          } catch (eP) {}
+        }
+
+        // Twelve last resort
         if (TWELVE_MAP[sym] && keys.length) {
           try {
             quotes[sym] = await fetchTwelveWithKeys(keys, sym, TWELVE_MAP[sym]);
