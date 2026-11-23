@@ -215,7 +215,7 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
     feed: tdSym,
     source: "twelvedata",
     age_ms: 0,
-    status:: "LIVE",
+    status: "LIVE",
     ts: Date.now()
   };
 }
