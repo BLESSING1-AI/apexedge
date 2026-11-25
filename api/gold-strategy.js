@@ -1,7 +1,11 @@
 /**
  * ApexEdge Gold robot — 4H→1H→15M→5M breakout + retest
- * SL / TP / Partial from STRUCTURE only (not fixed pip widths)
+ * OHLC: Yahoo GC=F first (no key), Twelve fallback
+ * SL / TP / Partial from STRUCTURE only
  */
+const UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
 function collectKeys() {
   var keys = [];
   ["TWELVE_DATA_API_KEY", "TWELVEDATA_API_KEY", "TWELVE_DATA_API_KEY_2", "TWELVE_DATA_API_KEY_3"].forEach(function (n) {
@@ -11,7 +15,68 @@ function collectKeys() {
   return keys;
 }
 
-async function fetchSeries(key, interval, outputsize) {
+function aggregateBars(bars, targetSec) {
+  if (!bars || !bars.length) return [];
+  var out = [];
+  var bucket = null;
+  var bucketStart = 0;
+  for (var i = 0; i < bars.length; i++) {
+    var b = bars[i];
+    var start = Math.floor(b.time / targetSec) * targetSec;
+    if (!bucket || start !== bucketStart) {
+      if (bucket) out.push(bucket);
+      bucketStart = start;
+      bucket = { t: new Date(start * 1000).toISOString().slice(0, 19).replace("T", " "), o: b.o, h: b.h, l: b.l, c: b.c, time: start };
+    } else {
+      bucket.h = Math.max(bucket.h, b.h);
+      bucket.l = Math.min(bucket.l, b.l);
+      bucket.c = b.c;
+    }
+  }
+  if (bucket) out.push(bucket);
+  return out;
+}
+
+async function yahooCandles(tf) {
+  var map = { H4: "60m", H1: "60m", M15: "15m", M5: "5m" };
+  var range = { H4: "3mo", H1: "1mo", M15: "5d", M5: "5d" };
+  var url =
+    "https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=" +
+    (map[tf] || "15m") +
+    "&range=" +
+    (range[tf] || "5d") +
+    "&includePrePost=false";
+  var r = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: "application/json", "Accept-Language": "en-US,en;q=0.9" }
+  });
+  if (!r.ok) throw new Error("Yahoo OHLC HTTP " + r.status);
+  var data = await r.json();
+  var result = data.chart && data.chart.result && data.chart.result[0];
+  if (!result) throw new Error("no yahoo chart");
+  var ts = result.timestamp || [];
+  var q = (result.indicators && result.indicators.quote && result.indicators.quote[0]) || {};
+  var opens = q.open || [];
+  var highs = q.high || [];
+  var lows = q.low || [];
+  var closes = q.close || [];
+  var bars = [];
+  for (var i = 0; i < ts.length; i++) {
+    if (closes[i] == null || opens[i] == null) continue;
+    bars.push({
+      time: ts[i],
+      t: new Date(ts[i] * 1000).toISOString().slice(0, 19).replace("T", " "),
+      o: opens[i],
+      h: highs[i] != null ? highs[i] : Math.max(opens[i], closes[i]),
+      l: lows[i] != null ? lows[i] : Math.min(opens[i], closes[i]),
+      c: closes[i]
+    });
+  }
+  if (tf === "H4" && bars.length) bars = aggregateBars(bars, 14400);
+  if (!bars.length) throw new Error("yahoo empty");
+  return bars;
+}
+
+async function fetchSeriesTwelve(key, interval, outputsize) {
   var url =
     "https://api.twelvedata.com/time_series?symbol=" +
     encodeURIComponent("XAU/USD") +
@@ -23,9 +88,7 @@ async function fetchSeries(key, interval, outputsize) {
     encodeURIComponent(key);
   var r = await fetch(url, { headers: { Accept: "application/json" } });
   var data = await r.json();
-  if (data.status === "error" || data.code) {
-    throw new Error(data.message || "Twelve time_series error");
-  }
+  if (data.status === "error" || data.code) throw new Error(data.message || "Twelve time_series error");
   var values = (data.values || []).slice().reverse();
   return values.map(function (v) {
     return {
@@ -42,12 +105,23 @@ async function fetchSeriesAnyKey(keys, interval, outputsize) {
   var last = "no key";
   for (var i = 0; i < keys.length; i++) {
     try {
-      return await fetchSeries(keys[i], interval, outputsize);
+      return await fetchSeriesTwelve(keys[i], interval, outputsize);
     } catch (e) {
       last = e.message;
     }
   }
   throw new Error(last);
+}
+
+async function loadTf(tf, keys) {
+  try {
+    return await yahooCandles(tf);
+  } catch (eY) {
+    var map = { H4: "4h", H1: "1h", M15: "15min", M5: "5min" };
+    var out = { H4: 40, H1: 50, M15: 40, M5: 40 };
+    if (!keys.length) throw eY;
+    return await fetchSeriesAnyKey(keys, map[tf] || "15min", out[tf] || 40);
+  }
 }
 
 function swingPoints(bars, left, right) {
@@ -198,7 +272,6 @@ function rnd(x) {
   return Math.round(x * 100) / 100;
 }
 
-/** Recent swing extreme on 5M around retest (price action invalidation) */
 function retestSwingExtreme(m5, dir, retestIdx) {
   if (!m5 || !m5.length) return null;
   var from = Math.max(0, (retestIdx != null ? retestIdx : m5.length - 6) - 2);
@@ -213,7 +286,6 @@ function retestSwingExtreme(m5, dir, retestIdx) {
   return isFinite(hi) ? hi : null;
 }
 
-/** AOIs in trade direction sorted by distance from entry */
 function targetsInDirection(entry, dir, aoiLevels) {
   var list = (aoiLevels || []).filter(function (lv) {
     if (dir === "BUY") return lv > entry + 1;
@@ -225,15 +297,6 @@ function targetsInDirection(entry, dir, aoiLevels) {
   return list;
 }
 
-/**
- * Structure-based Entry / SL / Partial / TP
- *
- * BUY:
- *   SL  = under retest swing low OR under broken level (whichever is safer invalidation)
- *   Partial = first HTF AOI above
- *   TP  = second HTF AOI above (or next 1H swing high)
- * SELL: mirror
- */
 function buildStructureLevels(opts) {
   var dir = opts.dir;
   var entry = opts.entry;
@@ -243,20 +306,18 @@ function buildStructureLevels(opts) {
   var aoiLevels = opts.aoiLevels || [];
   var swings1h = opts.swings1h || { highs: [], lows: [] };
 
-  var spreadBuf = 2.5; // small buffer past structure for spread/wick
+  var spreadBuf = 2.5;
   var swing = retestSwingExtreme(m5, dir, retestIdx);
 
   var sl;
   var slNote;
 
   if (dir === "BUY") {
-    // Invalidation = below retest low and below broken resistance
     var candidates = [];
     if (swing != null) candidates.push(swing);
     if (brokenLevel != null) candidates.push(brokenLevel);
     if (!candidates.length) candidates.push(entry - 15);
     sl = Math.min.apply(null, candidates) - spreadBuf;
-    // Never put SL above entry
     if (sl >= entry) sl = entry - Math.max(10, Math.abs(entry - (brokenLevel || entry)) + spreadBuf);
     slNote = "SL under retest/broken structure";
   } else {
@@ -271,7 +332,6 @@ function buildStructureLevels(opts) {
 
   var targets = targetsInDirection(entry, dir, aoiLevels);
 
-  // Fallback targets from 1H swings if no AOI ahead
   if (targets.length < 2) {
     if (dir === "BUY") {
       swings1h.highs.forEach(function (h) {
@@ -290,7 +350,6 @@ function buildStructureLevels(opts) {
     }
   }
 
-  // Deduplicate close levels
   var uniq = [];
   targets.forEach(function (t) {
     if (!uniq.length || Math.abs(t - uniq[uniq.length - 1]) > 3) uniq.push(t);
@@ -307,12 +366,10 @@ function buildStructureLevels(opts) {
     tpNote = "Partial @ first AOI, TP @ next AOI";
   } else if (targets.length === 1) {
     partial = targets[0];
-    // extension beyond first target ~ equal to risk
     var risk = Math.abs(entry - sl);
     tp = dir === "BUY" ? targets[0] + risk * 0.8 : targets[0] - risk * 0.8;
     tpNote = "Partial @ AOI, TP extension past AOI";
   } else {
-    // last resort: measured move from risk (still anchored to SL structure)
     var r = Math.abs(entry - sl);
     if (r < 8) r = 12;
     partial = dir === "BUY" ? entry + r * 1.2 : entry - r * 1.2;
@@ -320,7 +377,6 @@ function buildStructureLevels(opts) {
     tpNote = "No forward AOI — measured move from structure risk";
   }
 
-  // Sanity: TP must be beyond partial in direction
   if (dir === "BUY" && tp <= partial) tp = partial + Math.abs(entry - sl) * 0.5;
   if (dir === "SELL" && tp >= partial) tp = partial - Math.abs(entry - sl) * 0.5;
 
@@ -338,23 +394,17 @@ function buildStructureLevels(opts) {
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Cache-Control", "s-maxage=60, stale-while-revalidate=120");
+  res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=60");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
   var keys = collectKeys();
-  if (!keys.length) {
-    return res.status(500).json({
-      ok: false,
-      error: "TWELVE_DATA_API_KEY required for Gold strategy OHLC"
-    });
-  }
 
   try {
-    var h4 = await fetchSeriesAnyKey(keys, "4h", 40);
-    var h1 = await fetchSeriesAnyKey(keys, "1h", 50);
-    var m15 = await fetchSeriesAnyKey(keys, "15min", 40);
-    var m5 = await fetchSeriesAnyKey(keys, "5min", 40);
+    var h4 = await loadTf("H4", keys);
+    var h1 = await loadTf("H1", keys);
+    var m15 = await loadTf("M15", keys);
+    var m5 = await loadTf("M5", keys);
 
     if (!h4.length || !h1.length) {
       return res.status(502).json({ ok: false, error: "Insufficient OHLC data" });
@@ -490,6 +540,7 @@ module.exports = async function handler(req, res) {
       ok: true,
       strategy: "Gold PA + Breakout & Retest (structure SL/TP)",
       market: "XAUUSD",
+      source: "yahoo-first",
       at: new Date().toISOString(),
       price: price,
       window: primaryWindowStatus(),
