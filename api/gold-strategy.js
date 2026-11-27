@@ -1,7 +1,7 @@
 /**
  * ApexEdge Gold robot — 4H→1H→15M→5M breakout + retest
  * OHLC: Yahoo GC=F first (no key), Twelve fallback
- * SL / TP / Partial from STRUCTURE only
+ * SL / TP / Partial from STRUCTURE with max risk + min R:R guards
  */
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
@@ -272,13 +272,32 @@ function rnd(x) {
   return Math.round(x * 100) / 100;
 }
 
+function atr(bars, period) {
+  period = period || 14;
+  if (!bars || bars.length < period + 1) return null;
+  var sum = 0;
+  for (var i = bars.length - period; i < bars.length; i++) {
+    var prev = bars[i - 1].c;
+    var tr = Math.max(bars[i].h - bars[i].l, Math.abs(bars[i].h - prev), Math.abs(bars[i].l - prev));
+    sum += tr;
+  }
+  return sum / period;
+}
+
+/** Recent swing only — never scan whole history */
 function retestSwingExtreme(m5, dir, retestIdx) {
   if (!m5 || !m5.length) return null;
-  var from = Math.max(0, (retestIdx != null ? retestIdx : m5.length - 6) - 2);
-  var to = m5.length;
+  var end = m5.length;
+  var start;
+  if (retestIdx != null && retestIdx >= 0) {
+    start = Math.max(0, retestIdx - 2);
+    end = Math.min(m5.length, retestIdx + 8);
+  } else {
+    start = Math.max(0, m5.length - 12);
+  }
   var lo = Infinity;
   var hi = -Infinity;
-  for (var i = from; i < to; i++) {
+  for (var i = start; i < end; i++) {
     if (m5[i].l < lo) lo = m5[i].l;
     if (m5[i].h > hi) hi = m5[i].h;
   }
@@ -305,29 +324,60 @@ function buildStructureLevels(opts) {
   var retestIdx = opts.retestIdx;
   var aoiLevels = opts.aoiLevels || [];
   var swings1h = opts.swings1h || { highs: [], lows: [] };
+  var atrM15 = opts.atrM15;
 
-  var spreadBuf = 2.5;
+  var spreadBuf = 1.5;
   var swing = retestSwingExtreme(m5, dir, retestIdx);
+
+  var atrVal = atrM15 && isFinite(atrM15) ? atrM15 : 12;
+  var maxRisk = Math.min(28, Math.max(12, atrVal * 1.2));
+  var minRisk = 6;
 
   var sl;
   var slNote;
 
   if (dir === "BUY") {
     var candidates = [];
-    if (swing != null) candidates.push(swing);
-    if (brokenLevel != null) candidates.push(brokenLevel);
-    if (!candidates.length) candidates.push(entry - 15);
-    sl = Math.min.apply(null, candidates) - spreadBuf;
-    if (sl >= entry) sl = entry - Math.max(10, Math.abs(entry - (brokenLevel || entry)) + spreadBuf);
-    slNote = "SL under retest/broken structure";
+    if (swing != null && entry - swing <= maxRisk * 1.5) candidates.push(swing);
+    if (brokenLevel != null && entry - brokenLevel <= maxRisk * 1.5 && brokenLevel < entry) {
+      candidates.push(brokenLevel);
+    }
+    if (candidates.length) {
+      sl = Math.min.apply(null, candidates) - spreadBuf;
+      slNote = "SL under recent retest/broken structure";
+    } else {
+      sl = entry - Math.min(maxRisk, Math.max(minRisk, atrVal));
+      slNote = "SL capped (structure too far)";
+    }
+    if (entry - sl > maxRisk) {
+      sl = entry - maxRisk;
+      slNote = "SL risk-capped @ " + rnd(maxRisk) + " pts";
+    }
+    if (sl >= entry) sl = entry - minRisk;
   } else {
     var cands = [];
-    if (swing != null) cands.push(swing);
-    if (brokenLevel != null) cands.push(brokenLevel);
-    if (!cands.length) cands.push(entry + 15);
-    sl = Math.max.apply(null, cands) + spreadBuf;
-    if (sl <= entry) sl = entry + Math.max(10, Math.abs((brokenLevel || entry) - entry) + spreadBuf);
-    slNote = "SL above retest/broken structure";
+    if (swing != null && swing - entry <= maxRisk * 1.5) cands.push(swing);
+    if (brokenLevel != null && brokenLevel - entry <= maxRisk * 1.5 && brokenLevel > entry) {
+      cands.push(brokenLevel);
+    }
+    if (cands.length) {
+      sl = Math.max.apply(null, cands) + spreadBuf;
+      slNote = "SL above recent retest/broken structure";
+    } else {
+      sl = entry + Math.min(maxRisk, Math.max(minRisk, atrVal));
+      slNote = "SL capped (structure too far)";
+    }
+    if (sl - entry > maxRisk) {
+      sl = entry + maxRisk;
+      slNote = "SL risk-capped @ " + rnd(maxRisk) + " pts";
+    }
+    if (sl <= entry) sl = entry + minRisk;
+  }
+
+  var risk = Math.abs(entry - sl);
+  if (risk < minRisk) {
+    risk = minRisk;
+    sl = dir === "BUY" ? entry - minRisk : entry + minRisk;
   }
 
   var targets = targetsInDirection(entry, dir, aoiLevels);
@@ -359,6 +409,7 @@ function buildStructureLevels(opts) {
   var partial;
   var tp;
   var tpNote;
+  var minReward = risk * 1.5;
 
   if (targets.length >= 2) {
     partial = targets[0];
@@ -366,19 +417,34 @@ function buildStructureLevels(opts) {
     tpNote = "Partial @ first AOI, TP @ next AOI";
   } else if (targets.length === 1) {
     partial = targets[0];
-    var risk = Math.abs(entry - sl);
-    tp = dir === "BUY" ? targets[0] + risk * 0.8 : targets[0] - risk * 0.8;
-    tpNote = "Partial @ AOI, TP extension past AOI";
+    tp = dir === "BUY" ? Math.max(targets[0] + risk * 0.5, entry + minReward) : Math.min(targets[0] - risk * 0.5, entry - minReward);
+    tpNote = "Partial @ AOI, TP extended for min R:R";
   } else {
-    var r = Math.abs(entry - sl);
-    if (r < 8) r = 12;
-    partial = dir === "BUY" ? entry + r * 1.2 : entry - r * 1.2;
-    tp = dir === "BUY" ? entry + r * 2.2 : entry - r * 2.2;
-    tpNote = "No forward AOI — measured move from structure risk";
+    partial = dir === "BUY" ? entry + risk * 1.0 : entry - risk * 1.0;
+    tp = dir === "BUY" ? entry + risk * 2.0 : entry - risk * 2.0;
+    tpNote = "Measured move (no forward AOI)";
   }
 
-  if (dir === "BUY" && tp <= partial) tp = partial + Math.abs(entry - sl) * 0.5;
-  if (dir === "SELL" && tp >= partial) tp = partial - Math.abs(entry - sl) * 0.5;
+  if (dir === "BUY") {
+    if (partial <= entry) partial = entry + risk * 1.0;
+    if (tp <= partial) tp = partial + risk * 0.5;
+    if (tp - entry < minReward) {
+      tp = entry + minReward;
+      if (partial >= tp) partial = entry + risk * 1.0;
+      tpNote = (tpNote || "") + " · TP lifted to ≥1.5R";
+    }
+  } else {
+    if (partial >= entry) partial = entry - risk * 1.0;
+    if (tp >= partial) tp = partial - risk * 0.5;
+    if (entry - tp < minReward) {
+      tp = entry - minReward;
+      if (partial <= tp) partial = entry - risk * 1.0;
+      tpNote = (tpNote || "") + " · TP lifted to ≥1.5R";
+    }
+  }
+
+  var reward = Math.abs(tp - entry);
+  var rr = risk > 0 ? reward / risk : 0;
 
   return {
     entry: rnd(entry),
@@ -387,14 +453,16 @@ function buildStructureLevels(opts) {
     tp: rnd(tp),
     slNote: slNote,
     tpNote: tpNote,
-    riskPts: rnd(Math.abs(entry - sl))
+    riskPts: rnd(risk),
+    rewardPts: rnd(reward),
+    rr: rnd(rr)
   };
 }
 
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=60");
+  res.setHeader("Cache-Control", "s-maxage=20, stale-while-revalidate=40");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "GET only" });
 
@@ -414,6 +482,7 @@ module.exports = async function handler(req, res) {
     var sw4 = swingPoints(h4, 2, 2);
     var sw1 = swingPoints(h1, 2, 2);
     var tol = 1.2;
+    var atrM15 = atr(m15, 14);
 
     var levels4 = clusterLevels(
       sw4.highs
@@ -477,8 +546,21 @@ module.exports = async function handler(req, res) {
           m5: m5,
           retestIdx: st.m5.retestIdx,
           aoiLevels: aoiFlat,
-          swings1h: sw1
+          swings1h: sw1,
+          atrM15: atrM15
         });
+
+        if (levels.rr < 1.2) {
+          signal = {
+            valid: false,
+            dir: dir,
+            phase: "RR_FILTER",
+            level: st.level,
+            score: 40,
+            reason: "Structure R:R " + levels.rr + " below 1.2 after risk cap — skip"
+          };
+          break;
+        }
 
         signal = {
           valid: true,
@@ -490,6 +572,8 @@ module.exports = async function handler(req, res) {
           partial: levels.partial,
           sl: levels.sl,
           riskPts: levels.riskPts,
+          rewardPts: levels.rewardPts,
+          rr: levels.rr,
           htfAligned: aligned,
           score: aligned ? 78 : 62,
           reason:
@@ -500,6 +584,8 @@ module.exports = async function handler(req, res) {
             levels.slNote +
             ". " +
             levels.tpNote +
+            ". R:R " +
+            levels.rr +
             ". 4H " +
             bias4 +
             " / 1H " +
@@ -538,11 +624,12 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({
       ok: true,
-      strategy: "Gold PA + Breakout & Retest (structure SL/TP)",
+      strategy: "Gold PA + Breakout & Retest (structure SL/TP + risk cap)",
       market: "XAUUSD",
       source: "yahoo-first",
       at: new Date().toISOString(),
       price: price,
+      atrM15: atrM15 != null ? rnd(atrM15) : null,
       window: primaryWindowStatus(),
       htf: {
         bias4h: bias4,
