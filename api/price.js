@@ -1,12 +1,13 @@
 /**
- * Live quotes — Yahoo-first for all symbols (closer to broker/MT5)
- * Coinbase only as fallback for BTC / gold
+ * Live quotes
+ * Gold: SPOT first (gold-api / Coinbase XAU) — NOT GC=F futures (was ~20–30 pts off MT5)
+ * Others: Yahoo first
  */
 const SYMBOLS = ["XAUUSD", "NAS100", "GER30", "BTCUSD", "US30"];
 
 const YAHOO_MAP = {
   XAUUSD: "GC=F",
-  NAS100: "NQ=F",
+n  NAS100: "NQ=F",
   US30: "YM=F",
   GER30: "^GDAXI",
   BTCUSD: "BTC-USD"
@@ -21,7 +22,7 @@ const TWELVE_MAP = {
 };
 
 const COINBASE_SPOT = {
-  XAUUSD: "PAXG-USD",
+  XAUUSD: "XAU-USD",
   BTCUSD: "BTC-USD"
 };
 
@@ -126,6 +127,31 @@ async function fetchYahoo(our, ySym) {
   };
 }
 
+async function fetchGoldApiSpot() {
+  var r = await fetch("https://api.gold-api.com/price/XAU", {
+    headers: { Accept: "application/json", "User-Agent": UA }
+  });
+  if (!r.ok) throw new Error("gold-api HTTP " + r.status);
+  var data = await r.json();
+  var price = parseFloat(data.price);
+  if (!plausible("XAUUSD", price)) throw new Error("gold-api price out of range");
+  return {
+    ok: true,
+    price: Number(price),
+    prevClose: null,
+    change: null,
+    pct: null,
+    bias: "NEUTRAL",
+    high: null,
+    low: null,
+    feed: "XAU",
+    source: "gold-api",
+    age_ms: 0,
+    status: "LIVE",
+    ts: Date.now()
+  };
+}
+
 async function fetchCoinbaseLive(ourSymbol, coinbasePair) {
   var spotUrl =
     "https://api.coinbase.com/v2/prices/" + encodeURIComponent(coinbasePair) + "/spot";
@@ -175,7 +201,6 @@ async function fetchCoinbaseLive(ourSymbol, coinbasePair) {
     source: "coinbase",
     age_ms: 0,
     status: "LIVE",
-    proxy: ourSymbol === "XAUUSD",
     ts: Date.now()
   };
 }
@@ -233,6 +258,36 @@ async function fetchTwelveWithKeys(keys, our, tdSym) {
   throw new Error(lastErr);
 }
 
+async function fetchGoldSpot(keys) {
+  try {
+    var g = await fetchGoldApiSpot();
+    try {
+      var y = await fetchYahoo("XAUUSD", "GC=F");
+      if (y.pct != null) {
+        g.pct = y.pct;
+        g.change = y.change;
+        g.prevClose = y.prevClose != null ? y.prevClose - (y.price - g.price) : null;
+        g.bias = biasFromPct(y.pct);
+        g.high = y.high;
+        g.low = y.low;
+      }
+    } catch (e) {}
+    return g;
+  } catch (e1) {}
+
+  try {
+    return await fetchCoinbaseLive("XAUUSD", "XAU-USD");
+  } catch (e2) {}
+
+  if (keys.length) {
+    try {
+      return await fetchTwelveWithKeys(keys, "XAUUSD", "XAU/USD");
+    } catch (e3) {}
+  }
+
+  return await fetchYahoo("XAUUSD", "GC=F");
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
@@ -248,14 +303,23 @@ module.exports = async function handler(req, res) {
 
     await Promise.all(
       SYMBOLS.map(async function (sym) {
-        // Yahoo FIRST for all
+        if (sym === "XAUUSD") {
+          try {
+            quotes[sym] = await fetchGoldSpot(keys);
+            if (sourcesUsed.indexOf(quotes[sym].source) === -1) sourcesUsed.push(quotes[sym].source);
+            return;
+          } catch (eG) {
+            quotes[sym] = { ok: false, error: eG.message || "gold fetch failed", source: "none" };
+            return;
+          }
+        }
+
         try {
           quotes[sym] = await fetchYahoo(sym, YAHOO_MAP[sym]);
           if (sourcesUsed.indexOf("yahoo") === -1) sourcesUsed.push("yahoo");
           return;
         } catch (eY) {}
 
-        // Coinbase fallback for gold / BTC
         if (COINBASE_SPOT[sym]) {
           try {
             quotes[sym] = await fetchCoinbaseLive(sym, COINBASE_SPOT[sym]);
@@ -264,7 +328,6 @@ module.exports = async function handler(req, res) {
           } catch (eC) {}
         }
 
-        // Twelve last resort
         if (TWELVE_MAP[sym] && keys.length) {
           try {
             quotes[sym] = await fetchTwelveWithKeys(keys, sym, TWELVE_MAP[sym]);
