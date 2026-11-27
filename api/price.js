@@ -1,13 +1,13 @@
 /**
  * Live quotes
- * Gold: SPOT first (gold-api / Coinbase XAU) — NOT GC=F futures (was ~20–30 pts off MT5)
+ * Gold: SPOT first (gold-api / Coinbase XAU) — NOT GC=F futures
  * Others: Yahoo first
  */
 const SYMBOLS = ["XAUUSD", "NAS100", "GER30", "BTCUSD", "US30"];
 
 const YAHOO_MAP = {
   XAUUSD: "GC=F",
-n  NAS100: "NQ=F",
+  NAS100: "NQ=F",
   US30: "YM=F",
   GER30: "^GDAXI",
   BTCUSD: "BTC-USD"
@@ -50,13 +50,7 @@ function plausible(sym, price) {
 
 function collectTwelveKeys() {
   var keys = [];
-  var fixed = [
-    "TWELVE_DATA_API_KEY",
-    "TWELVE_DATA_API_KEY_",
-    "TWELVEDATA_API_KEY",
-    "TWELVE_DATA_API_KEY_2",
-    "TWELVE_DATA_API_KEY_3"
-  ];
+  var fixed = ["TWELVE_DATA_API_KEY", "TWELVE_DATA_API_KEY_", "TWELVEDATA_API_KEY", "TWELVE_DATA_API_KEY_2", "TWELVE_DATA_API_KEY_3"];
   for (var i = 0; i < fixed.length; i++) {
     var v = (process.env[fixed[i]] || "").trim();
     if (v && keys.indexOf(v) === -1) keys.push(v);
@@ -77,11 +71,7 @@ async function fetchYahoo(our, ySym) {
     encodeURIComponent(ySym) +
     "?interval=1m&range=1d&includePrePost=true";
   var r = await fetch(url, {
-    headers: {
-      "User-Agent": UA,
-      Accept: "application/json",
-      "Accept-Language": "en-US,en;q=0.9"
-    }
+    headers: { "User-Agent": UA, Accept: "application/json", "Accept-Language": "en-US,en;q=0.9" }
   });
   if (!r.ok) throw new Error("Yahoo HTTP " + r.status);
   var data = await r.json();
@@ -89,11 +79,8 @@ async function fetchYahoo(our, ySym) {
   if (!result) throw new Error("no chart result");
   var meta = result.meta || {};
   var quotes = (result.indicators && result.indicators.quote && result.indicators.quote[0]) || {};
-  var closes = (quotes.close || []).filter(function (c) {
-    return c != null;
-  });
-  var price =
-    meta.regularMarketPrice != null ? meta.regularMarketPrice : closes[closes.length - 1];
+  var closes = (quotes.close || []).filter(function (c) { return c != null; });
+  var price = meta.regularMarketPrice != null ? meta.regularMarketPrice : closes[closes.length - 1];
   if (!plausible(our, price)) throw new Error("Yahoo price out of range for " + our);
   var prevClose =
     meta.previousClose != null
@@ -153,27 +140,16 @@ async function fetchGoldApiSpot() {
 }
 
 async function fetchCoinbaseLive(ourSymbol, coinbasePair) {
-  var spotUrl =
-    "https://api.coinbase.com/v2/prices/" + encodeURIComponent(coinbasePair) + "/spot";
-  var statsUrl =
-    "https://api.exchange.coinbase.com/products/" + encodeURIComponent(coinbasePair) + "/stats";
-
-  var spotRes = await fetch(spotUrl, {
-    headers: { Accept: "application/json", "User-Agent": UA }
-  });
+  var spotUrl = "https://api.coinbase.com/v2/prices/" + encodeURIComponent(coinbasePair) + "/spot";
+  var statsUrl = "https://api.exchange.coinbase.com/products/" + encodeURIComponent(coinbasePair) + "/stats";
+  var spotRes = await fetch(spotUrl, { headers: { Accept: "application/json", "User-Agent": UA } });
   if (!spotRes.ok) throw new Error("Coinbase spot HTTP " + spotRes.status);
   var spotData = await spotRes.json();
   var price = parseFloat(spotData && spotData.data && spotData.data.amount);
   if (!plausible(ourSymbol, price)) throw new Error("Coinbase price out of range for " + ourSymbol);
-
-  var open = null,
-    high = null,
-    low = null,
-    last = price;
+  var open = null, high = null, low = null, last = price;
   try {
-    var stRes = await fetch(statsUrl, {
-      headers: { Accept: "application/json", "User-Agent": UA }
-    });
+    var stRes = await fetch(statsUrl, { headers: { Accept: "application/json", "User-Agent": UA } });
     if (stRes.ok) {
       var st = await stRes.json();
       open = parseFloat(st.open);
@@ -183,11 +159,9 @@ async function fetchCoinbaseLive(ourSymbol, coinbasePair) {
       if (plausible(ourSymbol, last)) price = last;
     }
   } catch (e) {}
-
   var prevClose = open != null && isFinite(open) ? open : null;
   var change = prevClose != null ? price - prevClose : null;
   var pct = prevClose ? ((price - prevClose) / prevClose) * 100 : null;
-
   return {
     ok: true,
     price: Number(price),
@@ -213,11 +187,7 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
     encodeURIComponent(apiKey);
   var r = await fetch(url, { headers: { Accept: "application/json" } });
   var data;
-  try {
-    data = await r.json();
-  } catch (e) {
-    throw new Error("Twelve non-JSON HTTP " + r.status);
-  }
+  try { data = await r.json(); } catch (e) { throw new Error("Twelve non-JSON HTTP " + r.status); }
   if (!r.ok || (data && data.status === "error") || (data && data.code)) {
     throw new Error(String((data && (data.message || data.status)) || "Twelve HTTP " + r.status));
   }
@@ -249,11 +219,8 @@ async function fetchTwelveOne(apiKey, our, tdSym) {
 async function fetchTwelveWithKeys(keys, our, tdSym) {
   var lastErr = "no key";
   for (var i = 0; i < keys.length; i++) {
-    try {
-      return await fetchTwelveOne(keys[i], our, tdSym);
-    } catch (e) {
-      lastErr = e.message || String(e);
-    }
+    try { return await fetchTwelveOne(keys[i], our, tdSym); }
+    catch (e) { lastErr = e.message || String(e); }
   }
   throw new Error(lastErr);
 }
@@ -274,17 +241,10 @@ async function fetchGoldSpot(keys) {
     } catch (e) {}
     return g;
   } catch (e1) {}
-
-  try {
-    return await fetchCoinbaseLive("XAUUSD", "XAU-USD");
-  } catch (e2) {}
-
+  try { return await fetchCoinbaseLive("XAUUSD", "XAU-USD"); } catch (e2) {}
   if (keys.length) {
-    try {
-      return await fetchTwelveWithKeys(keys, "XAUUSD", "XAU/USD");
-    } catch (e3) {}
+    try { return await fetchTwelveWithKeys(keys, "XAUUSD", "XAU/USD"); } catch (e3) {}
   }
-
   return await fetchYahoo("XAUUSD", "GC=F");
 }
 
@@ -313,13 +273,11 @@ module.exports = async function handler(req, res) {
             return;
           }
         }
-
         try {
           quotes[sym] = await fetchYahoo(sym, YAHOO_MAP[sym]);
           if (sourcesUsed.indexOf("yahoo") === -1) sourcesUsed.push("yahoo");
           return;
         } catch (eY) {}
-
         if (COINBASE_SPOT[sym]) {
           try {
             quotes[sym] = await fetchCoinbaseLive(sym, COINBASE_SPOT[sym]);
@@ -327,7 +285,6 @@ module.exports = async function handler(req, res) {
             return;
           } catch (eC) {}
         }
-
         if (TWELVE_MAP[sym] && keys.length) {
           try {
             quotes[sym] = await fetchTwelveWithKeys(keys, sym, TWELVE_MAP[sym]);
@@ -338,26 +295,14 @@ module.exports = async function handler(req, res) {
             return;
           }
         }
-
-        if (!quotes[sym]) {
-          quotes[sym] = { ok: false, error: "no feed", source: "none" };
-        }
+        if (!quotes[sym]) quotes[sym] = { ok: false, error: "no feed", source: "none" };
       })
     );
 
-    var okCount = SYMBOLS.filter(function (s) {
-      return quotes[s] && quotes[s].ok;
-    }).length;
-
+    var okCount = SYMBOLS.filter(function (s) { return quotes[s] && quotes[s].ok; }).length;
     if (!okCount) {
-      return res.status(502).json({
-        ok: false,
-        error: "No valid quotes",
-        provider: sourcesUsed[0] || "none",
-        quotes: quotes
-      });
+      return res.status(502).json({ ok: false, error: "No valid quotes", provider: sourcesUsed[0] || "none", quotes: quotes });
     }
-
     return res.status(200).json({
       ok: true,
       at: new Date().toISOString(),
