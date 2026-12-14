@@ -6,65 +6,67 @@ Built by Rinoko Blessing Makaringe
 
 ---
 
-## Status (aether-x-rebuild branch)
+## Status (`aether-x-rebuild` branch)
 
-### Completed
+### Completed this phase
 - [x] Phase 1 — Repository audit
-- [x] Phase 2 — Execution lockdown (MT5 + TradeMux order endpoints return 403)
-- [x] Instrument restriction: **XAUUSD + BTCUSD only** for signal generation
-- [x] Deterministic indicator library (`lib/indicators.js`) — EMA, RSI, MACD, ATR
-- [x] Market structure engine (`lib/structure.js`) — swings, BOS, CHoCH, FVG, equal highs/lows
-- [x] AETHER X strategy engine (`lib/aether-strategy.js`) — multi-TF confluence, min 75 conf, min 1.8R
+- [x] Phase 2 — Execution lockdown (MT5 + TradeMux → 403)
+- [x] Instruments restricted to **XAUUSD + BTCUSD** for signals
+- [x] `lib/indicators.js` — EMA, RSI, MACD, ATR
+- [x] `lib/structure.js` — swings, BOS, CHoCH, FVG, equal highs/lows
+- [x] `lib/aether-strategy.js` — multi-TF confluence, min **75** conf, min **1.8R**
+- [x] `lib/risk-planner.js` — TP1/TP2/TP3 = 1R/2R/3R, 40/30/30, **0.25%** total risk
+- [x] `lib/signal-store.js` — lifecycle, dedupe, expiry, Redis+memory
+- [x] `api/aether-scan.js` — real OHLC H4/H1/M15 (+M5) → strategy → optional publish
+- [x] `api/signals.js` — list/get active & history
+- [x] Unit tests: **18 passed, 0 failed** (`npm test`)
 
-### In progress / Next
-- [ ] Wire strategy engine into scanner API
-- [ ] Persistent signal storage + lifecycle
-- [ ] Risk / multi-target planner (0.25% default)
-- [ ] Autonomous scheduled scanner
-- [ ] Dashboard redesign
+### Next
+- [ ] Cron / GitHub Action autonomous scan
+- [ ] Dashboard integration of AETHER signals
+- [ ] Performance analytics
 - [ ] Android APK
-- [ ] Full test suite
 
 ---
 
-## Hard Rules
+## Hard rules
 
 1. **Signal-only** — never places broker orders.
 2. Only **XAUUSD** and **BTCUSD** generate signals.
 3. Minimum confidence **75/100**.
-4. Minimum reward-to-risk **1.8**.
-5. Closed-candle confirmation only.
-6. NO TRADE is a valid and preferred outcome when conditions are not met.
+4. Minimum reward-to-risk **1.8** (strategy gate).
+5. Closed-candle confirmation; stale/insufficient data → **NO_TRADE**.
+6. Total hypothetical risk default **0.25%** of equity (not per target).
 
 ---
 
-## Core Libraries
+## API
 
-| Path | Purpose |
-|------|--------|
-| `lib/indicators.js` | EMA 9/21/50/200, RSI, MACD, ATR |
-| `lib/structure.js` | Swings, BOS, CHoCH, FVG, liquidity |
-| `lib/aether-strategy.js` | Multi-TF confluence scoring + signal decision |
-| `config/symbols.js` | XAUUSD + BTCUSD only |
+| Endpoint | Purpose |
+|----------|--------|
+| `GET/POST /api/aether-scan?symbol=XAUUSD\|BTCUSD\|ALL` | Run multi-TF analysis |
+| `POST /api/aether-scan` `{ "symbol":"ALL", "publish":true }` | Scan + persist (protect with `CRON_SECRET`) |
+| `GET /api/signals?symbol=ALL&status=ACTIVE` | Active signals |
+| `GET /api/signals?id=sig_xxx` | One signal |
+| `GET /api/ohlc?symbol=XAUUSD&tf=H1` | OHLC (existing) |
+
+---
+
+## Tests
+
+```bash
+npm test
+# or
+node tests/aether-core.test.js
+```
+
+Last run: **18 passed, 0 failed**.
 
 ---
 
 ## Environment
 
-See `.env.example`. Never commit secrets.
-
-Required for full operation:
-- Market data provider keys (as configured)
-- Optional: `GEMINI_API_KEY` for AI review
-- Optional: Supabase for auth/persistence
-
----
-
-## Deployment
-
-Primary: Vercel (existing project).
-
-Branch `aether-x-rebuild` is the development line. Do not merge to `main` until Phase 9 acceptance criteria are met.
+See `.env.example`. Optional: `UPSTASH_REDIS_*` for durable signals, `CRON_SECRET` for publish protection, market data keys as already configured.
 
 ---
 
