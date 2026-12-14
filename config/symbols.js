@@ -1,46 +1,42 @@
-/** Central instrument scope — all Micro Intelligence markets */
+/**
+ * ApexEdge AETHER X — Supported instruments
+ * SIGNAL GENERATION is restricted to XAUUSD and BTCUSD only.
+ * Other symbols may appear for display but must never generate strategy signals.
+ */
 window.APEX_SUPPORTED_SYMBOLS = [
   {
     symbol: "XAUUSD",
     name: "Gold",
+    primary: true,
     tv: "OANDA:XAUUSD",
     yahoo: "GC=F",
-    coinbase: "PAXG-USD",
-    twelve: "XAU/USD"
-  },
-  {
-    symbol: "NAS100",
-    name: "Nasdaq 100",
-    tv: "CME_MINI:NQ1!",
-    yahoo: "NQ=F",
-    twelve: "NDX"
-  },
-  {
-    symbol: "GER30",
-    name: "DAX",
-    tv: "XETR:DAX",
-    yahoo: "^GDAXI",
-    twelve: "GDAXI"
+    coinbase: null,
+    twelve: "XAU/USD",
+    note: "Spot gold preferred. Yahoo GC=F is futures — basis differs."
   },
   {
     symbol: "BTCUSD",
     name: "Bitcoin",
+    primary: false,
     tv: "COINBASE:BTCUSD",
     yahoo: "BTC-USD",
     coinbase: "BTC-USD",
-    twelve: "BTC/USD"
-  },
-  {
-    symbol: "US30",
-    name: "Dow Jones",
-    tv: "CME_MINI:YM1!",
-    yahoo: "YM=F",
-    twelve: "DJI"
+    twelve: "BTC/USD",
+    note: "Spot BTC via Coinbase preferred."
   }
 ];
+
+/** Instruments allowed for autonomous signal generation */
+window.APEX_SIGNAL_SYMBOLS = ["XAUUSD", "BTCUSD"];
+
 window.APEX_SYMBOL_IDS = window.APEX_SUPPORTED_SYMBOLS.map(function (s) {
   return s.symbol;
 });
+
 window.apexIsSupported = function (sym) {
-  return window.APEX_SYMBOL_IDS.indexOf(sym) >= 0;
+  return window.APEX_SYMBOL_IDS.indexOf(String(sym).toUpperCase()) >= 0;
+};
+
+window.apexIsSignalInstrument = function (sym) {
+  return window.APEX_SIGNAL_SYMBOLS.indexOf(String(sym).toUpperCase()) >= 0;
 };
