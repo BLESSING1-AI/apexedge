@@ -5,7 +5,8 @@
   "description": "ApexEdge AI — AETHER X signal-only intelligence platform",
   "scripts": {
     "test": "node tests/aether-core.test.js",
-    "test:core": "node tests/aether-core.test.js"
+    "test:core": "node tests/aether-core.test.js",
+    "build": "echo \"ApexEdge static shell — no compile step\""
   },
   "engines": {
     "node": ">=18"
