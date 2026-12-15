@@ -1,4 +1,32 @@
 {
   "version": 2,
-  "cleanUrls": true
+  "cleanUrls": true,
+  "rewrites": [
+    { "source": "/icons/icon-72.png", "destination": "/api/icon?size=72" },
+    { "source": "/icons/icon-96.png", "destination": "/api/icon?size=96" },
+    { "source": "/icons/icon-128.png", "destination": "/api/icon?size=128" },
+    { "source": "/icons/icon-144.png", "destination": "/api/icon?size=144" },
+    { "source": "/icons/icon-152.png", "destination": "/api/icon?size=152" },
+    { "source": "/icons/icon-180.png", "destination": "/api/icon?size=180" },
+    { "source": "/icons/icon-192.png", "destination": "/api/icon?size=192" },
+    { "source": "/icons/icon-384.png", "destination": "/api/icon?size=384" },
+    { "source": "/icons/icon-512.png", "destination": "/api/icon?size=512" },
+    { "source": "/icons/apple-touch-icon.png", "destination": "/api/icon?size=180" }
+  ],
+  "headers": [
+    {
+      "source": "/(sw.js)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" },
+        { "key": "Service-Worker-Allowed", "value": "/" }
+      ]
+    },
+    {
+      "source": "/(manifest.webmanifest)",
+      "headers": [
+        { "key": "Content-Type", "value": "application/manifest+json" },
+        { "key": "Cache-Control", "value": "public, max-age=3600" }
+      ]
+    }
+  ]
 }
