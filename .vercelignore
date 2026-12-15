@@ -1,8 +1,18 @@
+# Never ship execution gateway or Python to the Vercel build
 mt5-gateway
+mt5-gateway/**
 api/mt5
+api/mt5/**
 api/trademux
+api/trademux/**
+mql5
+mql5/**
 *.py
-__pycache__
+**/__pycache__/**
+requirements.txt
+pyproject.toml
+Pipfile
+runtime.txt
 .env
 .env.*
 .git
