@@ -1,5 +1,9 @@
 {
-  "version": 2,
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "echo \"no install\"",
+  "buildCommand": "echo \"static + api functions\"",
+  "outputDirectory": ".",
   "cleanUrls": true,
   "rewrites": [
     { "source": "/icons/icon-72.png", "destination": "/api/icon?size=72" },
