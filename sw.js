@@ -1,16 +1,16 @@
 /**
- * ApexEdge Service Worker
- * Caching + Web Push. Never serve stale market prices as LIVE.
- * HTML/navigation is network-first; do not precache index.html (avoids stale UI).
+ * ApexEdge AI Service Worker (AETHER X)
+ * Cache app shell only. Never serve stale prices or signals as live.
  */
-const CACHE_VERSION = "ae-pwa-v6";
-const STATIC_CACHE = CACHE_VERSION + "-static";
-const SHELL_URLS = [
+var CACHE_VERSION = "ae-pwa-v7-aether";
+var STATIC_CACHE = CACHE_VERSION + "-static";
+var SHELL_URLS = [
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
-  "/offline.html"
+  "/offline.html",
+  "/icons/logo.svg"
 ];
 
 self.addEventListener("install", function (event) {
@@ -19,7 +19,7 @@ self.addEventListener("install", function (event) {
       .open(STATIC_CACHE)
       .then(function (cache) {
         return cache.addAll(SHELL_URLS).catch(function () {
-          return cache.addAll(["/manifest.webmanifest", "/icons/icon-192.png"]);
+          return cache.addAll(["/manifest.webmanifest", "/offline.html"]);
         });
       })
       .then(function () {
@@ -49,8 +49,10 @@ self.addEventListener("activate", function (event) {
   );
 });
 
-function isMarketApi(url) {
-  return /\/api\/(ohlc|price|market|scanner)/.test(url.pathname);
+function isLiveDataApi(url) {
+  return /\/api\/(ohlc|price|market|scanner|aether-scan|aether-events|signals|calendar|gold-strategy|gold-fvg)/.test(
+    url.pathname
+  );
 }
 
 function isStaticAsset(url) {
@@ -61,7 +63,8 @@ function isStaticAsset(url) {
       url.pathname.endsWith(".png") ||
       url.pathname.endsWith(".svg") ||
       url.pathname.endsWith(".webmanifest") ||
-      url.pathname.startsWith("/icons/"))
+      url.pathname.startsWith("/icons/") ||
+      url.pathname.startsWith("/api/icon"))
   );
 }
 
@@ -75,19 +78,26 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
-  if (isMarketApi(url)) {
+  // Live market + signal APIs: network only
+  if (isLiveDataApi(url)) {
     event.respondWith(
       fetch(req).catch(function () {
-        return new Response(JSON.stringify({ ok: false, error: "OFFLINE", live: false }), {
-          status: 503,
-          headers: { "Content-Type": "application/json" }
-        });
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: "OFFLINE",
+            live: false,
+            stale: true,
+            message: "Network unavailable — live data not cached"
+          }),
+          { status: 503, headers: { "Content-Type": "application/json" } }
+        );
       })
     );
     return;
   }
 
-  /* Network-first for HTML — never trap users on old index.html */
+  // HTML: network-first
   if (req.mode === "navigate" || (req.headers.get("accept") || "").indexOf("text/html") >= 0) {
     event.respondWith(
       fetch(req)
@@ -96,13 +106,14 @@ self.addEventListener("fetch", function (event) {
         })
         .catch(function () {
           return caches.match("/offline.html").then(function (cached) {
-            return cached || new Response("Offline", { status: 503 });
+            return cached || new Response("Offline", { status: 503, headers: { "Content-Type": "text/html" } });
           });
         })
     );
     return;
   }
 
+  // JS: network-first with cache fallback
   if (isStaticAsset(url) && url.pathname.endsWith(".js")) {
     event.respondWith(
       fetch(req)
@@ -142,13 +153,12 @@ self.addEventListener("fetch", function (event) {
 
 self.addEventListener("push", function (event) {
   var data = {
-    title: "ApexEdge",
+    title: "ApexEdge AI",
     body: "New alert",
     icon: "/icons/icon-192.png",
     badge: "/icons/icon-96.png",
     tag: "apexedge-default",
-    data: { url: "/" },
-    actions: []
+    data: { url: "/" }
   };
   try {
     if (event.data) data = Object.assign(data, event.data.json());
@@ -157,20 +167,21 @@ self.addEventListener("push", function (event) {
       data.body = event.data ? event.data.text() : data.body;
     } catch (e2) {}
   }
-  var options = {
-    body: data.body || "",
-    icon: data.icon || "/icons/icon-192.png",
-    badge: data.badge || "/icons/icon-96.png",
-    tag: data.tag || "apexedge-" + Date.now(),
-    renotify: !!data.renotify,
-    requireInteraction: !!data.requireInteraction,
-    data: data.data || { url: "/" },
-    actions: data.actions || [
-      { action: "open", title: "Open" },
-      { action: "dismiss", title: "Dismiss" }
-    ]
-  };
-  event.waitUntil(self.registration.showNotification(data.title || "ApexEdge", options));
+  event.waitUntil(
+    self.registration.showNotification(data.title || "ApexEdge AI", {
+      body: data.body || "",
+      icon: data.icon || "/icons/icon-192.png",
+      badge: data.badge || "/icons/icon-96.png",
+      tag: data.tag || "apexedge-" + Date.now(),
+      renotify: !!data.renotify,
+      requireInteraction: !!data.requireInteraction,
+      data: data.data || { url: "/" },
+      actions: data.actions || [
+        { action: "open", title: "Open" },
+        { action: "dismiss", title: "Dismiss" }
+      ]
+    })
+  );
 });
 
 self.addEventListener("notificationclick", function (event) {
@@ -186,9 +197,7 @@ self.addEventListener("notificationclick", function (event) {
         var c = list[i];
         if (c.url && "focus" in c) {
           c.postMessage({ type: "AE_NOTIFICATION_CLICK", url: target });
-          return c.focus().then(function () {
-            if (c.navigate) return c.navigate(target);
-          });
+          return c.focus();
         }
       }
       if (clients.openWindow) return clients.openWindow(target);
