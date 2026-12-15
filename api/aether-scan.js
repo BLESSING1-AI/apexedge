@@ -1,16 +1,17 @@
 /**
  * ApexEdge AETHER X — Autonomous / on-demand market scanner
  * Fetches real OHLC (H4, H1, M15), runs multi-TF strategy, risk plan, signal store.
+ * High-impact events: NFP, CPI, PPI, FOMC, PCE — blackout + reaction modes.
  * SIGNAL-ONLY. Never places orders.
  *
  * GET  /api/aether-scan?symbol=XAUUSD|BTCUSD|ALL
  * POST /api/aether-scan  { symbol, publish?: boolean, equity?: number }
- * Header x-cron-secret or ?secret= for protected publish mode (optional).
  */
 
 var strategy = require("../lib/aether-strategy");
 var riskPlanner = require("../lib/risk-planner");
 var signalStore = require("../lib/signal-store");
+var eventCalendar = require("../lib/event-calendar");
 
 var SIGNAL_SYMBOLS = ["XAUUSD", "BTCUSD"];
 var STALE_MS = {
@@ -41,7 +42,6 @@ async function fetchOhlc(base, symbol, tf) {
   if (!r.ok || !data || !data.ok || !Array.isArray(data.candles) || !data.candles.length) {
     return { ok: false, error: (data && data.error) || "OHLC_FETCH_FAILED", tf: tf, status: r.status };
   }
-  // Drop potentially forming last candle for confirmation purity on sub-H4
   var candles = data.candles.slice();
   if (tf === "M15" || tf === "H1" || tf === "M5") {
     if (candles.length > 5) candles = candles.slice(0, -1);
@@ -81,10 +81,12 @@ async function scanSymbol(base, symbol, opts) {
   opts = opts || {};
   var started = Date.now();
 
+  // High-impact event context (NFP, CPI, PPI, FOMC, PCE)
+  var eventCtx = await eventCalendar.getEventContext(symbol);
+
   var h4 = await fetchOhlc(base, symbol, "H4");
   var h1 = await fetchOhlc(base, symbol, "H1");
   var m15 = await fetchOhlc(base, symbol, "M15");
-  // Optional M5 for extra confirmation context (does not override)
   var m5 = await fetchOhlc(base, symbol, "M5").catch(function () {
     return { ok: false };
   });
@@ -96,6 +98,7 @@ async function scanSymbol(base, symbol, opts) {
       decision: "NO_TRADE",
       reason: "DATA_QUALITY",
       detail: validation.reasons,
+      event: eventCtx,
       data: {
         h4: { ok: h4.ok, count: h4.count, source: h4.source, fresh: h4.fresh, ageMs: h4.ageMs },
         h1: { ok: h1.ok, count: h1.count, source: h1.source, fresh: h1.fresh, ageMs: h1.ageMs },
@@ -103,6 +106,25 @@ async function scanSymbol(base, symbol, opts) {
         m5: { ok: m5.ok, count: m5.count, source: m5.source, fresh: m5.fresh }
       },
       durationMs: Date.now() - started
+    };
+  }
+
+  // Blackout: do not publish new signals in PREPARE / RELEASE_WINDOW
+  if (eventCtx.policy && eventCtx.policy.allowNewSignals === false && opts.publish) {
+    return {
+      symbol: symbol,
+      decision: "NO_TRADE",
+      reason: "EVENT_BLACKOUT",
+      detail: eventCtx.policy.reason,
+      event: eventCtx,
+      confidence: 0,
+      data: {
+        h4: { ok: true, count: h4.count, source: h4.source, fresh: h4.fresh },
+        h1: { ok: true, count: h1.count, source: h1.source, fresh: h1.fresh },
+        m15: { ok: true, count: m15.count, source: m15.source, fresh: m15.fresh }
+      },
+      durationMs: Date.now() - started,
+      signalOnly: true
     };
   }
 
@@ -124,6 +146,37 @@ async function scanSymbol(base, symbol, opts) {
     h1AgeMs: h1.ageMs,
     m15AgeMs: m15.ageMs
   };
+  analysis.eventMode = eventCtx.policy ? eventCtx.policy.mode : "NORMAL";
+  analysis.event = eventCtx.nearest
+    ? {
+        name: eventCtx.nearest.name,
+        type: eventCtx.nearest.type,
+        impact: eventCtx.nearest.impact,
+        phase: eventCtx.phase,
+        minutesToEvent: eventCtx.minutesToEvent,
+        timeSast: eventCtx.nearest.timeSast
+      }
+    : null;
+
+  // In EVENT_REACTION mode, demand stronger M15 confirmation (extra 5 pts effective bar)
+  if (
+    eventCtx.policy &&
+    eventCtx.policy.mode === "EVENT_REACTION" &&
+    (analysis.decision === "BUY" || analysis.decision === "SELL") &&
+    analysis.confidence < 80
+  ) {
+    return {
+      symbol: symbol,
+      decision: "NO_TRADE",
+      reason: "EVENT_REACTION_CONFIDENCE",
+      detail: "Post-release window requires confidence >= 80",
+      confidence: analysis.confidence,
+      event: eventCtx,
+      analysis: analysis,
+      durationMs: Date.now() - started,
+      signalOnly: true
+    };
+  }
 
   var plan = null;
   if (analysis.decision === "BUY" || analysis.decision === "SELL") {
@@ -133,9 +186,11 @@ async function scanSymbol(base, symbol, opts) {
       sl: analysis.sl,
       equity: opts.equity || 10000,
       riskPct: opts.riskPct || 0.25,
-      targets: 3
+      targets: 3,
+      tp1: analysis.tp1,
+      tp2: analysis.tp2,
+      tp3: analysis.tp3
     });
-    // Override strategy TPs with planner (consistent 1R/2R/3R)
     if (plan.ok) {
       analysis.tp1 = plan.tp1;
       analysis.tp2 = plan.tp2;
@@ -150,6 +205,7 @@ async function scanSymbol(base, symbol, opts) {
         reason: plan.reason || "RISK_PLAN_FAILED",
         analysis: analysis,
         plan: plan,
+        event: eventCtx,
         durationMs: Date.now() - started
       };
     }
@@ -157,10 +213,13 @@ async function scanSymbol(base, symbol, opts) {
 
   var publishResult = { published: false, reason: "NOT_REQUESTED" };
   if (opts.publish && (analysis.decision === "BUY" || analysis.decision === "SELL")) {
-    publishResult = await signalStore.publishFromAnalysis(analysis, plan);
+    if (eventCtx.policy && eventCtx.policy.allowNewSignals === false) {
+      publishResult = { published: false, reason: "EVENT_BLACKOUT" };
+    } else {
+      publishResult = await signalStore.publishFromAnalysis(analysis, plan);
+    }
   }
 
-  // Update lifecycle of existing active signals with latest M15 close
   var active = await signalStore.listActive(symbol);
   var lifecycleUpdates = [];
   if (m15.candles.length) {
@@ -182,6 +241,7 @@ async function scanSymbol(base, symbol, opts) {
     analysis: analysis,
     riskPlan: plan,
     publish: publishResult,
+    event: eventCtx,
     lifecycleUpdates: lifecycleUpdates,
     data: {
       h4: { ok: true, count: h4.count, source: h4.source, fresh: h4.fresh, ageMs: h4.ageMs },
@@ -213,7 +273,6 @@ module.exports = async function handler(req, res) {
     var equity = Number(body.equity || q.equity) || 10000;
     var riskPct = Number(body.riskPct || q.riskPct) || 0.25;
 
-    // Optional cron protection for publish=true
     if (publish) {
       var expected = (process.env.CRON_SECRET || process.env.AETHER_SCAN_SECRET || "").trim();
       var provided =
@@ -246,13 +305,17 @@ module.exports = async function handler(req, res) {
       );
     }
 
+    // Top-level event summary (from first symbol / XAUUSD preference)
+    var eventSummary = results[0] && results[0].event ? results[0].event : null;
+
     return res.status(200).json({
       ok: true,
       scannedAt: new Date().toISOString(),
       publish: publish,
+      eventSummary: eventSummary,
       results: results,
       signalOnly: true,
-      note: "ApexEdge analyzes and may publish hypothetical signals. It never places broker orders."
+      note: "ApexEdge analyzes and may publish hypothetical signals. It never places broker orders. High-impact events (NFP/CPI/PPI/FOMC) apply blackout and reaction rules."
     });
   } catch (err) {
     return res.status(500).json({
