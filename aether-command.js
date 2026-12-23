@@ -1,7 +1,7 @@
 /**
- * ApexEdge AETHER X — Command owner
- * Stops app.js / event desks from overwriting Command (the flicker).
- * Full BUY/SELL only at conf >= 75. Event window shows EVENT BIAS, not a fake setup.
+ * ApexEdge AETHER X — Command owner + Quotes fix
+ * Command: full BUY/SELL only at conf >= 75
+ * Quotes: fetch /api/price directly (fixes No valid quote)
  */
 (function () {
   var AETHER_SYMBOLS = [
@@ -10,6 +10,7 @@
   ];
   var selected = "XAUUSD";
   var lastBySymbol = {};
+  var liveQuotes = {};
   var scanning = false;
   var ownUntil = 0;
 
@@ -44,6 +45,64 @@
         };
       }
     } catch (e) {}
+  }
+
+  function renderQuotes() {
+    var list = $("quotes-list");
+    if (!list) return;
+    var src = "—";
+    list.innerHTML = AETHER_SYMBOLS.map(function (ins) {
+      var q = liveQuotes[ins.symbol];
+      if (q && q.ok && q.price != null && isFinite(Number(q.price))) {
+        if (q.source) src = q.source;
+        var px = fmt(ins.symbol, q.price);
+        var pct = q.pct != null ? Number(q.pct) : null;
+        var ch = q.change != null ? Number(q.change) : null;
+        // price API sometimes returns pct as already scaled oddly — display safely
+        var pctStr = pct != null ? ((pct >= 0 ? "+" : "") + pct.toFixed(2) + "%") : "—";
+        var chStr = ch != null ? ((ch >= 0 ? "+" : "") + ch.toFixed(ins.symbol === "BTCUSD" ? 1 : 2)) : "—";
+        var cls = pct != null ? (pct < 0 ? "sell" : pct > 0 ? "buy" : "text-muted") : "text-muted";
+        return '<div class="grid grid-cols-12 gap-1 px-3 py-3 items-center">' +
+          '<div class="col-span-4"><div class="font-semibold">' + ins.symbol + '</div>' +
+          '<div class="text-[10px] text-muted">' + ins.name + '</div></div>' +
+          '<div class="col-span-3 text-right mono text-base font-semibold">' + px + '</div>' +
+          '<div class="col-span-3 text-right mono text-sm font-semibold ' + cls + '">' + pctStr + '</div>' +
+          '<div class="col-span-2 text-right mono text-xs ' + cls + '">' + chStr + '</div></div>';
+      }
+      var why = (q && q.error) ? String(q.error).slice(0, 40) : "Loading…";
+      return '<div class="grid grid-cols-12 gap-1 px-3 py-3"><div class="col-span-4 font-semibold">' +
+        ins.symbol + '</div><div class="col-span-8 text-right text-muted text-xs">' + why + '</div></div>';
+    }).join("");
+    setText("quotes-source", "Feed: " + src + " · reference only — enter on your broker");
+  }
+
+  async function refreshQuotes() {
+    try {
+      var r = await fetch("/api/price", { cache: "no-store" });
+      var data = await r.json();
+      if (data && data.quotes) {
+        liveQuotes = data.quotes;
+        renderQuotes();
+        // light name line under symbol when on command
+        var q = liveQuotes[selected];
+        if (q && q.ok && q.price != null) {
+          var name = (AETHER_SYMBOLS.find(function (x) { return x.symbol === selected; }) || {}).name || selected;
+          var pct = q.pct != null ? Number(q.pct) : null;
+          var line = name + " · " + fmt(selected, q.price);
+          if (pct != null) line += " " + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%";
+          var nameEl = $("cc-name");
+          if (nameEl && nameEl.getAttribute("data-aether-owned") === "1") {
+            // keep owned name but allow price suffix via separate update only if not conflicting
+          }
+          setText("cc-name", line);
+        }
+      }
+    } catch (e) {
+      var list = $("quotes-list");
+      if (list && !list.innerHTML) {
+        list.innerHTML = '<div class="px-3 py-3 text-muted text-sm">Quote feed error</div>';
+      }
+    }
   }
 
   function ensureLevelsPanel() {
@@ -105,10 +164,6 @@
       return;
     }
 
-    var name = (AETHER_SYMBOLS.find(function (x) { return x.symbol === res.symbol; }) || {}).name || res.symbol;
-    setText("cc-symbol", res.symbol);
-    setText("cc-name", name);
-
     var decision = res.decision || "NO_TRADE";
     var conf = res.confidence != null ? Number(res.confidence) : 0;
     var analysis = res.analysis || {};
@@ -117,6 +172,8 @@
       var mins = res.event.minutesToEvent;
       if (mins != null && mins > -60 && mins < 180) eventLean = res.event.nearest.type || "EVENT";
     }
+
+    setText("cc-symbol", res.symbol);
 
     if (decision === "BUY" || decision === "SELL") {
       setHtml("cc-action", decision, "text-lg font-bold " + (decision === "BUY" ? "buy" : "sell"));
@@ -146,11 +203,10 @@
         setText("cc-confidence", conf ? conf + "/100" : "—");
         setText("cc-score", conf ? conf + "/100" : "—");
         setText("cc-why",
-          "Event context only (not a trade plan). Soft core PCE often supports gold; hot pressures gold. " +
-          "Full AETHER setup needs conf ≥ 75. Scan: " + reason +
+          "Event context only. Full AETHER setup needs conf ≥ 75. Scan: " + reason +
           (detail ? " (" + detail + ")" : "") +
           (analysis.scores && analysis.scores.total != null ? " · structure " + analysis.scores.total + "/100" : "") +
-          ". Do not chase first tick. Signal-only."
+          ". Signal-only."
         );
         setText("action-alert", eventLean + " · PREPARE");
         setText("action-detail", "No full setup until conf ≥ 75");
@@ -178,7 +234,7 @@
     var meta = $("ax-meta");
     if (meta) {
       var src = res.data && res.data.m15 ? res.data.m15.source : "—";
-      meta.textContent = "AETHER X · " + src + (res.durationMs != null ? " · " + res.durationMs + "ms" : "") + " · signal-only · never executes";
+      meta.textContent = "AETHER X · " + src + (res.durationMs != null ? " · " + res.durationMs + "ms" : "") + " · signal-only";
     }
   }
 
@@ -224,13 +280,15 @@
     ensureLevelsPanel();
     renderInstrumentTabs();
     installGuards();
+    refreshQuotes();
     runScan(selected, true);
+    setInterval(refreshQuotes, 15000);
     setInterval(function () {
       if (lastBySymbol[selected]) applyResult(lastBySymbol[selected]);
-    }, 3500);
+    }, 4000);
     setInterval(function () { runScan(selected, false); }, 3 * 60 * 1000);
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 600); });
-  else setTimeout(boot, 600);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { setTimeout(boot, 500); });
+  else setTimeout(boot, 500);
 })();
