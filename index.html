@@ -4,7 +4,7 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>ApexEdge AI | AETHER X Intelligence</title>
-<meta name="description" content="ApexEdge AI — AETHER X signal-only for XAUUSD and BTCUSD."/>
+<meta name="description" content="ApexEdge AI — AETHER X + CRT signal-only for XAUUSD and BTCUSD."/>
 <meta name="theme-color" content="#0a0a0c"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="ApexEdge"/>
@@ -26,7 +26,7 @@ body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5}
 <div class="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between">
 <div class="flex items-center gap-2">
 <div class="w-7 h-7 rounded bg-accent flex items-center justify-center font-black text-xs text-black">AE</div>
-<div><div class="font-bold text-xs tracking-wide">APEXEDGE AI</div><div class="text-[9px] text-muted uppercase tracking-widest">AETHER X Intelligence</div></div>
+<div><div class="font-bold text-xs tracking-wide">APEXEDGE AI</div><div class="text-[9px] text-muted uppercase tracking-widest">AETHER X · CRT</div></div>
 </div>
 <div class="text-[11px] mono text-muted" id="live-clock">—</div>
 </div>
@@ -38,32 +38,16 @@ body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5}
 </nav>
 </header>
 <main class="max-w-5xl mx-auto px-4 py-6">
-
 <div id="view-command" class="view active space-y-5">
 <div class="panel rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-<div>
-<div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Status</div>
-<div class="font-semibold" id="action-alert">AETHER X</div>
-<div class="text-sm text-muted" id="action-detail">Scanner · signal-only</div>
-</div>
-<div class="text-right">
-<div class="text-[10px] text-muted uppercase">Countdown</div>
-<div class="mono text-sm" id="countdown">—</div>
-</div>
+<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Status</div><div class="font-semibold" id="action-alert">AETHER X + CRT</div><div class="text-sm text-muted" id="action-detail">Scanner · signal-only</div></div>
+<div class="text-right"><div class="text-[10px] text-muted uppercase">Focus</div><div class="mono text-sm" id="countdown">—</div></div>
 </div>
 <div class="flex flex-wrap gap-2" id="instrument-tabs"></div>
 <div class="panel rounded-lg p-4">
 <div class="flex flex-wrap justify-between gap-3 mb-4">
-<div>
-<div class="text-[10px] uppercase text-muted">Selected</div>
-<div class="text-xl font-bold" id="cc-symbol">XAUUSD</div>
-<div class="text-sm text-muted" id="cc-name">Gold</div>
-</div>
-<div class="text-right max-w-[60%]">
-<div class="text-[10px] uppercase text-muted">What should I do now?</div>
-<div class="text-lg font-bold" id="cc-action">SCANNING</div>
-<div class="text-sm text-muted" id="cc-action-detail">Loading…</div>
-</div>
+<div><div class="text-[10px] uppercase text-muted">Selected</div><div class="text-xl font-bold" id="cc-symbol">XAUUSD</div><div class="text-sm text-muted" id="cc-name">Gold</div></div>
+<div class="text-right max-w-[60%]"><div class="text-[10px] uppercase text-muted">What should I do now?</div><div class="text-lg font-bold" id="cc-action">SCANNING</div><div class="text-sm text-muted" id="cc-action-detail">Loading…</div></div>
 </div>
 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">State</div><div class="text-sm font-semibold" id="cc-state">—</div></div>
@@ -73,50 +57,38 @@ body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5}
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Confidence</div><div class="text-sm font-semibold mono" id="cc-confidence">—</div></div>
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Setup score</div><div class="text-sm font-semibold mono" id="cc-score">—</div></div>
 </div>
-<p class="text-sm text-gray-300" id="cc-why">AETHER X · min conf 75 · min RR 1.8 · NO_TRADE when quality fails.</p>
+<p class="text-sm text-gray-300" id="cc-why">AETHER X + CRT · min conf 75 · min RR 1.8.</p>
 </div>
 </div>
-
 <div id="view-quotes" class="view space-y-3">
 <p class="text-xs text-muted">XAUUSD + BTCUSD · reference only</p>
 <div class="panel rounded-lg overflow-hidden">
 <div class="grid grid-cols-12 gap-1 px-3 py-2 text-[10px] uppercase text-muted border-b border-border">
-<div class="col-span-4">Symbol</div>
-<div class="col-span-3 text-right">Price</div>
-<div class="col-span-3 text-right">Change %</div>
-<div class="col-span-2 text-right">Chg</div>
+<div class="col-span-4">Symbol</div><div class="col-span-3 text-right">Price</div><div class="col-span-3 text-right">Change %</div><div class="col-span-2 text-right">Chg</div>
 </div>
 <div id="quotes-list" class="divide-y divide-border"></div>
 </div>
 <p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
 </div>
-
 <div id="view-events" class="view space-y-5">
 <div class="panel rounded-lg p-5">
-<div class="flex items-center gap-2 mb-3">
-<span class="w-1.5 h-1.5 rounded-full bg-accent animate-pulse"></span>
-<span class="text-[10px] uppercase tracking-wider text-accent font-semibold">Next high-impact</span>
-</div>
+<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">Next high-impact</div>
 <h1 class="text-2xl font-bold mb-1" id="event-title">—</h1>
-<p class="text-sm text-muted mb-5" id="event-time">—</p>
+<p class="text-sm text-muted mb-4" id="event-time">—</p>
 <div class="grid grid-cols-2 gap-2 mb-4">
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Bias</div><div id="event-bias" class="font-semibold text-sm">—</div></div>
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout</div><div id="event-fakeout" class="font-semibold text-sm high">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Entry window</div><div class="font-semibold text-sm">30–90s after print</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Expected move</div><div id="event-move" class="font-semibold text-sm text-accent">—</div></div>
 </div>
 <div class="border border-accent/30 rounded-md p-3 bg-accent/5 mb-4">
-<div class="text-[10px] uppercase text-accent font-semibold mb-1">Plan</div>
 <div class="font-semibold text-sm mb-1" id="event-plan">—</div>
 <p class="text-sm text-muted" id="event-plan-text">—</p>
 </div>
 </div>
 <div class="panel rounded-lg overflow-hidden">
-<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">Forward calendar (SAST)</div>
+<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">Calendar (SAST)</div>
 <table class="w-full text-sm"><tbody id="calendar-body" class="divide-y divide-border"></tbody></table>
 </div>
 </div>
-
 <div id="view-risk" class="view">
 <div class="panel rounded-lg p-5">
 <h2 class="font-bold mb-4">Risk Calculator (ZAR)</h2>
@@ -136,12 +108,11 @@ body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5}
 </div>
 </div>
 </div>
-
 </main>
 <footer class="max-w-5xl mx-auto px-4 py-6 border-t border-border text-xs text-muted">
-<div class="font-semibold text-gray-300">ApexEdge AI · AETHER X</div>
-<p class="mt-2">© 2026 · Signal-only · Not financial advice · Confirm levels on your broker</p>
+<div class="font-semibold text-gray-300">ApexEdge AI · AETHER X · CRT</div>
+<p class="mt-2">© 2026 · Signal-only · Not financial advice</p>
 </footer>
-<script src="apex-live.js?v=live-1"></script>
+<script src="apex-live.js?v=crt-1"></script>
 </body>
 </html>
