@@ -1,7 +1,1 @@
-ApexEdge deploy trigger
-Time: 2026-09-14 17:20 SAST
-Expected after this deploy:
-- Signals: live price + daily %
-- Journal: Del button on each entry
-- No Trade tab
-- /api/price returns Yahoo quotes with pct
+deploy-2026-12-23-terminal-prod
