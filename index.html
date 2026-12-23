@@ -3,116 +3,177 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<title>ApexEdge AI | AETHER X Intelligence</title>
-<meta name="description" content="ApexEdge AI — AETHER X + CRT signal-only for XAUUSD and BTCUSD."/>
+<title>ApexEdge AI · Terminal</title>
 <meta name="theme-color" content="#0a0a0c"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<meta name="apple-mobile-web-app-title" content="ApexEdge"/>
 <link rel="manifest" href="/manifest.webmanifest"/>
 <script src="https://cdn.tailwindcss.com"></script>
-<script>tailwind.config={theme:{extend:{colors:{black:'#0a0a0c',panel:'#121214',border:'#1a1a1e',muted:'#6b6b76',accent:'#d4a017'}}}}</script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script>tailwind.config={theme:{extend:{colors:{ink:'#0a0a0c',panel:'#121214',line:'#1e1e24',gold:'#d4a017'}}}}</script>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
 body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5}
-.mono{font-family:'JetBrains Mono',monospace}
-.panel{background:#121214;border:1px solid #1a1a1e}
-.buy{color:#22c55e}.sell{color:#ef4444}.high{color:#f59e0b}.wait{color:#94a3b8}
-.tab-btn.active{color:#fff;border-bottom:2px solid #d4a017}
-.view{display:none}.view.active{display:block}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.panel{background:#121214;border:1px solid #1e1e24;border-radius:10px}
+.nav-active{color:#fff;border-bottom:2px solid #d4a017}
+.chip-on{background:rgba(212,160,23,.15);border-color:#d4a017;color:#d4a017}
+.hidden{display:none!important}
+.scroll-x{overflow-x:auto;-webkit-overflow-scrolling:touch}
 </style>
 </head>
 <body class="min-h-screen antialiased">
-<header class="border-b border-border bg-black/95 backdrop-blur sticky top-0 z-50">
-<div class="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between">
-<div class="flex items-center gap-2">
-<div class="w-7 h-7 rounded bg-accent flex items-center justify-center font-black text-xs text-black">AE</div>
-<div><div class="font-bold text-xs tracking-wide">APEXEDGE AI</div><div class="text-[9px] text-muted uppercase tracking-widest">AETHER X · CRT</div></div>
+<header class="sticky top-0 z-40 border-b border-line bg-ink/95 backdrop-blur">
+<div class="max-w-6xl mx-auto px-3 h-12 flex items-center justify-between gap-3">
+<div class="flex items-center gap-2 min-w-0">
+<div class="w-7 h-7 rounded bg-gold flex items-center justify-center font-black text-xs text-black shrink-0">AE</div>
+<div class="min-w-0"><div class="text-xs font-bold tracking-wide">APEXEDGE</div><div class="text-[9px] text-slate-500 uppercase tracking-widest">AETHER X · CRT Terminal</div></div>
 </div>
-<div class="text-[11px] mono text-muted" id="live-clock">—</div>
+<div class="text-right"><div class="mono text-sm font-semibold" id="hdr-price">—</div><div class="text-[10px] text-slate-500 mono" id="live-clock">—</div></div>
 </div>
-<nav class="max-w-5xl mx-auto px-2 flex gap-0 overflow-x-auto text-xs border-t border-border/50">
-<button type="button" data-view="command" class="tab-btn active shrink-0 px-3 py-2.5 text-muted">Command</button>
-<button type="button" data-view="quotes" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Quotes</button>
-<button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
-<button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
+<nav class="scroll-x border-t border-line/80">
+<div class="max-w-6xl mx-auto px-1 flex gap-0 text-xs whitespace-nowrap">
+<button type="button" data-nav="overview" class="nav-active shrink-0 px-3 py-2.5 text-slate-400">Overview</button>
+<button type="button" data-nav="chart" class="shrink-0 px-3 py-2.5 text-slate-400">Chart</button>
+<button type="button" data-nav="crt" class="shrink-0 px-3 py-2.5 text-slate-400">CRT</button>
+<button type="button" data-nav="ai" class="shrink-0 px-3 py-2.5 text-slate-400">AI Analysis</button>
+<button type="button" data-nav="scanner" class="shrink-0 px-3 py-2.5 text-slate-400">Scanner</button>
+<button type="button" data-nav="risk" class="shrink-0 px-3 py-2.5 text-slate-400">Risk</button>
+<button type="button" data-nav="calendar" class="shrink-0 px-3 py-2.5 text-slate-400">Calendar</button>
+</div>
 </nav>
 </header>
-<main class="max-w-5xl mx-auto px-4 py-6">
-<div id="view-command" class="view active space-y-5">
-<div class="panel rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Status</div><div class="font-semibold" id="action-alert">AETHER X + CRT</div><div class="text-sm text-muted" id="action-detail">Scanner · signal-only</div></div>
-<div class="text-right"><div class="text-[10px] text-muted uppercase">Focus</div><div class="mono text-sm" id="countdown">—</div></div>
+<main class="max-w-6xl mx-auto px-3 py-4 space-y-4">
+<div class="flex flex-wrap items-center gap-2">
+<button type="button" data-symbol="XAUUSD" class="chip-on px-3 py-1.5 text-xs rounded border border-line">XAUUSD</button>
+<button type="button" data-symbol="BTCUSD" class="px-3 py-1.5 text-xs rounded border border-line text-slate-400">BTCUSD</button>
+<span class="text-slate-600 text-xs">·</span>
+<button type="button" data-tf="M15" class="px-2.5 py-1.5 text-xs rounded border border-line text-slate-400">M15</button>
+<button type="button" data-tf="H1" class="chip-on px-2.5 py-1.5 text-xs rounded border border-line">H1</button>
+<button type="button" data-tf="H4" class="px-2.5 py-1.5 text-xs rounded border border-line text-slate-400">H4</button>
+<button type="button" data-tf="D1" class="px-2.5 py-1.5 text-xs rounded border border-line text-slate-400">D1</button>
+<button type="button" id="btn-scan" class="ml-auto px-3 py-1.5 text-xs font-semibold rounded bg-gold text-black">Scan</button>
 </div>
-<div class="flex flex-wrap gap-2" id="instrument-tabs"></div>
-<div class="panel rounded-lg p-4">
-<div class="flex flex-wrap justify-between gap-3 mb-4">
-<div><div class="text-[10px] uppercase text-muted">Selected</div><div class="text-xl font-bold" id="cc-symbol">XAUUSD</div><div class="text-sm text-muted" id="cc-name">Gold</div></div>
-<div class="text-right max-w-[60%]"><div class="text-[10px] uppercase text-muted">What should I do now?</div><div class="text-lg font-bold" id="cc-action">SCANNING</div><div class="text-sm text-muted" id="cc-action-detail">Loading…</div></div>
+<p class="text-[10px] text-slate-500" id="feed-status">—</p>
+<section data-view="overview" class="space-y-3">
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+<div class="panel p-3"><div class="text-[10px] uppercase text-slate-500">Symbol</div><div class="font-semibold" id="ov-symbol">—</div></div>
+<div class="panel p-3"><div class="text-[10px] uppercase text-slate-500">Price</div><div class="font-semibold mono" id="ov-price">—</div></div>
+<div class="panel p-3"><div class="text-[10px] uppercase text-slate-500">Decision</div><div class="font-semibold" id="ov-decision">—</div></div>
+<div class="panel p-3"><div class="text-[10px] uppercase text-slate-500">Confidence</div><div class="font-semibold mono" id="ov-conf">—</div></div>
 </div>
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">State</div><div class="text-sm font-semibold" id="cc-state">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Regime</div><div class="text-sm font-semibold" id="cc-regime">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Session</div><div class="text-sm font-semibold" id="cc-session">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Event risk</div><div class="text-sm font-semibold high" id="cc-event-risk">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Confidence</div><div class="text-sm font-semibold mono" id="cc-confidence">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Setup score</div><div class="text-sm font-semibold mono" id="cc-score">—</div></div>
-</div>
-<p class="text-sm text-gray-300" id="cc-why">AETHER X + CRT · min conf 75 · min RR 1.8.</p>
-</div>
-</div>
-<div id="view-quotes" class="view space-y-3">
-<p class="text-xs text-muted">XAUUSD + BTCUSD · reference only</p>
-<div class="panel rounded-lg overflow-hidden">
-<div class="grid grid-cols-12 gap-1 px-3 py-2 text-[10px] uppercase text-muted border-b border-border">
-<div class="col-span-4">Symbol</div><div class="col-span-3 text-right">Price</div><div class="col-span-3 text-right">Change %</div><div class="col-span-2 text-right">Chg</div>
-</div>
-<div id="quotes-list" class="divide-y divide-border"></div>
-</div>
-<p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
-</div>
-<div id="view-events" class="view space-y-5">
-<div class="panel rounded-lg p-5">
-<div class="text-[10px] uppercase tracking-wider text-accent font-semibold mb-2">Next high-impact</div>
-<h1 class="text-2xl font-bold mb-1" id="event-title">—</h1>
-<p class="text-sm text-muted mb-4" id="event-time">—</p>
-<div class="grid grid-cols-2 gap-2 mb-4">
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Bias</div><div id="event-bias" class="font-semibold text-sm">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout</div><div id="event-fakeout" class="font-semibold text-sm high">—</div></div>
-</div>
-<div class="border border-accent/30 rounded-md p-3 bg-accent/5 mb-4">
-<div class="font-semibold text-sm mb-1" id="event-plan">—</div>
-<p class="text-sm text-muted" id="event-plan-text">—</p>
+<div class="panel p-4">
+<div class="text-[10px] uppercase text-gold font-semibold mb-2">Signal</div>
+<div class="flex flex-wrap justify-between gap-3">
+<div><div class="text-xl font-bold" id="sig-decision">—</div><div class="text-sm text-slate-400" id="sig-reason">—</div></div>
+<div class="text-right"><div class="text-[10px] text-slate-500">Conf</div><div class="mono font-semibold" id="sig-conf">—</div></div>
 </div>
 </div>
-<div class="panel rounded-lg overflow-hidden">
-<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">Calendar (SAST)</div>
-<table class="w-full text-sm"><tbody id="calendar-body" class="divide-y divide-border"></tbody></table>
+<div class="panel p-4">
+<div class="text-[10px] uppercase text-gold font-semibold mb-1" id="ai-title">Analysis</div>
+<p class="text-sm text-slate-300 leading-relaxed" id="ai-why">—</p>
 </div>
+<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+<div class="panel p-3"><div class="text-[10px] text-slate-500">CRT phase</div><div class="text-sm font-semibold" id="ov-crt">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">Entry</div><div class="mono text-sm" id="lv-entry">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">SL</div><div class="mono text-sm text-red-400" id="lv-sl">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">TP1</div><div class="mono text-sm text-emerald-400" id="lv-tp1">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">TP2</div><div class="mono text-sm text-emerald-400" id="lv-tp2">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">RR1</div><div class="mono text-sm" id="lv-rr">—</div></div>
 </div>
-<div id="view-risk" class="view">
-<div class="panel rounded-lg p-5">
-<h2 class="font-bold mb-4">Risk Calculator (ZAR)</h2>
-<div class="grid sm:grid-cols-2 gap-3 mb-4">
-<div><label class="text-[10px] uppercase text-muted">Balance (R)</label><input id="risk-balance" type="number" value="10000" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Risk %</label><input id="risk-pct" type="number" step="0.1" value="0.25" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Entry</label><input id="risk-entry" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Stop loss</label><input id="risk-sl" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Take profit</label><input id="risk-tp" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
+<p class="text-[10px] text-slate-600">Signal-only · conf ≥ 75 · RR ≥ 1.8 · never executes · GC=F / BTC-USD reference feeds</p>
+</section>
+<section data-view="chart" class="hidden space-y-3">
+<div class="flex flex-wrap gap-3 text-xs text-slate-400">
+<label class="flex items-center gap-1.5"><input type="checkbox" id="tog-crt" checked class="accent-gold"/> CRT range</label>
+<label class="flex items-center gap-1.5"><input type="checkbox" id="tog-fvg" checked class="accent-gold"/> FVG</label>
+<label class="flex items-center gap-1.5"><input type="checkbox" id="tog-levels" checked class="accent-gold"/> Entry / SL / TP</label>
 </div>
-<button type="button" id="btn-calc-risk" class="px-4 py-2 text-sm font-semibold bg-accent text-black rounded mb-4">Calculate</button>
+<div class="panel overflow-hidden"><div id="chart-container" class="w-full" style="min-height:360px"></div></div>
+<div class="grid grid-cols-3 gap-2 text-sm">
+<div class="panel p-3"><div class="text-[10px] text-slate-500">Last</div><div class="mono font-semibold" id="last-price">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">RSI</div><div class="mono" id="ind-rsi">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">ATR</div><div class="mono" id="ind-atr">—</div></div>
+</div>
+</section>
+<section data-view="crt" class="hidden space-y-3">
+<div class="panel p-4 space-y-3">
+<div class="text-[10px] uppercase text-gold font-semibold">Candle Range Theory</div>
 <div class="grid grid-cols-2 gap-2 text-sm">
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Risk (R)</div><div class="font-semibold mono" id="out-risk-amt">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Reward</div><div class="font-semibold mono" id="out-reward">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] text-muted">R:R</div><div class="font-semibold mono" id="out-rr">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">SL dist</div><div class="font-semibold mono" id="out-dist">—</div></div>
+<div><div class="text-[10px] text-slate-500">Phase</div><div class="font-semibold" id="crt-phase">—</div></div>
+<div><div class="text-[10px] text-slate-500">Bias</div><div class="font-semibold" id="crt-bias">—</div></div>
+<div><div class="text-[10px] text-slate-500">TF aligned</div><div id="crt-align">—</div></div>
+<div><div class="text-[10px] text-slate-500">Confirmation</div><div id="crt-confirm">—</div></div>
+<div><div class="text-[10px] text-slate-500">Range high</div><div class="mono" id="crt-high">—</div></div>
+<div><div class="text-[10px] text-slate-500">Range low</div><div class="mono" id="crt-low">—</div></div>
+<div><div class="text-[10px] text-slate-500">Midpoint</div><div class="mono" id="crt-mid">—</div></div>
+</div>
+<p class="text-sm text-slate-400" id="crt-summary">—</p>
+<p class="text-sm text-slate-300" id="crt-explain">—</p>
+</div>
+<div class="panel p-4">
+<div class="text-[10px] uppercase text-gold font-semibold mb-2">Structure (SMC)</div>
+<div class="grid grid-cols-2 gap-2 text-sm">
+<div><div class="text-[10px] text-slate-500">Bias</div><div id="st-bias">—</div></div>
+<div><div class="text-[10px] text-slate-500">BOS</div><div id="st-bos">—</div></div>
+<div><div class="text-[10px] text-slate-500">CHoCH</div><div id="st-choch">—</div></div>
+<div><div class="text-[10px] text-slate-500">FVGs</div><div id="st-fvg">—</div></div>
+<div><div class="text-[10px] text-slate-500">EMA 9/21</div><div class="mono" id="ind-ema">—</div></div>
 </div>
 </div>
+</section>
+<section data-view="ai" class="hidden space-y-3">
+<div class="panel p-4">
+<div class="text-[10px] uppercase text-gold font-semibold mb-2">AI Analysis Panel</div>
+<div class="space-y-2 text-sm">
+<div class="flex justify-between"><span class="text-slate-500">Decision</span><span id="sig-decision">—</span></div>
+<div class="flex justify-between"><span class="text-slate-500">Confidence</span><span class="mono" id="sig-conf">—</span></div>
+<div class="flex justify-between"><span class="text-slate-500">TP3</span><span class="mono text-emerald-400" id="lv-tp3">—</span></div>
 </div>
+<div class="mt-4 pt-3 border-t border-line">
+<div class="text-[10px] uppercase text-slate-500 mb-1" id="ai-title">—</div>
+<p class="text-sm leading-relaxed text-slate-300" id="ai-why">—</p>
+</div>
+<p class="mt-3 text-[10px] text-slate-600">AI explains evidence only. It does not invent levels.</p>
+</div>
+</section>
+<section data-view="scanner" class="hidden space-y-3">
+<div class="panel p-4">
+<div class="text-[10px] uppercase text-gold font-semibold mb-2">Market Scanner</div>
+<p class="text-sm text-slate-400 mb-3">XAUUSD + BTCUSD · conf ≥ 75.</p>
+<button type="button" id="btn-scan" class="px-4 py-2 text-sm font-semibold rounded bg-gold text-black">Run scan</button>
+<div class="mt-4 text-sm"><div class="text-slate-500 text-xs mb-1">Latest</div><div class="font-semibold" id="sig-decision">—</div><div class="text-slate-400" id="sig-reason">—</div></div>
+</div>
+</section>
+<section data-view="risk" class="hidden">
+<div class="panel p-4 space-y-3">
+<div class="text-[10px] uppercase text-gold font-semibold">Risk Calculator (ZAR)</div>
+<div class="grid sm:grid-cols-2 gap-2">
+<div><label class="text-[10px] text-slate-500">Balance (R)</label><input id="risk-bal" type="number" value="10000" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
+<div><label class="text-[10px] text-slate-500">Risk %</label><input id="risk-pct" type="number" step="0.05" value="0.25" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
+<div><label class="text-[10px] text-slate-500">Entry</label><input id="risk-entry" type="number" step="0.01" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
+<div><label class="text-[10px] text-slate-500">Stop</label><input id="risk-sl" type="number" step="0.01" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
+<div><label class="text-[10px] text-slate-500">Take profit</label><input id="risk-tp" type="number" step="0.01" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
+</div>
+<button type="button" id="btn-risk" class="px-4 py-2 text-sm font-semibold rounded bg-gold text-black">Calculate</button>
+<div class="grid grid-cols-2 gap-2 text-sm">
+<div class="bg-black/40 rounded p-3 border border-line"><div class="text-[10px] text-slate-500">Risk (R)</div><div class="mono" id="risk-out-amt">—</div></div>
+<div class="bg-black/40 rounded p-3 border border-line"><div class="text-[10px] text-slate-500">SL dist</div><div class="mono" id="risk-out-dist">—</div></div>
+<div class="bg-black/40 rounded p-3 border border-line"><div class="text-[10px] text-slate-500">R:R</div><div class="mono" id="risk-out-rr">—</div></div>
+<div class="bg-black/40 rounded p-3 border border-line"><div class="text-[10px] text-slate-500">Reward</div><div class="mono" id="risk-out-reward">—</div></div>
+</div>
+</div>
+</section>
+<section data-view="calendar" class="hidden">
+<div class="panel overflow-hidden">
+<div class="px-4 py-2 text-[10px] uppercase text-slate-500 border-b border-line">High-impact (SAST)</div>
+<table class="w-full text-sm"><tbody id="cal-body" class="divide-y divide-line"></tbody></table>
+</div>
+</section>
 </main>
-<footer class="max-w-5xl mx-auto px-4 py-6 border-t border-border text-xs text-muted">
-<div class="font-semibold text-gray-300">ApexEdge AI · AETHER X · CRT</div>
-<p class="mt-2">© 2026 · Signal-only · Not financial advice</p>
+<footer class="max-w-6xl mx-auto px-3 py-6 border-t border-line text-xs text-slate-600">
+<div class="font-semibold text-slate-400">ApexEdge AI · AETHER X · CRT</div>
+<p class="mt-1">© 2026 · Signal-only · Not financial advice</p>
 </footer>
-<script src="apex-live.js?v=crt-1"></script>
+<script src="terminal.js?v=prod-1"></script>
 </body>
 </html>
