@@ -50,14 +50,14 @@ footer{padding-bottom:calc(12px + var(--safe-bottom))}
 <main class="max-w-5xl mx-auto px-4 py-6">
 <div id="view-command" class="view active space-y-5">
 <div class="panel rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Status</div><div class="font-semibold" id="action-alert">Monitoring</div><div class="text-sm text-muted" id="action-detail">Knowledge updated · PCE/GDP desk active when in window</div></div>
+<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Status</div><div class="font-semibold" id="action-alert">AETHER X</div><div class="text-sm text-muted" id="action-detail">Scanner drives Command · signal-only</div></div>
 <div class="text-right"><div class="text-[10px] text-muted uppercase">Next focus</div><div class="mono text-sm" id="countdown">—</div></div>
 </div>
 <div class="flex flex-wrap gap-2" id="instrument-tabs"></div>
 <div class="panel rounded-lg p-4">
 <div class="flex flex-wrap justify-between gap-3 mb-4">
 <div><div class="text-[10px] uppercase text-muted">Selected</div><div class="text-xl font-bold" id="cc-symbol">XAUUSD</div><div class="text-sm text-muted" id="cc-name">Gold</div></div>
-<div class="text-right max-w-[60%]"><div class="text-[10px] uppercase text-muted">What should I do now?</div><div class="text-lg font-bold" id="cc-action">WAIT</div><div class="text-sm text-muted" id="cc-action-detail">—</div></div>
+<div class="text-right max-w-[60%]"><div class="text-[10px] uppercase text-muted">What should I do now?</div><div class="text-lg font-bold" id="cc-action">SCANNING</div><div class="text-sm text-muted" id="cc-action-detail">Loading AETHER X…</div></div>
 </div>
 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">State</div><div class="text-sm font-semibold" id="cc-state">—</div></div>
@@ -67,7 +67,7 @@ footer{padding-bottom:calc(12px + var(--safe-bottom))}
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Confidence</div><div class="text-sm font-semibold mono" id="cc-confidence">—</div></div>
 <div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Setup score</div><div class="text-sm font-semibold mono" id="cc-score">—</div></div>
 </div>
-<p class="text-sm text-gray-300" id="cc-why">AETHER X · signal-only. High-impact: PCE/GDP 23 Dec · NFP 8 Jan · CPI 13 Jan · FOMC 27 Jan 2027.</p>
+<p class="text-sm text-gray-300" id="cc-why">AETHER X scans H4→H1→M15. Min confidence 75 · min RR 1.8 · NO_TRADE when quality fails.</p>
 </div>
 </div>
 <div id="view-quotes" class="view space-y-3">
@@ -81,48 +81,24 @@ footer{padding-bottom:calc(12px + var(--safe-bottom))}
 <p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
 </div>
 <div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Day trading bias. Event risk elevates around PCE, NFP, CPI, FOMC.</p>
+<p class="text-sm text-muted">Use Command → Scan for AETHER X setups. Signals tab will mirror published plans next.</p>
 <div class="space-y-3" id="daily-signals"></div>
 </div>
 <div id="view-goldbot" class="view space-y-4">
 <div class="panel rounded-lg p-4 border border-accent/40">
-<div class="flex flex-wrap justify-between gap-2 mb-3">
-<div>
 <div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Gold robot · 03:00 SAST</div>
-<div class="font-bold text-lg">XAUUSD · 4H→1H→15M→5M</div>
-<p class="text-xs text-muted mt-1">Overnight structure scan. Day events use Command + Events.</p>
-</div>
-<button type="button" id="btn-gold-scan" class="px-3 py-1.5 text-xs font-semibold bg-accent text-black rounded h-fit">Scan now</button>
-</div>
-<div class="grid grid-cols-2 gap-2 mb-3 text-sm">
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Window</div><div class="font-semibold" id="gold-window">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">Phase</div><div class="font-semibold" id="gold-phase">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">4H structure</div><div class="font-semibold" id="gold-bias4">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted uppercase">1H structure</div><div class="font-semibold" id="gold-bias1">—</div></div>
-</div>
-<div id="gold-signal-box" class="rounded-md border border-border p-3 bg-black/40 mb-3">
+<div class="font-bold text-lg">Overnight structure · day bias is Command scan</div>
+<button type="button" id="btn-gold-scan" class="mt-3 px-3 py-1.5 text-xs font-semibold bg-accent text-black rounded">Scan now</button>
+<div id="gold-signal-box" class="rounded-md border border-border p-3 bg-black/40 mt-3">
 <div class="text-lg font-bold" id="gold-dir">IDLE</div>
-<p class="text-sm text-gray-300" id="gold-reason">Outside 03:00 → use Signals / Events for day bias.</p>
-<div class="grid grid-cols-2 gap-2 text-sm mono mt-2">
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Entry @</div><div id="gold-entry">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">TP @</div><div id="gold-tp">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">Partial @</div><div id="gold-partial">—</div></div>
-<div class="bg-black/50 rounded p-2 border border-border"><div class="text-[9px] text-muted">SL @</div><div id="gold-sl">—</div></div>
-</div>
-</div>
-<div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2 gap-2">
-<div class="text-[10px] uppercase text-muted">Gemini analysis</div>
-<button type="button" id="btn-ai-gold" class="px-3 py-1 text-xs border border-border rounded">Explain with Gemini</button>
-</div>
-<pre id="ai-gold-result" class="ai-box-gold text-gray-300">Tap Explain after Scan.</pre>
+<p class="text-sm text-gray-300" id="gold-reason">Prefer Command AETHER scan for day setups.</p>
 </div>
 </div>
 </div>
 <div id="view-events" class="view space-y-5">
 <div class="panel rounded-lg p-5">
 <div class="flex items-center gap-2 mb-3"><span class="w-1.5 h-1.5 rounded-full bg-accent animate-pulse"></span><span class="text-[10px] uppercase tracking-wider text-accent font-semibold">Next high-impact</span></div>
-<h1 class="text-2xl font-bold mb-1" id="event-title">Loading event knowledge…</h1>
+<h1 class="text-2xl font-bold mb-1" id="event-title">Loading…</h1>
 <p class="text-sm text-muted mb-5" id="event-time">—</p>
 <div class="grid grid-cols-2 gap-2 mb-4">
 <div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Bias</div><div id="event-bias" class="font-semibold text-sm">—</div></div>
@@ -139,30 +115,19 @@ footer{padding-bottom:calc(12px + var(--safe-bottom))}
 <div class="text-[10px] uppercase text-muted font-semibold mb-1">Post-event</div>
 <p class="text-sm text-gray-300" id="event-post">After spike: exhaust then pullback or reverse.</p>
 </div>
-<div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Event playbook</div><button id="btn-ai-event" class="px-3 py-1 text-xs border border-border rounded">Analyse Event</button></div>
-<pre id="ai-event-result" class="ai-box text-sm text-gray-300">Direction · size · after match / fake.</pre>
-</div>
 </div>
 <div class="panel rounded-lg overflow-hidden">
-<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">Forward calendar (SAST focus)</div>
-<table class="w-full text-sm"><thead><tr class="text-[10px] uppercase text-muted border-b border-border"><th class="px-3 py-2 text-left">Date</th><th class="px-3 py-2 text-left">Time</th><th class="px-3 py-2 text-left">Event</th><th class="px-3 py-2 text-left">Impact</th><th class="px-3 py-2 text-left">Note</th></tr></thead><tbody id="calendar-body" class="divide-y divide-border"></tbody></table>
+<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">Forward calendar</div>
+<table class="w-full text-sm"><tbody id="calendar-body" class="divide-y divide-border"></tbody></table>
 </div>
 </div>
-<div id="view-gap" class="view">
-<div class="panel rounded-lg p-5">
-<h2 class="font-bold mb-2">Gap Trading</h2>
-<p class="text-sm text-muted mb-4">Friday close → Monday gap (Gold / BTC).</p>
-<div class="font-semibold mb-1" id="gap-bias">Inactive</div>
-<p class="text-sm text-muted mb-4" id="gap-note">Activates Friday close.</p>
-</div>
-</div>
+<div id="view-gap" class="view"><div class="panel rounded-lg p-5"><h2 class="font-bold mb-2">Gap Trading</h2><p class="text-sm text-muted">Friday close → Monday gap.</p><div id="gap-bias">Inactive</div></div></div>
 <div id="view-risk" class="view">
 <div class="panel rounded-lg p-5">
 <h2 class="font-bold mb-4">Risk Calculator (ZAR)</h2>
 <div class="grid sm:grid-cols-2 gap-3 mb-4">
 <div><label class="text-[10px] uppercase text-muted">Balance (R)</label><input id="risk-balance" type="number" value="10000" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Risk %</label><input id="risk-pct" type="number" step="0.1" value="0.5" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
+<div><label class="text-[10px] uppercase text-muted">Risk %</label><input id="risk-pct" type="number" step="0.1" value="0.25" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
 <div><label class="text-[10px] uppercase text-muted">Entry</label><input id="risk-entry" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
 <div><label class="text-[10px] uppercase text-muted">Stop loss</label><input id="risk-sl" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
 <div><label class="text-[10px] uppercase text-muted">Take profit</label><input id="risk-tp" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
@@ -177,28 +142,12 @@ footer{padding-bottom:calc(12px + var(--safe-bottom))}
 </div>
 </div>
 <div id="view-journal" class="view space-y-4">
-<div class="panel rounded-lg p-4 border border-accent/20">
-<div class="font-bold text-lg mb-2">Trade journal</div>
-<p class="text-xs text-muted mb-3">Manual + auto log of TP/SL outcomes.</p>
-<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4 text-sm">
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Trades</div><div class="font-semibold mono" id="j-count">0</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">TP wins</div><div class="font-semibold mono buy" id="j-wins">0</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">SL losses</div><div class="font-semibold mono sell" id="j-loss">0</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Win rate</div><div class="font-semibold mono" id="j-wr">—</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] text-muted uppercase">Net pts</div><div class="font-semibold mono" id="j-net">0</div></div>
-</div>
-<button id="btn-journal-add" class="px-4 py-2 text-sm font-semibold bg-accent text-black rounded">Add manual entry</button>
-</div>
-<div class="panel rounded-lg overflow-hidden">
-<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">History</div>
-<div id="journal-list" class="divide-y divide-border text-sm max-h-[28rem] overflow-y-auto"></div>
-</div>
+<div class="panel rounded-lg p-4"><div class="font-bold">Trade journal</div><div id="journal-list" class="text-sm text-muted mt-2">—</div></div>
 </div>
 </main>
 <footer class="max-w-5xl mx-auto px-4 py-6 border-t border-border text-xs text-muted">
 <div class="font-semibold text-gray-300">ApexEdge AI · AETHER X</div>
-<div class="mt-1">Rinoko Blessing Makaringe</div>
-<p class="mt-3">© 2026 · Signal-only · Not financial advice · Confirm levels on your broker</p>
+<p class="mt-2">© 2026 · Signal-only · Not financial advice · Confirm levels on your broker</p>
 </footer>
 <script>
 (function(){
@@ -214,20 +163,16 @@ footer{padding-bottom:calc(12px + var(--safe-bottom))}
   });
   window.showView=function(name){
     document.querySelectorAll('.view').forEach(function(el){ el.classList.remove('active'); });
-    document.querySelectorAll('.tab-btn').forEach(function(t){
-      t.classList.toggle('active', t.getAttribute('data-view')===name);
-    });
+    document.querySelectorAll('.tab-btn').forEach(function(t){ t.classList.toggle('active', t.getAttribute('data-view')===name); });
     var pane=document.getElementById('view-'+name);
     if(pane) pane.classList.add('active');
   };
-  function clock(){
-    var el=document.getElementById('live-clock');
-    if(el) el.textContent=new Date().toLocaleString('en-ZA',{timeZone:'Africa/Johannesburg',hour12:false});
-  }
+  function clock(){ var el=document.getElementById('live-clock'); if(el) el.textContent=new Date().toLocaleString('en-ZA',{timeZone:'Africa/Johannesburg',hour12:false}); }
   clock(); setInterval(clock,1000);
 })();
 </script>
 <script src="app.js"></script>
+<script src="aether-command.js?v=ax-cmd-1"></script>
 <script src="event-desk.js?v=pce-dec23-2026"></script>
 <script src="ppi-desk.js?v=ppi-dec15-live"></script>
 <script src="nfp-desk.js?v=nfp-clean-v3"></script>
