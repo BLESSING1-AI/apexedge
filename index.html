@@ -3,223 +3,94 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<title>ApexEdge AI | AETHER X Intelligence</title>
-<meta name="description" content="ApexEdge AI — AETHER X signal-only intelligence for XAUUSD and BTCUSD."/>
-<meta name="theme-color" content="#0a0a0c"/>
-<meta name="application-name" content="ApexEdge"/>
-<meta name="mobile-web-app-capable" content="yes"/>
+<title>ApexEdge · AETHER X Intelligence</title>
+<meta name="description" content="ApexEdge multi-market signal terminal. Watchlist-driven analysis. Signal-only."/>
+<meta name="theme-color" content="#07070a"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-<meta name="apple-mobile-web-app-title" content="ApexEdge"/>
 <link rel="manifest" href="/manifest.webmanifest"/>
-<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
-<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png"/>
-<link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png"/>
-<link rel="icon" type="image/svg+xml" href="/icons/logo.svg"/>
-<script src="https://cdn.tailwindcss.com"></script>
-<script>tailwind.config={theme:{extend:{colors:{black:'#0a0a0c',panel:'#121214',border:'#1a1a1e',muted:'#6b6b76',accent:'#d4a017',danger:'#dc2626'}}}}</script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{--safe-top:env(safe-area-inset-top,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px)}
-body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5;padding-left:var(--safe-left);padding-right:var(--safe-right)}
-.mono{font-family:'JetBrains Mono',monospace}
-.panel{background:#121214;border:1px solid #1a1a1e}
-.buy{color:#22c55e}.sell{color:#ef4444}.high{color:#f59e0b}.wait{color:#94a3b8}
-.ai-box{max-height:240px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;line-height:1.55;-webkit-overflow-scrolling:touch}
-.ai-box-gold{max-height:min(70vh,520px);min-height:220px;overflow-y:auto;overflow-x:hidden;white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:13px;-webkit-overflow-scrolling:touch;padding:8px 4px}
-.tab-btn.active{color:#fff;border-bottom:2px solid #d4a017}
-.view{display:none}.view.active{display:block}
-#ae-install-banner{display:none}
-#ae-install-banner.show{display:flex}
-#ae-offline-bar{display:none;background:#7f1d1d;color:#fecaca;font-size:11px;text-align:center;padding:6px 12px}
-#ae-offline-bar.show{display:block}
-header{padding-top:var(--safe-top)}
-footer{padding-bottom:calc(12px + var(--safe-bottom))}
+:root{--bg:#07070a;--bg2:#0c0c11;--card:#111118;--card2:#16161f;--line:#22222e;--line2:#2c2c3a;--text:#f2f2f7;--muted:#8b8b9e;--dim:#5c5c70;--gold:#e8b84a;--green:#34d399;--red:#f87171;--blue:#60a5fa;--radius:14px;--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;padding:0}html,body{height:100%}
+body{font-family:"DM Sans",system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;background-image:radial-gradient(ellipse 80% 50% at 50% -20%,rgba(232,184,74,.08),transparent);min-height:100vh}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}.shell{max-width:720px;margin:0 auto;padding:0 16px 100px}
+.topbar{position:sticky;top:0;z-index:50;backdrop-filter:blur(16px);background:rgba(7,7,10,.85);border-bottom:1px solid var(--line);padding:12px 16px}
+.topbar-inner{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px}.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#e8b84a,#a67c1a);display:grid;place-items:center;font-weight:800;font-size:13px;color:#111;box-shadow:0 0 24px rgba(232,184,74,.25)}
+.brand h1{font-size:15px;font-weight:700}.brand p{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;margin-top:1px}
+.live-pill{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);background:var(--card);border:1px solid var(--line);padding:6px 10px;border-radius:999px}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 2s infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+.hero{padding:28px 0 8px}.hero h2{font-size:clamp(22px,5vw,28px);font-weight:700;letter-spacing:-.03em;line-height:1.2}.hero h2 span{color:var(--gold)}.hero p{margin-top:8px;color:var(--muted);font-size:14px;line-height:1.5;max-width:36em}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}.stat .k{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}.stat .v{font-size:16px;font-weight:600;margin-top:4px;font-family:"IBM Plex Mono",monospace}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}.card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}.card-hd h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}.card-bd{padding:16px}
+.search-wrap{position:relative}.search-wrap input{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:12px;padding:14px 16px 14px 42px;color:var(--text);font-size:15px;outline:none;font-family:inherit}.search-wrap input:focus{border-color:var(--gold)}.search-wrap input::placeholder{color:var(--dim)}.search-ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+.btn{border:none;cursor:pointer;font-family:inherit;font-weight:600;border-radius:10px;padding:10px 16px;font-size:13px}.btn:disabled{opacity:.5}.btn-gold{background:linear-gradient(135deg,#e8b84a,#c9952a);color:#111}.btn-ghost{background:transparent;border:1px solid var(--line2);color:var(--muted)}.btn-danger{background:transparent;border:1px solid var(--line2);color:var(--dim)}.btn-sm{padding:7px 12px;font-size:12px;border-radius:8px}
+.hit{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}.hit .sym{font-weight:600;font-size:14px}.hit .nm{font-size:11px;color:var(--muted);margin-top:2px}.badge{font-size:10px;padding:3px 8px;border-radius:999px;background:rgba(232,184,74,.12);color:var(--gold);font-weight:600}
+.wrow{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--line)}.wrow .main{flex:1;min-width:0;text-align:left;background:none;border:none;color:inherit;cursor:pointer;font-family:inherit}.wrow .sym{font-weight:700;font-size:15px}.wrow .nm{font-size:11px;color:var(--muted);margin-top:2px}.wrow .px{text-align:right}.wrow .px .p{font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:600}.wrow .px .c{font-family:"IBM Plex Mono",monospace;font-size:11px;margin-top:2px}.up{color:var(--green)}.dn{color:var(--red)}
+.sig{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;position:relative;overflow:hidden;margin-bottom:10px}.sig::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dim)}.sig.buy::before{background:var(--green)}.sig.sell::before{background:var(--red)}.sig .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.sig .dec{font-size:20px;font-weight:700;margin-top:4px}.sig.buy .dec{color:var(--green)}.sig.sell .dec{color:var(--red)}.sig .why{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45}.levels{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px}@media(min-width:480px){.levels{grid-template-columns:repeat(4,1fr)}}.lv{background:var(--bg2);border-radius:10px;padding:10px}.lv .l{font-size:10px;color:var(--dim);text-transform:uppercase}.lv .x{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;margin-top:4px}
+#chart-container{width:100%;min-height:360px;background:var(--bg2)}.tf-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.chip{background:var(--card2);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}.chip.on{background:rgba(232,184,74,.15);border-color:var(--gold);color:var(--gold)}select{background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 12px;font-size:13px;font-family:inherit}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(12,12,17,.92);backdrop-filter:blur(20px);border-top:1px solid var(--line);padding:8px 12px calc(8px + var(--safe-b))}.bnav-inner{max-width:720px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.bnav button{background:none;border:none;color:var(--dim);cursor:pointer;font-family:inherit;font-size:10px;font-weight:600;padding:8px 4px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:4px}.bnav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}.bnav button.on{color:var(--gold);background:rgba(232,184,74,.08)}
+.panel{display:none}.panel.on{display:block}.empty{padding:32px 16px;text-align:center;color:var(--muted);font-size:14px}.hint{font-size:11px;color:var(--dim);line-height:1.5;margin-top:12px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field label{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;margin-bottom:6px}.field input{width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:10px;padding:12px;color:var(--text);font-size:14px;font-family:inherit;outline:none}.field input:focus{border-color:var(--gold)}.knowledge{margin-top:16px;padding:14px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(232,184,74,.08),rgba(96,165,250,.04));border:1px solid rgba(232,184,74,.2);font-size:12px;color:var(--muted);line-height:1.55}.knowledge strong{color:var(--gold)}.feed{font-size:11px;color:var(--dim);margin:8px 0 12px;font-family:"IBM Plex Mono",monospace}
 </style>
 </head>
-<body class="min-h-screen antialiased">
-<div id="ae-offline-bar">OFFLINE — prices and signals are not live. Showing last connection state only.</div>
-<div id="ae-install-banner" class="fixed bottom-0 inset-x-0 z-[60] items-center justify-between gap-3 px-4 py-3 bg-panel border-t border-border" style="padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))">
-  <div class="min-w-0">
-    <div class="text-xs font-semibold text-white truncate">Install ApexEdge AI</div>
-    <div class="text-[10px] text-muted truncate">AETHER X Intelligence · home screen app</div>
-  </div>
-  <div class="flex gap-2 shrink-0">
-    <button type="button" id="ae-install-dismiss" class="text-[11px] text-muted px-2 py-1">Not now</button>
-    <button type="button" id="ae-install-btn" class="text-[11px] font-semibold bg-accent text-black rounded px-3 py-1.5">Install</button>
-  </div>
+<body>
+<div class="topbar"><div class="topbar-inner"><div class="brand"><div class="logo">AE</div><div><h1>ApexEdge</h1><p>AETHER X · 2026</p></div></div><div class="live-pill"><span class="dot"></span><span id="live-clock">—</span></div></div></div>
+<div class="shell">
+<div class="hero"><h2>Your markets.<br/><span>Your signals.</span></h2><p>Search any instrument, add it to your list, run AETHER X. Signal-only — never executes.</p>
+<div class="stats"><div class="stat"><div class="k">Universe</div><div class="v" id="stat-uni">20</div></div><div class="stat"><div class="k">Watchlist</div><div class="v" id="stat-wl">0</div></div><div class="stat"><div class="k">Min conf</div><div class="v">75</div></div></div></div>
+<section class="panel on" data-panel="watchlist">
+<div class="card" style="margin-top:8px"><div class="card-hd"><h3>Search universe</h3></div><div class="card-bd">
+<div class="search-wrap"><svg class="search-ico" width="18" height="18" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/></svg>
+<input id="sym-search" type="search" placeholder="EUR, gold, NASDAQ, bitcoin…" autocomplete="off"/></div>
+<div id="search-results" style="margin-top:8px"></div>
+<p class="hint">Press Add — only your list is scanned.</p></div></div>
+<div class="card" style="margin-top:14px"><div class="card-hd"><h3>My watchlist</h3><button type="button" class="btn btn-ghost btn-sm" id="btn-clear-watch">Clear</button></div><div id="watch-list"></div></div>
+<div class="knowledge"><strong>How AETHER X decides</strong><br/>H4 bias → H1 structure / liquidity / FVG → M15 confirmation → CRT. Plans only when conf ≥ 75 and RR ≥ 1.8.</div>
+</section>
+<section class="panel" data-panel="signals">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px"><div><div style="font-size:13px;font-weight:600">Signals</div><div class="hint" id="signals-meta" style="margin:0">Add symbols first</div></div>
+<button type="button" class="btn btn-gold" id="btn-scan-all">Scan all</button></div>
+<div id="signals-list"></div>
+<p class="hint">Reference only. ApexEdge does not place orders.</p>
+</section>
+<section class="panel" data-panel="chart">
+<div class="tf-row"><select id="chart-symbol"></select>
+<button type="button" class="chip" data-tf="M15">M15</button>
+<button type="button" class="chip on" data-tf="H1">H1</button>
+<button type="button" class="chip" data-tf="H4">H4</button>
+<button type="button" class="btn btn-gold btn-sm" id="btn-scan-one" style="margin-left:auto">Scan</button></div>
+<div class="feed" id="feed-status">—</div>
+<div class="card"><div id="chart-container"></div></div>
+<div class="grid2" style="margin-top:12px">
+<div class="card" style="padding:12px"><div class="hint" style="margin:0">Decision</div><div id="ch-dec" style="font-weight:700;font-size:18px;margin-top:4px">—</div></div>
+<div class="card" style="padding:12px"><div class="hint" style="margin:0">Confidence</div><div id="ch-conf" class="mono" style="font-weight:600;font-size:18px;margin-top:4px">—</div></div>
+<div class="card" style="padding:12px"><div class="hint" style="margin:0">Entry</div><div id="ch-entry" class="mono" style="margin-top:4px">—</div></div>
+<div class="card" style="padding:12px"><div class="hint" style="margin:0">Stop</div><div id="ch-sl" class="mono" style="color:var(--red);margin-top:4px">—</div></div>
+</div></section>
+<section class="panel" data-panel="risk">
+<div class="card" style="margin-top:8px"><div class="card-hd"><h3>Position risk (ZAR)</h3></div><div class="card-bd">
+<div class="grid2">
+<div class="field"><label>Balance</label><input id="risk-bal" type="number" value="10000"/></div>
+<div class="field"><label>Risk %</label><input id="risk-pct" type="number" step="0.05" value="0.25"/></div>
+<div class="field"><label>Entry</label><input id="risk-entry" type="number" step="any"/></div>
+<div class="field"><label>SL</label><input id="risk-sl" type="number" step="any"/></div>
+<div class="field" style="grid-column:1/-1"><label>TP</label><input id="risk-tp" type="number" step="any"/></div>
 </div>
-<header class="border-b border-border bg-black/95 backdrop-blur sticky top-0 z-50">
-<div class="max-w-5xl mx-auto px-4 h-12 flex items-center justify-between">
-<div class="flex items-center gap-2 min-w-0">
-<img src="/icons/icon-72.png" alt="" width="28" height="28" class="rounded-md shrink-0" onerror="this.style.display='none'"/>
-<div class="min-w-0">
-  <div class="font-bold text-xs tracking-wide truncate">APEXEDGE AI</div>
-  <div class="text-[9px] text-muted uppercase tracking-widest truncate">AETHER X Intelligence</div>
+<button type="button" class="btn btn-gold" id="btn-risk" style="margin-top:14px;width:100%">Calculate</button>
+<div class="grid2" style="margin-top:14px">
+<div class="card" style="padding:12px"><div class="hint" style="margin:0">Risk amount</div><div id="risk-out-amt" class="mono" style="margin-top:4px">—</div></div>
+<div class="card" style="padding:12px"><div class="hint" style="margin:0">R:R</div><div id="risk-out-rr" class="mono" style="margin-top:4px">—</div></div>
+<div class="card" style="padding:12px"><div class="hint" style="margin:0">SL distance</div><div id="risk-out-dist" class="mono" style="margin-top:4px">—</div></div>
+<div class="card" style="padding:12px"><div class="hint" style="margin:0">Reward</div><div id="risk-out-reward" class="mono" style="margin-top:4px">—</div></div>
+</div></div></div></section>
 </div>
-</div>
-<div class="text-[11px] mono text-muted shrink-0" id="live-clock"></div>
-</div>
-<nav class="max-w-5xl mx-auto px-2 flex gap-0 overflow-x-auto text-xs border-t border-border/50" style="-webkit-overflow-scrolling:touch">
-<button type="button" data-view="command" class="tab-btn active shrink-0 px-3 py-2.5 text-muted">Command</button>
-<button type="button" data-view="quotes" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Quotes</button>
-<button type="button" data-view="signals" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Signals</button>
-<button type="button" data-view="goldbot" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gold 03:00</button>
-<button type="button" data-view="events" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Events</button>
-<button type="button" data-view="gap" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Gap</button>
-<button type="button" data-view="risk" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Risk ZAR</button>
-<button type="button" data-view="journal" class="tab-btn shrink-0 px-3 py-2.5 text-muted">Journal</button>
-</nav>
-</header>
-<main class="max-w-5xl mx-auto px-4 py-6">
-<div id="view-command" class="view active space-y-5">
-<div class="panel rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-<div><div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Status</div><div class="font-semibold" id="action-alert">PPI DESK LIVE</div><div class="text-sm text-muted" id="action-detail">15:30 SAST · soft consensus → LEAN BUY XAU</div></div>
-<div class="text-right"><div class="text-[10px] text-muted uppercase">PPI countdown</div><div class="mono text-sm" id="countdown">—</div></div>
-</div>
-<div class="flex flex-wrap gap-2" id="instrument-tabs"></div>
-<div class="panel rounded-lg p-4">
-<div class="flex flex-wrap justify-between gap-3 mb-4">
-<div><div class="text-[10px] uppercase text-muted">Selected</div><div class="text-xl font-bold" id="cc-symbol">XAUUSD</div><div class="text-sm text-muted" id="cc-name">Gold</div></div>
-<div class="text-right max-w-[60%]"><div class="text-[10px] uppercase text-muted">What should I do now?</div><div class="text-lg font-bold buy" id="cc-action">LEAN BUY XAU</div><div class="text-sm text-muted" id="cc-action-detail">Soft PPI base case · hot print flips to SELL</div></div>
-</div>
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">State</div><div class="text-sm font-semibold" id="cc-state">BUY</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Regime</div><div class="text-sm font-semibold" id="cc-regime">PPI WINDOW</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Session</div><div class="text-sm font-semibold" id="cc-session">NY open</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Event risk</div><div class="text-sm font-semibold high" id="cc-event-risk">HIGH</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Confidence</div><div class="text-sm font-semibold mono" id="cc-confidence">EVENT</div></div>
-<div class="bg-black/50 rounded p-2.5 border border-border"><div class="text-[9px] uppercase text-muted">Setup score</div><div class="text-sm font-semibold mono" id="cc-score">—</div></div>
-</div>
-<p class="text-sm text-gray-300" id="cc-why">PPI today 15:30 SAST. Consensus soft (~−0.2%/−0.1% headline, core ~+0.2%). Soft → BUY XAU. Hot → SELL XAU. Wait for first spike. Fixed SL. Signal-only.</p>
-</div>
-</div>
-<div id="view-quotes" class="view space-y-3">
-<p class="text-xs text-muted">Live reference · XAUUSD + BTCUSD · enter on your broker</p>
-<div class="panel rounded-lg overflow-hidden">
-<div class="grid grid-cols-12 gap-1 px-3 py-2 text-[10px] uppercase text-muted border-b border-border">
-<div class="col-span-4">Symbol</div>
-<div class="col-span-3 text-right">Price</div>
-<div class="col-span-3 text-right">Change %</div>
-<div class="col-span-2 text-right">Chg</div>
-</div>
-<div id="quotes-list" class="divide-y divide-border"></div>
-</div>
-<p class="text-[10px] text-muted" id="quotes-source">Feed: —</p>
-</div>
-<div id="view-signals" class="view space-y-4">
-<p class="text-sm text-muted">Day trading bias. Today’s priority is PPI at 15:30 SAST — see Events + Command.</p>
-<div class="space-y-3" id="daily-signals"></div>
-</div>
-<div id="view-goldbot" class="view space-y-4">
-<div class="panel rounded-lg p-4 border border-accent/40">
-<div class="text-[10px] uppercase tracking-wider text-accent font-semibold">Gold robot · 03:00 SAST</div>
-<div class="font-bold text-lg">XAUUSD · idle until overnight window</div>
-<p class="text-xs text-muted mt-1">For PPI use Command + Events (not the 03:00 bot).</p>
-<button type="button" id="btn-gold-scan" class="mt-3 px-3 py-1.5 text-xs font-semibold bg-accent text-black rounded">Scan now</button>
-<div id="gold-signal-box" class="rounded-md border border-border p-3 bg-black/40 mt-3">
-<div class="text-lg font-bold" id="gold-dir">IDLE</div>
-<p class="text-sm text-gray-300" id="gold-reason">Outside 03:00 — PPI desk is active on Command/Events.</p>
-</div>
-</div>
-</div>
-<div id="view-events" class="view space-y-5">
-<div class="panel rounded-lg p-5">
-<div class="flex items-center gap-2 mb-3"><span class="w-1.5 h-1.5 rounded-full bg-accent animate-pulse"></span><span class="text-[10px] uppercase tracking-wider text-accent font-semibold">Next high-impact</span></div>
-<h1 class="text-2xl font-bold mb-1" id="event-title">PPI · Producer Prices (Nov data)</h1>
-<p class="text-sm text-muted mb-5" id="event-time">Tue 15 Dec 2026 · 08:30 ET · 15:30 SAST</p>
-<div class="grid grid-cols-2 gap-2 mb-4">
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Bias</div><div id="event-bias" class="font-semibold text-sm buy">LEAN BUY XAU</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Fakeout</div><div id="event-fakeout" class="font-semibold text-sm high">HIGH</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Entry window</div><div class="font-semibold text-sm">30–90s after print</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] uppercase text-muted">Expected move</div><div id="event-move" class="font-semibold text-sm text-accent">XAU primary</div></div>
-</div>
-<div class="border border-accent/30 rounded-md p-3 bg-accent/5 mb-4">
-<div class="text-[10px] uppercase text-accent font-semibold mb-1">Pre-event plan</div>
-<div class="font-semibold text-sm mb-1" id="event-plan">PRIMARY LEAN: BUY GOLD on soft PPI</div>
-<p class="text-sm text-muted" id="event-plan-text">Consensus soft (~−0.2%/−0.1% headline, prev +0.3%; core ~+0.2%). Soft → BUY XAU. Hot (headline ≥0.1% or core ≥0.3%) → SELL XAU. 1 pos max. Fixed SL. Do not chase first tick.</p>
-</div>
-<div class="border border-border rounded-md p-3 bg-black/30 mb-4">
-<div class="text-[10px] uppercase text-muted font-semibold mb-1">Post-event</div>
-<p class="text-sm text-gray-300" id="event-post">After spike: exhaust then pullback or reverse. Soft supports gold bid; hot pressures gold.</p>
-</div>
-<div class="border border-border rounded-md p-3 bg-black/30">
-<div class="flex justify-between items-center mb-2"><div class="text-[10px] uppercase text-muted">Event playbook</div><button id="btn-ai-event" class="px-3 py-1 text-xs border border-border rounded">Analyse Event</button></div>
-<pre id="ai-event-result" class="ai-box text-sm text-gray-300">Soft PPI → BUY XAU · Hot PPI → SELL XAU · wait 30–90s after print.</pre>
-</div>
-</div>
-<div class="panel rounded-lg overflow-hidden">
-<div class="px-4 py-2 text-[10px] uppercase text-muted border-b border-border">Calendar</div>
-<table class="w-full text-sm"><tbody id="calendar-body" class="divide-y divide-border"></tbody></table>
-</div>
-</div>
-<div id="view-gap" class="view"><div class="panel rounded-lg p-5"><h2 class="font-bold mb-2">Gap Trading</h2><p class="text-sm text-muted">Friday close → Monday gap.</p></div></div>
-<div id="view-risk" class="view">
-<div class="panel rounded-lg p-5">
-<h2 class="font-bold mb-4">Risk Calculator (ZAR)</h2>
-<div class="grid sm:grid-cols-2 gap-3 mb-4">
-<div><label class="text-[10px] uppercase text-muted">Balance (R)</label><input id="risk-balance" type="number" value="10000" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Risk %</label><input id="risk-pct" type="number" step="0.1" value="0.5" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Entry</label><input id="risk-entry" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Stop loss</label><input id="risk-sl" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-<div><label class="text-[10px] uppercase text-muted">Take profit</label><input id="risk-tp" type="number" step="0.01" class="w-full mt-1 bg-black border border-border rounded px-3 py-2 text-sm"></div>
-</div>
-<button id="btn-calc-risk" class="px-4 py-2 text-sm font-semibold bg-accent text-black rounded mb-4">Calculate</button>
-<div class="grid grid-cols-2 gap-2 text-sm">
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Risk (R)</div><div class="font-semibold mono" id="out-risk-amt">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">Reward</div><div class="font-semibold mono" id="out-reward">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[9px] text-muted">R:R</div><div class="font-semibold mono" id="out-rr">—</div></div>
-<div class="bg-black/50 rounded p-3 border border-border"><div class="text-[10px] text-muted">SL dist</div><div class="font-semibold mono" id="out-dist">—</div></div>
-</div>
-</div>
-</div>
-<div id="view-journal" class="view space-y-4">
-<div class="panel rounded-lg p-4"><div class="font-bold">Trade journal</div><div id="journal-list" class="text-sm text-muted mt-2">—</div></div>
-</div>
-</main>
-<footer class="max-w-5xl mx-auto px-4 py-6 border-t border-border text-xs text-muted">
-<div class="font-semibold text-gray-300">ApexEdge AI · AETHER X</div>
-<p class="mt-2">© 2026 · Signal-only · Not financial advice · Confirm levels on your broker</p>
-</footer>
-<script>
-(function(){
-  function setOnlineFlag(){ try{ localStorage.setItem('ae_last_online', String(Date.now())); }catch(e){} }
-  function syncBar(){
-    var bar=document.getElementById('ae-offline-bar');
-    if(!bar) return;
-    if(navigator.onLine){ bar.classList.remove('show'); setOnlineFlag(); }
-    else bar.classList.add('show');
-  }
-  window.addEventListener('online', syncBar);
-  window.addEventListener('offline', syncBar);
-  syncBar();
-  document.querySelectorAll('.tab-btn').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      var v=btn.getAttribute('data-view');
-      document.querySelectorAll('.view').forEach(function(el){ el.classList.remove('active'); });
-      document.querySelectorAll('.tab-btn').forEach(function(t){ t.classList.remove('active'); });
-      btn.classList.add('active');
-      var pane=document.getElementById('view-'+v);
-      if(pane) pane.classList.add('active');
-    });
-  });
-  window.showView=function(name){
-    document.querySelectorAll('.view').forEach(function(el){ el.classList.remove('active'); });
-    document.querySelectorAll('.tab-btn').forEach(function(t){
-      t.classList.toggle('active', t.getAttribute('data-view')===name);
-    });
-    var pane=document.getElementById('view-'+name);
-    if(pane) pane.classList.add('active');
-  };
-})();
-</script>
-<script src="app.js"></script>
-<script src="ppi-desk.js?v=ppi-dec15-live"></script>
-<script src="nfp-desk.js?v=nfp-clean-v3"></script>
-<script src="fomc-desk.js?v=fomc-dec9"></script>
-<script src="cpi-desk.js?v=cpi-last2026"></script>
-<script src="gold-robot.js"></script>
-<script src="journal.js"></script>
-<script src="pwa.js"></script>
-</body>
-</html>
+<nav class="bnav"><div class="bnav-inner">
+<button type="button" class="on" data-nav="watchlist"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Watchlist</button>
+<button type="button" data-nav="signals"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 10-14h-7l1-6z"/></svg>Signals</button>
+<button type="button" data-nav="chart"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>Chart</button>
+<button type="button" data-nav="risk"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>Risk</button>
+</div></nav>
+<script src="config/symbols.js"></script>
+<script src="terminal.js?v=rebuild-sync-1"></script>
+</body></html>
