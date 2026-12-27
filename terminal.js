@@ -1,159 +1,155 @@
-/** ApexEdge Terminal — chart, CRT, Signals tab, signal-only */
+/** ApexEdge multi-market terminal */
 (function () {
-  var HIST_KEY = "apexedge_signal_history_v1";
+  var SYMS =
+    typeof window.APEX_SUPPORTED_SYMBOLS !== "undefined"
+      ? window.APEX_SUPPORTED_SYMBOLS
+      : [
+          { symbol: "XAUUSD", name: "Gold", category: "metals" },
+          { symbol: "BTCUSD", name: "Bitcoin", category: "crypto" },
+          { symbol: "EURUSD", name: "EUR/USD", category: "forex" },
+          { symbol: "NAS100", name: "Nasdaq 100", category: "indices" }
+        ];
+
   var state = {
     symbol: "XAUUSD",
     tf: "H1",
+    category: "all",
     chart: null,
     candleSeries: null,
     priceLines: [],
     lastAnalysis: null,
+    quotes: {},
     overlays: { crt: true, fvg: true, levels: true }
   };
 
-  function $(id) { return document.getElementById(id); }
+  function $(id) {
+    return document.getElementById(id);
+  }
   function setText(id, v) {
     var el = $(id);
     if (el) el.textContent = v == null || v === "" ? "—" : String(v);
   }
   function fmt(n) {
     if (n == null || isNaN(n)) return "—";
-    return Number(n).toFixed(state.symbol === "BTCUSD" ? 1 : 2);
+    var dig = 2;
+    if (state.symbol === "BTCUSD") dig = 1;
+    if (state.symbol.indexOf("USD") === 3 && state.symbol.length === 6) dig = 5;
+    if (state.symbol === "USDJPY") dig = 3;
+    return Number(n).toFixed(dig);
   }
 
   function clock() {
     var el = $("live-clock");
-    if (el) {
+    if (el)
       el.textContent =
         new Date().toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", hour12: false }) + " SAST";
-    }
   }
 
-  function loadHistory() {
-    try {
-      return JSON.parse(localStorage.getItem(HIST_KEY) || "[]");
-    } catch (e) {
-      return [];
-    }
-  }
-
-  function saveHistory(list) {
-    try {
-      localStorage.setItem(HIST_KEY, JSON.stringify(list.slice(0, 40)));
-    } catch (e) {}
-  }
-
-  function pushHistory(entry) {
-    if (!entry || (entry.decision !== "BUY" && entry.decision !== "SELL")) return;
-    var list = loadHistory();
-    var key = entry.symbol + "|" + entry.decision + "|" + entry.entry;
-    if (list.length && list[0].key === key) return;
-    list.unshift({
-      key: key,
-      at: entry.at || new Date().toISOString(),
-      symbol: entry.symbol,
-      decision: entry.decision,
-      confidence: entry.confidence,
-      entry: entry.entry,
-      sl: entry.sl,
-      tp1: entry.tp1,
-      tp2: entry.tp2,
-      tp3: entry.tp3,
-      rr1: entry.rr1,
-      why: entry.why || ""
+  function filteredSyms() {
+    if (state.category === "all") return SYMS;
+    return SYMS.filter(function (s) {
+      return s.category === state.category;
     });
-    saveHistory(list);
-    renderHistory();
   }
 
-  function renderHistory() {
-    var box = $("sg-history");
-    if (!box) return;
-    var list = loadHistory();
-    if (!list.length) {
-      box.innerHTML =
-        '<div class="px-4 py-6 text-sm text-slate-500">No qualified signals yet. BUY/SELL at conf ≥ 75 will appear here.</div>';
-      return;
-    }
-    box.innerHTML = list
-      .map(function (h) {
-        var cls = h.decision === "BUY" ? "text-emerald-400" : "text-red-400";
-        var when = h.at
-          ? new Date(h.at).toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", hour12: false })
-          : "—";
+  function renderSymChips() {
+    var el = $("symbol-chips");
+    if (!el) return;
+    el.innerHTML = filteredSyms()
+      .map(function (s) {
+        var on = s.symbol === state.symbol;
         return (
-          '<div class="px-4 py-3 grid grid-cols-12 gap-1 items-center">' +
-          '<div class="col-span-3"><div class="font-semibold ' +
-          cls +
+          '<button type="button" data-symbol="' +
+          s.symbol +
+          '" class="px-2.5 py-1.5 text-xs rounded border ' +
+          (on ? "chip-on border-gold text-gold" : "border-line text-slate-400") +
           '">' +
-          h.decision +
-          '</div><div class="text-[10px] text-slate-500">' +
-          h.symbol +
-          "</div></div>" +
-          '<div class="col-span-3 mono text-xs">E ' +
-          fmt(h.entry) +
-          "</div>" +
-          '<div class="col-span-2 mono text-xs text-red-400">SL ' +
-          fmt(h.sl) +
-          "</div>" +
-          '<div class="col-span-2 mono text-xs">' +
-          (h.confidence != null ? h.confidence + "/100" : "—") +
-          "</div>" +
-          '<div class="col-span-2 text-[10px] text-slate-500 text-right">' +
-          when +
-          "</div></div>"
+          s.symbol +
+          "</button>"
         );
       })
       .join("");
+    el.querySelectorAll("[data-symbol]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.symbol = btn.getAttribute("data-symbol");
+        renderSymChips();
+        loadQuotes();
+        loadAnalysis();
+      });
+    });
   }
 
-  function fillSignalsPanel(data) {
-    var sig = (data && data.signal) || {};
-    var dec = sig.decision || "NO_TRADE";
-    setText("sg-dir", dec);
-    var dirEl = $("sg-dir");
-    if (dirEl) {
-      dirEl.className =
-        "font-bold text-lg " +
-        (dec === "BUY" ? "text-emerald-400" : dec === "SELL" ? "text-red-400" : "text-slate-400");
-    }
-    setText("sg-sym", data.symbol || state.symbol);
-    setText("sg-conf", sig.confidence != null ? sig.confidence + "/100" : "—");
-    setText("sg-entry", fmt(sig.entry));
-    setText("sg-sl", fmt(sig.sl));
-    setText("sg-tp1", fmt(sig.tp1));
-    setText("sg-tp2", fmt(sig.tp2));
-    setText("sg-tp3", fmt(sig.tp3));
-    setText("sg-rr", sig.rr1 != null ? Number(sig.rr1).toFixed(2) : "—");
-    setText(
-      "sg-why",
-      sig.explanation ||
-        sig.reason ||
-        (dec === "NO_TRADE" ? "No qualified signal (need conf ≥ 75)." : "—")
-    );
-    setText(
-      "sg-meta",
-      (data.source || "—") +
-        (data.durationMs != null ? " · " + data.durationMs + "ms" : "") +
-        " · signal-only · never executes"
-    );
-
-    if (dec === "BUY" || dec === "SELL") {
-      pushHistory({
-        symbol: data.symbol || state.symbol,
-        decision: dec,
-        confidence: sig.confidence,
-        entry: sig.entry,
-        sl: sig.sl,
-        tp1: sig.tp1,
-        tp2: sig.tp2,
-        tp3: sig.tp3,
-        rr1: sig.rr1,
-        why: sig.explanation,
-        at: data.at || new Date().toISOString()
+  function renderMarkets() {
+    var list = $("markets-list");
+    if (!list) return;
+    var rows = filteredSyms()
+      .map(function (s) {
+        var q = state.quotes[s.symbol];
+        var px = q && q.ok ? fmtNum(s.symbol, q.price) : "—";
+        var pct = q && q.pct != null ? Number(q.pct) : null;
+        var pctStr = pct != null ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : "—";
+        var cls = pct != null ? (pct < 0 ? "text-red-400" : pct > 0 ? "text-emerald-400" : "") : "text-slate-500";
+        return (
+          '<button type="button" data-pick="' +
+          s.symbol +
+          '" class="w-full grid grid-cols-12 gap-1 px-3 py-2.5 text-left hover:bg-white/5 border-b border-line">' +
+          '<div class="col-span-5"><div class="font-semibold text-sm">' +
+          s.symbol +
+          '</div><div class="text-[10px] text-slate-500">' +
+          s.name +
+          " · " +
+          s.category +
+          "</div></div>" +
+          '<div class="col-span-3 text-right mono text-sm">' +
+          px +
+          "</div>" +
+          '<div class="col-span-4 text-right mono text-sm ' +
+          cls +
+          '">' +
+          pctStr +
+          "</div></button>"
+        );
+      })
+      .join("");
+    list.innerHTML = rows || '<div class="p-4 text-slate-500 text-sm">No symbols</div>';
+    list.querySelectorAll("[data-pick]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.symbol = btn.getAttribute("data-pick");
+        renderSymChips();
+        loadAnalysis();
+        document.querySelectorAll("[data-nav]").forEach(function (b) {
+          b.classList.toggle("nav-active", b.getAttribute("data-nav") === "overview");
+        });
+        document.querySelectorAll("[data-view]").forEach(function (p) {
+          p.classList.toggle("hidden", p.getAttribute("data-view") !== "overview");
+        });
       });
+    });
+  }
+
+  function fmtNum(sym, n) {
+    if (n == null || isNaN(n)) return "—";
+    var dig = 2;
+    if (sym === "BTCUSD") dig = 1;
+    if (/^(EUR|GBP|AUD|NZD|USD)/.test(sym) && sym.length === 6) dig = 5;
+    if (sym === "USDJPY") dig = 3;
+    return Number(n).toFixed(dig);
+  }
+
+  async function loadQuotes() {
+    try {
+      var r = await fetch("/api/price", { cache: "no-store" });
+      var data = await r.json();
+      if (data && data.quotes) {
+        state.quotes = data.quotes;
+        renderMarkets();
+        var q = data.quotes[state.symbol];
+        if (q && q.ok) setText("hdr-price", fmtNum(state.symbol, q.price));
+        setText("feed-status", (data.provider || "mixed") + " · " + (data.universeSize || "?") + " markets · reference only");
+      }
+    } catch (e) {
+      setText("feed-status", "Quote feed error");
     }
-    renderHistory();
   }
 
   function initNav() {
@@ -166,40 +162,33 @@
         document.querySelectorAll("[data-view]").forEach(function (pane) {
           pane.classList.toggle("hidden", pane.getAttribute("data-view") !== view);
         });
-        if (view === "chart" && state.chart) {
-          setTimeout(function () {
-            state.chart.timeScale().fitContent();
-          }, 50);
-        }
-        if (view === "signals") renderHistory();
-        if (
-          view === "chart" ||
-          view === "overview" ||
-          view === "crt" ||
-          view === "ai" ||
-          view === "scanner" ||
-          view === "signals"
-        ) {
-          loadAnalysis();
-        }
+        if (view === "chart" && state.chart) setTimeout(function () { state.chart.timeScale().fitContent(); }, 50);
+        if (view === "markets") loadQuotes();
+        if (view === "chart" || view === "overview" || view === "crt" || view === "ai") loadAnalysis();
+      });
+    });
+    document.querySelectorAll("[data-cat]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.category = btn.getAttribute("data-cat");
+        document.querySelectorAll("[data-cat]").forEach(function (b) {
+          b.classList.toggle("chip-on", b === btn);
+        });
+        renderSymChips();
+        renderMarkets();
       });
     });
   }
 
   function initChart() {
     var el = $("chart-container");
-    if (!el || typeof LightweightCharts === "undefined") {
-      if (el) el.innerHTML = '<div class="p-6 text-sm text-slate-500">Chart library failed to load.</div>';
-      return;
-    }
+    if (!el || typeof LightweightCharts === "undefined") return;
     state.chart = LightweightCharts.createChart(el, {
       layout: { background: { color: "#0a0a0c" }, textColor: "#9ca3af" },
       grid: { vertLines: { color: "#1a1a1e" }, horzLines: { color: "#1a1a1e" } },
-      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#1a1a1e" },
       timeScale: { borderColor: "#1a1a1e", timeVisible: true },
       width: el.clientWidth,
-      height: Math.max(360, Math.min(520, window.innerHeight * 0.48))
+      height: Math.max(360, Math.min(520, window.innerHeight * 0.45))
     });
     state.candleSeries = state.chart.addCandlestickSeries({
       upColor: "#22c55e",
@@ -214,8 +203,7 @@
     });
   }
 
-  function clearPriceLines() {
-    if (!state.candleSeries) return;
+  function clearLines() {
     state.priceLines.forEach(function (pl) {
       try {
         state.candleSeries.removePriceLine(pl);
@@ -223,7 +211,6 @@
     });
     state.priceLines = [];
   }
-
   function addLine(price, color, title) {
     if (!state.candleSeries || price == null || isNaN(price)) return;
     state.priceLines.push(
@@ -238,146 +225,66 @@
     );
   }
 
-  function applyOverlays(data) {
-    clearPriceLines();
-    if (!data || !data.overlays) return;
-    var o = data.overlays;
-    if (state.overlays.crt && o.crt) {
-      addLine(o.crt.high, "#d4a017", "CRT H");
-      addLine(o.crt.low, "#d4a017", "CRT L");
-      addLine(o.crt.mid, "#6b7280", "CRT M");
-    }
-    if (state.overlays.levels && o.levels) {
-      addLine(o.levels.entry, "#3b82f6", "Entry");
-      addLine(o.levels.sl, "#ef4444", "SL");
-      addLine(o.levels.tp1, "#22c55e", "TP1");
-      addLine(o.levels.tp2, "#16a34a", "TP2");
-      addLine(o.levels.tp3, "#15803d", "TP3");
-    }
-    if (state.overlays.fvg && o.fvgs) {
-      o.fvgs.slice(-3).forEach(function (f) {
-        if (f.status === "ACTIVE") {
-          addLine(f.top, "#8b5cf6", "FVG");
-          addLine(f.bottom, "#8b5cf6", "");
-        }
-      });
-    }
-  }
-
   async function loadAnalysis() {
-    setText("feed-status", "Loading…");
+    setText("feed-status", "Scanning " + state.symbol + "…");
     try {
-      var url =
-        "/api/chart-analysis?symbol=" +
-        encodeURIComponent(state.symbol) +
-        "&tf=" +
-        encodeURIComponent(state.tf);
-      var r = await fetch(url, { cache: "no-store" });
+      var r = await fetch(
+        "/api/chart-analysis?symbol=" + encodeURIComponent(state.symbol) + "&tf=" + encodeURIComponent(state.tf),
+        { cache: "no-store" }
+      );
       var data = await r.json();
       state.lastAnalysis = data;
       if (!data.ok) {
-        setText("feed-status", data.error || "Feed unavailable");
-        setText("ai-why", "Market data unavailable. " + (data.detail || data.error || ""));
-        fillSignalsPanel({ symbol: state.symbol, signal: { decision: "NO_TRADE", reason: data.error } });
+        setText("sig-decision", "NO TRADE");
+        setText("sig-reason", data.error || "Feed unavailable");
+        setText("ai-why", data.detail || data.error || "—");
         return;
       }
       if (state.candleSeries && data.series) {
         state.candleSeries.setData(data.series);
         state.chart.timeScale().fitContent();
-        applyOverlays(data);
+        clearLines();
+        var o = data.overlays || {};
+        if (state.overlays.crt && o.crt) {
+          addLine(o.crt.high, "#d4a017", "CRT H");
+          addLine(o.crt.low, "#d4a017", "CRT L");
+        }
+        if (state.overlays.levels && o.levels) {
+          addLine(o.levels.entry, "#3b82f6", "Entry");
+          addLine(o.levels.sl, "#ef4444", "SL");
+          addLine(o.levels.tp1, "#22c55e", "TP1");
+        }
       }
+      var sig = data.signal || {};
+      var dec = sig.decision || "NO_TRADE";
+      setText("sig-decision", dec);
+      setText("sig-conf", sig.confidence != null ? sig.confidence + "/100" : "—");
+      setText("sig-reason", sig.reason || sig.explanation || "—");
+      setText("ov-symbol", data.symbol);
+      setText("ov-price", fmtNum(data.symbol, data.lastPrice));
+      setText("hdr-price", fmtNum(data.symbol, data.lastPrice));
+      setText("ov-decision", dec);
+      setText("ov-conf", sig.confidence != null ? sig.confidence + "/100" : "—");
+      setText("lv-entry", fmtNum(data.symbol, sig.entry));
+      setText("lv-sl", fmtNum(data.symbol, sig.sl));
+      setText("lv-tp1", fmtNum(data.symbol, sig.tp1));
+      setText("lv-tp2", fmtNum(data.symbol, sig.tp2));
+      setText("lv-rr", sig.rr1 != null ? Number(sig.rr1).toFixed(2) : "—");
+      setText("crt-phase", (data.crt && data.crt.phase) || "—");
+      setText("crt-bias", (data.crt && data.crt.bias) || "—");
+      setText("crt-summary", (data.crt && data.crt.summary) || "—");
+      setText("crt-explain", (data.crt && data.crt.explanation) || "—");
+      setText("ai-why", sig.explanation || sig.reason || "—");
       setText(
         "feed-status",
         data.source + " · " + data.feed + " · " + data.candleCount + " bars · " + data.durationMs + "ms"
       );
-      setText("last-price", fmt(data.lastPrice));
-      setText("hdr-price", fmt(data.lastPrice));
-      fillPanels(data);
-      fillSignalsPanel(data);
     } catch (e) {
       setText("feed-status", "Network error");
-      setText("ai-why", String(e.message || e));
     }
-  }
-
-  function fillPanels(data) {
-    var sig = data.signal || {};
-    var crt = data.crt || {};
-    var st = data.structure || {};
-    var ind = data.indicators || {};
-    var dec = sig.decision || "NO_TRADE";
-
-    setText("sig-decision", dec);
-    var badge = $("sig-decision");
-    if (badge) {
-      badge.className =
-        "text-xl font-bold " +
-        (dec === "BUY" ? "text-emerald-400" : dec === "SELL" ? "text-red-400" : "text-slate-400");
-    }
-    setText("sig-conf", sig.confidence != null ? sig.confidence + "/100" : "—");
-    setText("sig-reason", sig.reason || sig.explanation || "—");
-
-    setText("crt-phase", crt.phase || "—");
-    setText("crt-bias", crt.bias || "—");
-    setText("crt-align", crt.aligned ? "ALIGNED" : "—");
-    setText("crt-confirm", crt.confirmation ? "YES" : "NO");
-    setText("crt-summary", crt.summary || "—");
-    setText("crt-explain", crt.explanation || "—");
-    if (data.overlays && data.overlays.crt) {
-      setText("crt-high", fmt(data.overlays.crt.high));
-      setText("crt-low", fmt(data.overlays.crt.low));
-      setText("crt-mid", fmt(data.overlays.crt.mid));
-    }
-
-    setText("st-bias", st.bias || "—");
-    setText("st-bos", st.bos ? st.bos.type || "—" : "—");
-    setText("st-choch", st.choch ? st.choch.type || "—" : "—");
-    setText("st-fvg", st.activeFvgs != null ? st.activeFvgs + " active" : "—");
-
-    setText("ind-rsi", ind.rsi != null ? Number(ind.rsi).toFixed(1) : "—");
-    setText("ind-atr", ind.atr != null ? fmt(ind.atr) : "—");
-    setText("ind-ema", ind.ema9 != null ? fmt(ind.ema9) + " / " + fmt(ind.ema21) : "—");
-
-    setText("lv-entry", fmt(sig.entry));
-    setText("lv-sl", fmt(sig.sl));
-    setText("lv-tp1", fmt(sig.tp1));
-    setText("lv-tp2", fmt(sig.tp2));
-    setText("lv-tp3", fmt(sig.tp3));
-    setText("lv-rr", sig.rr1 != null ? Number(sig.rr1).toFixed(2) : "—");
-
-    var whyTitle = dec === "BUY" || dec === "SELL" ? "WHY THIS SETUP?" : "WHY NOT TRADE?";
-    var whyBody;
-    if (dec === "BUY" || dec === "SELL") {
-      whyBody = sig.explanation || crt.explanation || "AETHER + CRT confluence.";
-    } else {
-      var missing = [];
-      if (sig.reason) missing.push(String(sig.reason).replace(/_/g, " "));
-      if (sig.scores && sig.scores.total != null) missing.push("score " + sig.scores.total + "/100 (need 75)");
-      if (!crt.confirmation) missing.push("CRT confirmation incomplete");
-      whyBody = missing.join(" · ") || "No qualified setup.";
-    }
-    setText("ai-title", whyTitle);
-    setText("ai-why", whyBody);
-    setText("ai-title-2", whyTitle);
-    setText("ai-why-2", whyBody);
-
-    setText("ov-symbol", data.symbol);
-    setText("ov-price", fmt(data.lastPrice));
-    setText("ov-decision", dec);
-    setText("ov-crt", crt.phase || "—");
-    setText("ov-conf", sig.confidence != null ? sig.confidence + "/100" : "—");
   }
 
   function initControls() {
-    document.querySelectorAll("[data-symbol]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        state.symbol = btn.getAttribute("data-symbol");
-        document.querySelectorAll("[data-symbol]").forEach(function (b) {
-          b.classList.toggle("chip-on", b === btn);
-        });
-        loadAnalysis();
-      });
-    });
     document.querySelectorAll("[data-tf]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         state.tf = btn.getAttribute("data-tf");
@@ -387,27 +294,8 @@
         loadAnalysis();
       });
     });
-    ["btn-scan", "btn-scan-2", "btn-scan-signals"].forEach(function (id) {
-      var el = $(id);
-      if (el) el.addEventListener("click", loadAnalysis);
-    });
-    var clr = $("btn-clear-history");
-    if (clr) {
-      clr.addEventListener("click", function () {
-        saveHistory([]);
-        renderHistory();
-      });
-    }
-    ["crt", "fvg", "levels"].forEach(function (key) {
-      var cb = $("tog-" + key);
-      if (cb) {
-        cb.checked = !!state.overlays[key];
-        cb.addEventListener("change", function () {
-          state.overlays[key] = cb.checked;
-          if (state.lastAnalysis) applyOverlays(state.lastAnalysis);
-        });
-      }
-    });
+    var scan = $("btn-scan");
+    if (scan) scan.addEventListener("click", loadAnalysis);
   }
 
   function initRisk() {
@@ -430,34 +318,6 @@
     });
   }
 
-  function initCalendar() {
-    var body = $("cal-body");
-    if (!body) return;
-    var events = [
-      ["2027-01-08", "15:30", "NFP", "USD", "HIGH"],
-      ["2027-01-13", "15:30", "CPI", "USD", "HIGH"],
-      ["2027-01-14", "15:30", "PPI", "USD", "HIGH"],
-      ["2027-01-27", "21:00", "FOMC", "USD", "HIGH"]
-    ];
-    body.innerHTML = events
-      .map(function (e) {
-        return (
-          "<tr><td class='py-2 px-3 mono text-xs'>" +
-          e[0] +
-          "</td><td class='py-2 px-3 text-xs'>" +
-          e[1] +
-          " SAST</td><td class='py-2 px-3'>" +
-          e[2] +
-          "</td><td class='py-2 px-3 text-xs text-slate-500'>" +
-          e[3] +
-          "</td><td class='py-2 px-3 text-xs text-amber-400'>" +
-          e[4] +
-          "</td></tr>"
-        );
-      })
-      .join("");
-  }
-
   function boot() {
     clock();
     setInterval(clock, 1000);
@@ -465,9 +325,10 @@
     initChart();
     initControls();
     initRisk();
-    initCalendar();
-    renderHistory();
+    renderSymChips();
+    loadQuotes();
     loadAnalysis();
+    setInterval(loadQuotes, 20000);
     setInterval(loadAnalysis, 120000);
   }
 
