@@ -3,123 +3,377 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<title>ApexEdge AI · Watchlist Terminal</title>
-<meta name="theme-color" content="#0a0a0c"/>
+<title>ApexEdge · AETHER X Intelligence</title>
+<meta name="description" content="ApexEdge multi-market signal terminal. Watchlist-driven analysis for forex, metals, indices, crypto and energy. Signal-only — never executes."/>
+<meta name="theme-color" content="#07070a"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <link rel="manifest" href="/manifest.webmanifest"/>
-<script src="https://cdn.tailwindcss.com"></script>
-<script>tailwind.config={theme:{extend:{colors:{ink:'#0a0a0c',panel:'#121214',line:'#1e1e24',gold:'#d4a017'}}}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet"/>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
-body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5}
-.mono{font-family:'JetBrains Mono',monospace}
-.panel{background:#121214;border:1px solid #1e1e24;border-radius:10px}
-.nav-active{color:#fff;border-bottom:2px solid #d4a017}
-.chip-on{background:rgba(212,160,23,.15);border-color:#d4a017;color:#d4a017}
-.hidden{display:none!important}
-.scroll-x{overflow-x:auto;-webkit-overflow-scrolling:touch}
+:root{
+  --bg:#07070a;
+  --bg2:#0c0c11;
+  --card:#111118;
+  --card2:#16161f;
+  --line:#22222e;
+  --line2:#2c2c3a;
+  --text:#f2f2f7;
+  --muted:#8b8b9e;
+  --dim:#5c5c70;
+  --gold:#e8b84a;
+  --gold2:#c9952a;
+  --green:#34d399;
+  --red:#f87171;
+  --blue:#60a5fa;
+  --radius:14px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:"DM Sans",system-ui,sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  -webkit-font-smoothing:antialiased;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%,rgba(232,184,74,.08),transparent),
+    radial-gradient(ellipse 40% 30% at 100% 0%,rgba(96,165,250,.05),transparent);
+  min-height:100vh;
+}
+.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
+.shell{max-width:720px;margin:0 auto;padding:0 16px 100px}
+
+/* Top bar */
+.topbar{
+  position:sticky;top:0;z-index:50;
+  backdrop-filter:blur(16px);
+  background:rgba(7,7,10,.85);
+  border-bottom:1px solid var(--line);
+  padding:12px 16px calc(0px + env(safe-area-inset-top,0));
+}
+.topbar-inner{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px}
+.logo{
+  width:36px;height:36px;border-radius:10px;
+  background:linear-gradient(135deg,#e8b84a,#a67c1a);
+  display:grid;place-items:center;
+  font-weight:800;font-size:13px;color:#111;letter-spacing:-.02em;
+  box-shadow:0 0 24px rgba(232,184,74,.25);
+}
+.brand h1{font-size:15px;font-weight:700;letter-spacing:-.02em}
+.brand p{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;margin-top:1px}
+.live-pill{
+  display:flex;align-items:center;gap:6px;
+  font-size:11px;color:var(--muted);
+  background:var(--card);border:1px solid var(--line);
+  padding:6px 10px;border-radius:999px;
+}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+
+/* Hero */
+.hero{padding:28px 0 8px}
+.hero h2{
+  font-size:clamp(22px,5vw,28px);font-weight:700;letter-spacing:-.03em;line-height:1.2;
+}
+.hero h2 span{color:var(--gold)}
+.hero p{margin-top:8px;color:var(--muted);font-size:14px;line-height:1.5;max-width:36em}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
+.stat{
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;
+}
+.stat .k{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.stat .v{font-size:16px;font-weight:600;margin-top:4px;font-family:"IBM Plex Mono",monospace}
+
+/* Cards */
+.card{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  overflow:hidden;
+}
+.card-hd{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:14px 16px;border-bottom:1px solid var(--line);
+}
+.card-hd h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.card-bd{padding:16px}
+
+/* Inputs */
+.search-wrap{position:relative}
+.search-wrap input{
+  width:100%;
+  background:var(--bg2);
+  border:1px solid var(--line2);
+  border-radius:12px;
+  padding:14px 16px 14px 42px;
+  color:var(--text);font-size:15px;outline:none;
+  font-family:inherit;
+  transition:border-color .15s;
+}
+.search-wrap input:focus{border-color:var(--gold)}
+.search-wrap input::placeholder{color:var(--dim)}
+.search-ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none}
+
+.btn{
+  border:none;cursor:pointer;font-family:inherit;font-weight:600;
+  border-radius:10px;padding:10px 16px;font-size:13px;
+  transition:transform .1s,opacity .15s;
+}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-gold{background:linear-gradient(135deg,#e8b84a,#c9952a);color:#111}
+.btn-ghost{background:transparent;border:1px solid var(--line2);color:var(--muted)}
+.btn-ghost:hover{color:var(--text);border-color:var(--muted)}
+.btn-danger{background:transparent;border:1px solid var(--line2);color:var(--dim)}
+.btn-danger:hover{color:var(--red);border-color:rgba(248,113,113,.4)}
+.btn-sm{padding:7px 12px;font-size:12px;border-radius:8px}
+
+.hit{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 4px;border-bottom:1px solid var(--line);
+}
+.hit:last-child{border-bottom:none}
+.hit .sym{font-weight:600;font-size:14px}
+.hit .nm{font-size:11px;color:var(--muted);margin-top:2px}
+.badge{
+  font-size:10px;padding:3px 8px;border-radius:999px;
+  background:rgba(232,184,74,.12);color:var(--gold);font-weight:600;
+}
+
+.wrow{
+  display:flex;align-items:center;gap:12px;
+  padding:14px 16px;border-bottom:1px solid var(--line);
+}
+.wrow:last-child{border-bottom:none}
+.wrow .main{flex:1;min-width:0;text-align:left;background:none;border:none;color:inherit;cursor:pointer;font-family:inherit}
+.wrow .sym{font-weight:700;font-size:15px}
+.wrow .nm{font-size:11px;color:var(--muted);margin-top:2px}
+.wrow .px{text-align:right}
+.wrow .px .p{font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:600}
+.wrow .px .c{font-family:"IBM Plex Mono",monospace;font-size:11px;margin-top:2px}
+.up{color:var(--green)}.dn{color:var(--red)}
+
+/* Signal cards */
+.sig{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  padding:16px;
+  position:relative;overflow:hidden;
+}
+.sig::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:var(--dim);
+}
+.sig.buy::before{background:var(--green)}
+.sig.sell::before{background:var(--red)}
+.sig .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.sig .dec{font-size:20px;font-weight:700;letter-spacing:-.02em;margin-top:4px}
+.sig.buy .dec{color:var(--green)}
+.sig.sell .dec{color:var(--red)}
+.sig .why{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45}
+.levels{
+  display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px;
+}
+@media(min-width:480px){.levels{grid-template-columns:repeat(4,1fr)}}
+.lv{background:var(--bg2);border-radius:10px;padding:10px}
+.lv .l{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.lv .x{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;margin-top:4px}
+
+/* Chart */
+#chart-container{width:100%;min-height:360px;background:var(--bg2)}
+.tf-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.chip{
+  background:var(--card2);border:1px solid var(--line);color:var(--muted);
+  border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;
+  cursor:pointer;font-family:inherit;
+}
+.chip.on{background:rgba(232,184,74,.15);border-color:var(--gold);color:var(--gold)}
+select{
+  background:var(--card2);border:1px solid var(--line);color:var(--text);
+  border-radius:8px;padding:8px 12px;font-size:13px;font-family:inherit;
+}
+
+/* Bottom nav */
+.bnav{
+  position:fixed;left:0;right:0;bottom:0;z-index:60;
+  background:rgba(12,12,17,.92);
+  backdrop-filter:blur(20px);
+  border-top:1px solid var(--line);
+  padding:8px 12px calc(8px + var(--safe-b));
+}
+.bnav-inner{
+  max-width:720px;margin:0 auto;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:4px;
+}
+.bnav button{
+  background:none;border:none;color:var(--dim);cursor:pointer;
+  font-family:inherit;font-size:10px;font-weight:600;
+  padding:8px 4px;border-radius:10px;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+}
+.bnav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
+.bnav button.on{color:var(--gold);background:rgba(232,184,74,.08)}
+
+.panel{display:none}.panel.on{display:block}
+.empty{padding:32px 16px;text-align:center;color:var(--muted);font-size:14px}
+.hint{font-size:11px;color:var(--dim);line-height:1.5;margin-top:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field label{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
+.field input{
+  width:100%;background:var(--bg2);border:1px solid var(--line2);
+  border-radius:10px;padding:12px;color:var(--text);font-size:14px;font-family:inherit;outline:none;
+}
+.field input:focus{border-color:var(--gold)}
+.knowledge{
+  margin-top:16px;padding:14px 16px;border-radius:12px;
+  background:linear-gradient(135deg,rgba(232,184,74,.08),rgba(96,165,250,.04));
+  border:1px solid rgba(232,184,74,.2);
+  font-size:12px;color:var(--muted);line-height:1.55;
+}
+.knowledge strong{color:var(--gold)}
+.feed{font-size:11px;color:var(--dim);margin:8px 0 12px;font-family:"IBM Plex Mono",monospace}
 </style>
 </head>
-<body class="min-h-screen antialiased">
-<header class="sticky top-0 z-40 border-b border-line bg-ink/95 backdrop-blur">
-<div class="max-w-6xl mx-auto px-3 h-12 flex items-center justify-between">
-<div class="flex items-center gap-2">
-<div class="w-7 h-7 rounded bg-gold flex items-center justify-center font-black text-xs text-black">AE</div>
-<div><div class="text-xs font-bold">APEXEDGE</div><div class="text-[9px] text-slate-500 uppercase tracking-widest">Your watchlist · Signals</div></div>
+<body>
+
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="logo">AE</div>
+      <div>
+        <h1>ApexEdge</h1>
+        <p>AETHER X · 2026</p>
+      </div>
+    </div>
+    <div class="live-pill"><span class="dot"></span><span id="live-clock">—</span></div>
+  </div>
 </div>
-<div class="text-right"><div class="mono text-sm font-semibold" id="hdr-price">—</div><div class="text-[10px] text-slate-500 mono" id="live-clock">—</div></div>
+
+<div class="shell">
+  <div class="hero">
+    <h2>Your markets.<br/><span>Your signals.</span></h2>
+    <p>Search any instrument, add it to your list, and run AETHER X analysis — ICT structure, CRT ranges, multi-timeframe confluence. Signal-only. Never executes trades.</p>
+    <div class="stats">
+      <div class="stat"><div class="k">Universe</div><div class="v" id="stat-uni">20</div></div>
+      <div class="stat"><div class="k">Watchlist</div><div class="v" id="stat-wl">0</div></div>
+      <div class="stat"><div class="k">Min conf</div><div class="v">75</div></div>
+    </div>
+  </div>
+
+  <!-- WATCHLIST -->
+  <section class="panel on" data-panel="watchlist">
+    <div class="card" style="margin-top:8px">
+      <div class="card-hd"><h3>Search universe</h3></div>
+      <div class="card-bd">
+        <div class="search-wrap">
+          <svg class="search-ico" width="18" height="18" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3-3"/></svg>
+          <input id="sym-search" type="search" placeholder="EUR, gold, NASDAQ, bitcoin…" autocomplete="off"/>
+        </div>
+        <div id="search-results" style="margin-top:8px"></div>
+        <p class="hint">Forex · metals · indices · crypto · energy. Press Add — only your list is scanned.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-hd">
+        <h3>My watchlist</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-watch">Clear</button>
+      </div>
+      <div id="watch-list"></div>
+    </div>
+
+    <div class="knowledge">
+      <strong>How AETHER X decides</strong><br/>
+      H4 bias → H1 structure / liquidity / FVG → M15 confirmation → CRT range alignment.
+      A plan publishes only when confidence ≥ 75 and RR ≥ 1.8. Otherwise: honest NO TRADE.
+    </div>
+  </section>
+
+  <!-- SIGNALS -->
+  <section class="panel" data-panel="signals">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px">
+      <div>
+        <div style="font-size:13px;font-weight:600">Signals</div>
+        <div class="hint" id="signals-meta" style="margin:0">Add symbols first</div>
+      </div>
+      <button type="button" class="btn btn-gold" id="btn-scan-all">Scan all</button>
+    </div>
+    <div id="signals-list"></div>
+    <p class="hint">Reference analysis only. Confirm price and risk on your broker. ApexEdge does not place orders.</p>
+  </section>
+
+  <!-- CHART -->
+  <section class="panel" data-panel="chart">
+    <div class="tf-row">
+      <select id="chart-symbol"></select>
+      <button type="button" class="chip" data-tf="M15">M15</button>
+      <button type="button" class="chip on" data-tf="H1">H1</button>
+      <button type="button" class="chip" data-tf="H4">H4</button>
+      <button type="button" class="btn btn-gold btn-sm" id="btn-scan-one" style="margin-left:auto">Scan</button>
+    </div>
+    <div class="feed" id="feed-status">—</div>
+    <div class="card"><div id="chart-container"></div></div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="card" style="padding:12px"><div class="hint" style="margin:0">Decision</div><div id="ch-dec" style="font-weight:700;font-size:18px;margin-top:4px">—</div></div>
+      <div class="card" style="padding:12px"><div class="hint" style="margin:0">Confidence</div><div id="ch-conf" class="mono" style="font-weight:600;font-size:18px;margin-top:4px">—</div></div>
+      <div class="card" style="padding:12px"><div class="hint" style="margin:0">Entry</div><div id="ch-entry" class="mono" style="margin-top:4px">—</div></div>
+      <div class="card" style="padding:12px"><div class="hint" style="margin:0">Stop</div><div id="ch-sl" class="mono" style="color:var(--red);margin-top:4px">—</div></div>
+    </div>
+  </section>
+
+  <!-- RISK -->
+  <section class="panel" data-panel="risk">
+    <div class="card" style="margin-top:8px">
+      <div class="card-hd"><h3>Position risk (ZAR)</h3></div>
+      <div class="card-bd">
+        <div class="grid2">
+          <div class="field"><label>Balance</label><input id="risk-bal" type="number" value="10000"/></div>
+          <div class="field"><label>Risk %</label><input id="risk-pct" type="number" step="0.05" value="0.25"/></div>
+          <div class="field"><label>Entry</label><input id="risk-entry" type="number" step="any"/></div>
+          <div class="field"><label>SL</label><input id="risk-sl" type="number" step="any"/></div>
+          <div class="field" style="grid-column:1/-1"><label>TP</label><input id="risk-tp" type="number" step="any"/></div>
+        </div>
+        <button type="button" class="btn btn-gold" id="btn-risk" style="margin-top:14px;width:100%">Calculate</button>
+        <div class="grid2" style="margin-top:14px">
+          <div class="card" style="padding:12px"><div class="hint" style="margin:0">Risk amount</div><div id="risk-out-amt" class="mono" style="margin-top:4px">—</div></div>
+          <div class="card" style="padding:12px"><div class="hint" style="margin:0">R:R</div><div id="risk-out-rr" class="mono" style="margin-top:4px">—</div></div>
+          <div class="card" style="padding:12px"><div class="hint" style="margin:0">SL distance</div><div id="risk-out-dist" class="mono" style="margin-top:4px">—</div></div>
+          <div class="card" style="padding:12px"><div class="hint" style="margin:0">Reward</div><div id="risk-out-reward" class="mono" style="margin-top:4px">—</div></div>
+        </div>
+        <p class="hint">Suggested max planned risk: 0.25% of equity. Educational calculator only.</p>
+      </div>
+    </div>
+  </section>
 </div>
-<nav class="scroll-x border-t border-line/80">
-<div class="max-w-6xl mx-auto px-1 flex text-xs whitespace-nowrap">
-<button type="button" data-nav="watchlist" class="nav-active shrink-0 px-3 py-2.5 text-slate-400">Watchlist</button>
-<button type="button" data-nav="signals" class="shrink-0 px-3 py-2.5 text-slate-400">Signals</button>
-<button type="button" data-nav="chart" class="shrink-0 px-3 py-2.5 text-slate-400">Chart</button>
-<button type="button" data-nav="risk" class="shrink-0 px-3 py-2.5 text-slate-400">Risk</button>
-</div>
+
+<nav class="bnav" aria-label="Main">
+  <div class="bnav-inner">
+    <button type="button" class="on" data-nav="watchlist">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+      Watchlist
+    </button>
+    <button type="button" data-nav="signals">
+      <svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 10-14h-7l1-6z"/></svg>
+      Signals
+    </button>
+    <button type="button" data-nav="chart">
+      <svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
+      Chart
+    </button>
+    <button type="button" data-nav="risk">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>
+      Risk
+    </button>
+  </div>
 </nav>
-</header>
 
-<main class="max-w-6xl mx-auto px-3 py-4 space-y-4">
-
-<!-- WATCHLIST -->
-<section data-view="watchlist" class="space-y-3">
-<div class="panel p-4 space-y-3">
-<div class="text-[10px] uppercase text-gold font-semibold">Search &amp; add</div>
-<div class="flex gap-2">
-<input id="sym-search" type="search" placeholder="Search e.g. EUR, gold, NAS, BTC…" autocomplete="off"
- class="flex-1 bg-black border border-line rounded px-3 py-2.5 text-sm outline-none focus:border-gold"/>
-</div>
-<div id="search-results" class="space-y-1 max-h-48 overflow-y-auto"></div>
-<p class="text-[10px] text-slate-500">Pick from the universe, press <span class="text-gold">Add</span>. Only added symbols get signals.</p>
-</div>
-
-<div class="panel overflow-hidden">
-<div class="px-4 py-2.5 border-b border-line flex items-center justify-between">
-<div class="text-[10px] uppercase text-slate-500">My symbols (<span id="watch-count">0</span>)</div>
-<button type="button" id="btn-clear-watch" class="text-[10px] text-slate-500 hover:text-slate-300">Clear all</button>
-</div>
-<div id="watch-list" class="divide-y divide-line"></div>
-</div>
-</section>
-
-<!-- SIGNALS -->
-<section data-view="signals" class="hidden space-y-3">
-<div class="panel p-4 flex flex-wrap items-center justify-between gap-2">
-<div>
-<div class="text-[10px] uppercase text-gold font-semibold">Signals for your list</div>
-<p class="text-xs text-slate-500" id="signals-meta">Add symbols on Watchlist first</p>
-</div>
-<button type="button" id="btn-scan-all" class="px-4 py-2 text-xs font-semibold rounded bg-gold text-black">Scan all</button>
-</div>
-<div id="signals-list" class="space-y-2"></div>
-<p class="text-[10px] text-slate-600">Qualified signals need conf ≥ 75 and RR ≥ 1.8 · signal-only · never executes</p>
-</section>
-
-<!-- CHART -->
-<section data-view="chart" class="hidden space-y-3">
-<div class="flex flex-wrap gap-2 items-center">
-<select id="chart-symbol" class="bg-black border border-line rounded px-3 py-2 text-sm"></select>
-<button type="button" data-tf="M15" class="px-2 py-1 text-xs rounded border border-line text-slate-400">M15</button>
-<button type="button" data-tf="H1" class="chip-on px-2 py-1 text-xs rounded border border-line">H1</button>
-<button type="button" data-tf="H4" class="px-2 py-1 text-xs rounded border border-line text-slate-400">H4</button>
-<button type="button" id="btn-scan-one" class="ml-auto px-3 py-1.5 text-xs font-semibold rounded bg-gold text-black">Scan</button>
-</div>
-<p class="text-[10px] text-slate-500" id="feed-status">—</p>
-<div class="panel overflow-hidden"><div id="chart-container" class="w-full" style="min-height:360px"></div></div>
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Decision</div><div class="font-semibold" id="ch-dec">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Conf</div><div class="mono" id="ch-conf">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Entry</div><div class="mono" id="ch-entry">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">SL</div><div class="mono text-red-400" id="ch-sl">—</div></div>
-</div>
-</section>
-
-<!-- RISK -->
-<section data-view="risk" class="hidden">
-<div class="panel p-4 space-y-3">
-<div class="text-[10px] uppercase text-gold font-semibold">Risk (ZAR)</div>
-<div class="grid sm:grid-cols-2 gap-2">
-<div><label class="text-[10px] text-slate-500">Balance</label><input id="risk-bal" type="number" value="10000" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
-<div><label class="text-[10px] text-slate-500">Risk %</label><input id="risk-pct" type="number" step="0.05" value="0.25" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
-<div><label class="text-[10px] text-slate-500">Entry</label><input id="risk-entry" type="number" step="any" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
-<div><label class="text-[10px] text-slate-500">SL</label><input id="risk-sl" type="number" step="any" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
-<div><label class="text-[10px] text-slate-500">TP</label><input id="risk-tp" type="number" step="any" class="w-full mt-1 bg-black border border-line rounded px-3 py-2 text-sm"/></div>
-</div>
-<button type="button" id="btn-risk" class="px-4 py-2 text-sm font-semibold rounded bg-gold text-black">Calculate</button>
-<div class="grid grid-cols-2 gap-2 text-sm">
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Risk (R)</div><div class="mono" id="risk-out-amt">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">R:R</div><div class="mono" id="risk-out-rr">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">SL dist</div><div class="mono" id="risk-out-dist">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Reward</div><div class="mono" id="risk-out-reward">—</div></div>
-</div>
-</div>
-</section>
-
-</main>
-<footer class="max-w-6xl mx-auto px-3 py-6 border-t border-line text-xs text-slate-600">
-ApexEdge · Your list only · Signal-only · Not financial advice
-</footer>
 <script src="config/symbols.js"></script>
-<script src="terminal.js?v=watch-1"></script>
+<script src="terminal.js?v=redesign-2026-1"></script>
 </body>
 </html>

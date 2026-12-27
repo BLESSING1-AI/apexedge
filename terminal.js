@@ -1,4 +1,4 @@
-/** ApexEdge — personal watchlist + Signals for added symbols only */
+/** ApexEdge 2026 terminal — watchlist + signals */
 (function () {
   var WL_KEY = "apexedge_watchlist_v1";
   var UNIVERSE =
@@ -75,13 +75,21 @@
   function clock() {
     var el = $("live-clock");
     if (el)
-      el.textContent =
-        new Date().toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", hour12: false }) + " SAST";
+      el.textContent = new Date().toLocaleString("en-ZA", {
+        timeZone: "Africa/Johannesburg",
+        hour12: false,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
   }
 
   function addSymbol(sym) {
     sym = String(sym || "").toUpperCase();
-    if (!UNIVERSE.some(function (u) { return u.symbol === sym; })) return;
+    if (!UNIVERSE.some(function (u) {
+      return u.symbol === sym;
+    }))
+      return;
     if (state.watchlist.indexOf(sym) >= 0) return;
     state.watchlist.push(sym);
     saveWatch();
@@ -119,35 +127,32 @@
         (u.name && u.name.toLowerCase().indexOf(q) >= 0) ||
         (u.category && u.category.toLowerCase().indexOf(q) >= 0)
       );
-    }).slice(0, 12);
-
+    }).slice(0, 10);
     if (!hits.length) {
-      box.innerHTML = '<div class="text-xs text-slate-500 px-1 py-2">No match in universe</div>';
+      box.innerHTML = '<div class="empty" style="padding:16px">No match</div>';
       return;
     }
-
     box.innerHTML = hits
       .map(function (u) {
         var on = state.watchlist.indexOf(u.symbol) >= 0;
         return (
-          '<div class="flex items-center justify-between gap-2 px-2 py-2 rounded hover:bg-white/5">' +
-          "<div><div class=\"font-semibold text-sm\">" +
+          '<div class="hit">' +
+          "<div><div class=\"sym\">" +
           u.symbol +
-          '</div><div class="text-[10px] text-slate-500">' +
+          '</div><div class="nm">' +
           u.name +
           " · " +
           u.category +
           "</div></div>" +
           (on
-            ? '<span class="text-[10px] text-slate-500">Added</span>'
-            : '<button type="button" data-add="' +
+            ? '<span class="badge">Added</span>'
+            : '<button type="button" class="btn btn-gold btn-sm" data-add="' +
               u.symbol +
-              '" class="px-3 py-1.5 text-xs font-semibold rounded bg-gold text-black">Add</button>') +
+              '">Add</button>') +
           "</div>"
         );
       })
       .join("");
-
     box.querySelectorAll("[data-add]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         addSymbol(btn.getAttribute("data-add"));
@@ -161,12 +166,13 @@
   }
 
   function renderWatch() {
-    setText("watch-count", String(state.watchlist.length));
+    setText("stat-wl", String(state.watchlist.length));
+    setText("stat-uni", String(UNIVERSE.length));
     var list = $("watch-list");
     if (!list) return;
     if (!state.watchlist.length) {
       list.innerHTML =
-        '<div class="px-4 py-8 text-center text-sm text-slate-500">No symbols yet. Search above and press Add.</div>';
+        '<div class="empty">Search above and press Add to build your list.</div>';
       return;
     }
     list.innerHTML = state.watchlist
@@ -176,34 +182,32 @@
         var px = q && q.ok ? fmt(sym, q.price) : "—";
         var pct = q && q.pct != null ? Number(q.pct) : null;
         var pctStr = pct != null ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : "";
-        var cls = pct != null ? (pct < 0 ? "text-red-400" : pct > 0 ? "text-emerald-400" : "") : "text-slate-500";
+        var cls = pct != null ? (pct < 0 ? "dn" : pct > 0 ? "up" : "") : "";
         return (
-          '<div class="px-4 py-3 flex items-center gap-3">' +
-          '<button type="button" data-focus="' +
+          '<div class="wrow">' +
+          '<button type="button" class="main" data-focus="' +
           sym +
-          '" class="flex-1 text-left min-w-0">' +
-          '<div class="font-semibold">' +
+          '">' +
+          '<div class="sym">' +
           sym +
-          '</div><div class="text-[10px] text-slate-500">' +
+          '</div><div class="nm">' +
           m.name +
           " · " +
           m.category +
           "</div></button>" +
-          '<div class="text-right shrink-0"><div class="mono text-sm">' +
+          '<div class="px"><div class="p">' +
           px +
-          '</div><div class="mono text-[10px] ' +
+          '</div><div class="c ' +
           cls +
           '">' +
           pctStr +
           "</div></div>" +
-          '<button type="button" data-remove="' +
+          '<button type="button" class="btn btn-danger btn-sm" data-remove="' +
           sym +
-          '" class="px-2.5 py-1.5 text-[10px] rounded border border-line text-slate-400 hover:text-red-400 hover:border-red-400/40">Remove</button>' +
-          "</div>"
+          '">Remove</button></div>'
         );
       })
       .join("");
-
     list.querySelectorAll("[data-remove]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         removeSymbol(btn.getAttribute("data-remove"));
@@ -245,62 +249,62 @@
     if (!box) return;
     if (!state.watchlist.length) {
       box.innerHTML =
-        '<div class="panel p-6 text-center text-sm text-slate-500">Add symbols on the Watchlist tab, then Scan all.</div>';
+        '<div class="card"><div class="empty">Add symbols on Watchlist, then Scan all.</div></div>';
       if (metaEl) metaEl.textContent = "Watchlist empty";
       return;
     }
     if (metaEl)
-      metaEl.textContent = state.watchlist.length + " symbol(s) · H1 scan · conf ≥ 75 required for BUY/SELL";
+      metaEl.textContent =
+        state.watchlist.length + " symbol(s) · conf ≥ 75 · RR ≥ 1.8 for plans";
 
     box.innerHTML = state.watchlist
       .map(function (sym) {
         var sig = state.signalCache[sym];
         if (!sig) {
           return (
-            '<div class="panel p-4" id="sig-card-' +
+            '<div class="sig" style="margin-bottom:10px">' +
+            '<div class="top"><div><div class="sym" style="font-weight:700">' +
             sym +
-            '">' +
-            '<div class="flex justify-between"><div class="font-semibold">' +
-            sym +
-            '</div><div class="text-xs text-slate-500">Waiting…</div></div></div>'
+            '</div></div><div style="color:var(--dim);font-size:12px">Pending</div></div></div>'
           );
         }
         var dec = sig.decision || "NO_TRADE";
+        var cls = dec === "BUY" ? "buy" : dec === "SELL" ? "sell" : "";
         var conf = sig.confidence != null ? sig.confidence + "/100" : "—";
-        var decCls =
-          dec === "BUY" ? "text-emerald-400" : dec === "SELL" ? "text-red-400" : "text-slate-400";
         var levels =
           dec === "BUY" || dec === "SELL"
-            ? '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-xs mono">' +
-              "<div>Entry " +
+            ? '<div class="levels">' +
+              '<div class="lv"><div class="l">Entry</div><div class="x">' +
               fmt(sym, sig.entry) +
-              "</div><div class=\"text-red-400\">SL " +
+              "</div></div>" +
+              '<div class="lv"><div class="l">SL</div><div class="x" style="color:var(--red)">' +
               fmt(sym, sig.sl) +
-              "</div><div class=\"text-emerald-400\">TP1 " +
+              "</div></div>" +
+              '<div class="lv"><div class="l">TP1</div><div class="x" style="color:var(--green)">' +
               fmt(sym, sig.tp1) +
-              "</div><div>RR " +
+              "</div></div>" +
+              '<div class="lv"><div class="l">RR</div><div class="x">' +
               (sig.rr1 != null ? Number(sig.rr1).toFixed(2) : "—") +
-              "</div></div>"
+              "</div></div></div>"
             : "";
         return (
-          '<div class="panel p-4">' +
-          '<div class="flex flex-wrap justify-between gap-2">' +
-          "<div><div class=\"font-semibold\">" +
+          '<div class="sig ' +
+          cls +
+          '" style="margin-bottom:10px">' +
+          '<div class="top">' +
+          "<div><div style=\"font-size:12px;color:var(--muted)\">" +
           sym +
-          ' <span class="text-[10px] text-slate-500 font-normal">' +
+          " · " +
           meta(sym).name +
-          "</span></div>" +
-          '<div class="text-lg font-bold ' +
-          decCls +
-          '">' +
+          '</div><div class="dec">' +
           dec +
           "</div></div>" +
-          '<div class="text-right"><div class="text-[10px] text-slate-500">Conf</div><div class="mono">' +
+          '<div style="text-align:right"><div style="font-size:10px;color:var(--dim)">CONF</div><div class="mono" style="font-weight:600">' +
           conf +
           "</div></div></div>" +
-          '<p class="text-xs text-slate-400 mt-2">' +
+          '<div class="why">' +
           (sig.explanation || sig.reason || "—") +
-          "</p>" +
+          "</div>" +
           levels +
           "</div>"
         );
@@ -318,8 +322,6 @@
       if (data && data.quotes) {
         state.quotes = data.quotes;
         renderWatch();
-        var q = state.quotes[state.symbol];
-        if (q && q.ok) setText("hdr-price", fmt(state.symbol, q.price));
       }
     } catch (e) {}
   }
@@ -369,17 +371,20 @@
         state.priceLines = [];
         var lv = data.overlays && data.overlays.levels;
         if (lv) {
-          ["entry", "sl", "tp1"].forEach(function (k) {
-            if (lv[k] == null) return;
-            var col = k === "sl" ? "#ef4444" : k === "entry" ? "#3b82f6" : "#22c55e";
+          [
+            ["entry", "#60a5fa", "IN"],
+            ["sl", "#f87171", "SL"],
+            ["tp1", "#34d399", "TP1"]
+          ].forEach(function (row) {
+            if (lv[row[0]] == null) return;
             state.priceLines.push(
               state.candleSeries.createPriceLine({
-                price: lv[k],
-                color: col,
+                price: lv[row[0]],
+                color: row[1],
                 lineWidth: 1,
                 lineStyle: LightweightCharts.LineStyle.Dashed,
                 axisLabelVisible: true,
-                title: k.toUpperCase()
+                title: row[2]
               })
             );
           });
@@ -389,10 +394,16 @@
       setText("ch-conf", sig.confidence != null ? sig.confidence + "/100" : "—");
       setText("ch-entry", fmt(sym, sig.entry));
       setText("ch-sl", fmt(sym, sig.sl));
-      setText("hdr-price", fmt(sym, data.lastPrice));
       setText(
         "feed-status",
-        data.source + " · " + data.feed + " · " + data.candleCount + " bars · " + data.durationMs + "ms"
+        (data.source || "") +
+          " · " +
+          (data.feed || "") +
+          " · " +
+          (data.candleCount || 0) +
+          " bars · " +
+          (data.durationMs || 0) +
+          "ms"
       );
       renderSignals();
     } catch (e) {
@@ -418,15 +429,15 @@
 
   function goNav(view) {
     document.querySelectorAll("[data-nav]").forEach(function (b) {
-      b.classList.toggle("nav-active", b.getAttribute("data-nav") === view);
+      b.classList.toggle("on", b.getAttribute("data-nav") === view);
     });
-    document.querySelectorAll("[data-view]").forEach(function (p) {
-      p.classList.toggle("hidden", p.getAttribute("data-view") !== view);
+    document.querySelectorAll("[data-panel]").forEach(function (p) {
+      p.classList.toggle("on", p.getAttribute("data-panel") === view);
     });
     if (view === "chart" && state.chart) {
       setTimeout(function () {
         state.chart.timeScale().fitContent();
-      }, 50);
+      }, 40);
     }
     if (view === "signals") renderSignals();
   }
@@ -443,20 +454,20 @@
     var el = $("chart-container");
     if (!el || typeof LightweightCharts === "undefined") return;
     state.chart = LightweightCharts.createChart(el, {
-      layout: { background: { color: "#0a0a0c" }, textColor: "#9ca3af" },
-      grid: { vertLines: { color: "#1a1a1e" }, horzLines: { color: "#1a1a1e" } },
-      rightPriceScale: { borderColor: "#1a1a1e" },
-      timeScale: { borderColor: "#1a1a1e", timeVisible: true },
+      layout: { background: { color: "#0c0c11" }, textColor: "#8b8b9e" },
+      grid: { vertLines: { color: "#1a1a24" }, horzLines: { color: "#1a1a24" } },
+      rightPriceScale: { borderColor: "#22222e" },
+      timeScale: { borderColor: "#22222e", timeVisible: true },
       width: el.clientWidth,
-      height: Math.max(340, Math.min(480, window.innerHeight * 0.42))
+      height: Math.max(340, Math.min(440, window.innerHeight * 0.4))
     });
     state.candleSeries = state.chart.addCandlestickSeries({
-      upColor: "#22c55e",
-      downColor: "#ef4444",
-      borderUpColor: "#22c55e",
-      borderDownColor: "#ef4444",
-      wickUpColor: "#22c55e",
-      wickDownColor: "#ef4444"
+      upColor: "#34d399",
+      downColor: "#f87171",
+      borderUpColor: "#34d399",
+      borderDownColor: "#f87171",
+      wickUpColor: "#34d399",
+      wickDownColor: "#f87171"
     });
     window.addEventListener("resize", function () {
       if (state.chart && el) state.chart.applyOptions({ width: el.clientWidth });
@@ -473,7 +484,7 @@
     var clr = $("btn-clear-watch");
     if (clr) {
       clr.addEventListener("click", function () {
-        if (!confirm("Remove all symbols from your watchlist?")) return;
+        if (!confirm("Clear entire watchlist?")) return;
         state.watchlist = [];
         saveWatch();
         state.symbol = null;
@@ -501,7 +512,7 @@
       btn.addEventListener("click", function () {
         state.tf = btn.getAttribute("data-tf");
         document.querySelectorAll("[data-tf]").forEach(function (b) {
-          b.classList.toggle("chip-on", b === btn);
+          b.classList.toggle("on", b === btn);
         });
         loadOne(state.symbol);
       });
