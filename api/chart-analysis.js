@@ -1,16 +1,16 @@
 /**
- * ApexEdge — Chart analysis payload for interactive terminal
- * XAUUSD + BTCUSD only. Real OHLC. CRT + structure markers.
+ * ApexEdge — Chart analysis for full tradable universe
  */
 var strategy = require("../lib/aether-strategy");
 var crtLib = require("../lib/crt");
 var structure = require("../lib/structure");
 var indicators = require("../lib/indicators");
+var universe = require("../lib/universe");
 
 var UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-var YAHOO_MAP = { XAUUSD: "GC=F", BTCUSD: "BTC-USD" };
+var YAHOO_MAP = universe.yahooMap();
 var YAHOO_INTERVAL = {
   M5: "5m",
   M15: "15m",
@@ -64,9 +64,7 @@ async function fetchYahoo(symbol, tf) {
       close: q.close[i]
     });
   }
-  if (tf === "H4" && candles.length) {
-    candles = aggregateH4(candles);
-  }
+  if (tf === "H4" && candles.length) candles = aggregateH4(candles);
   return { ok: true, candles: candles, source: "yahoo", feed: ysym };
 }
 
@@ -103,8 +101,8 @@ module.exports = async function handler(req, res) {
     var q = req.query || {};
     var symbol = String(q.symbol || "XAUUSD").toUpperCase();
     var tf = String(q.tf || "H1").toUpperCase();
-    if (symbol !== "XAUUSD" && symbol !== "BTCUSD") {
-      return res.status(400).json({ ok: false, error: "UNSUPPORTED_SYMBOL" });
+    if (!universe.isSupported(symbol)) {
+      return res.status(400).json({ ok: false, error: "UNSUPPORTED_SYMBOL", allowed: universe.listSymbols() });
     }
     if (!YAHOO_INTERVAL[tf]) {
       return res.status(400).json({ ok: false, error: "UNSUPPORTED_TF", allowed: Object.keys(YAHOO_INTERVAL) });
@@ -139,32 +137,18 @@ module.exports = async function handler(req, res) {
     });
 
     var series = primary.candles.map(function (c) {
-      return {
-        time: c.time,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close
-      };
+      return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close };
     });
 
     var overlays = {
       crt: crt.h1 && crt.h1.ok
-        ? {
-            high: crt.h1.rangeHigh,
-            low: crt.h1.rangeLow,
-            mid: crt.h1.mid,
-            phase: crt.h1.phase
-          }
+        ? { high: crt.h1.rangeHigh, low: crt.h1.rangeLow, mid: crt.h1.mid, phase: crt.h1.phase }
         : null,
       fvgs: (struct.activeFvgs || []).slice(-8).map(function (f) {
         return { type: f.type, top: f.top, bottom: f.bottom, status: f.status };
       }),
       bos: struct.bos || null,
       choch: struct.choch || null,
-      equalLevels: (struct.equalLevels || []).slice(-6),
-      sweeps: crt.sweeps || [],
-      sessions: crt.sessions || {},
       levels:
         analysis && (analysis.decision === "BUY" || analysis.decision === "SELL")
           ? {
@@ -174,18 +158,19 @@ module.exports = async function handler(req, res) {
               tp2: analysis.tp2,
               tp3: analysis.tp3
             }
-          : crt.entry
-            ? { entry: crt.entry, sl: crt.sl, tp1: crt.tp1, tp2: crt.tp2, tp3: crt.tp3 }
-            : null
+          : null
     };
 
+    var meta = universe.get(symbol);
     return res.status(200).json({
       ok: true,
       symbol: symbol,
+      name: meta ? meta.name : symbol,
+      category: meta ? meta.category : null,
       tf: tf,
       source: primary.source,
       feed: primary.feed,
-      note: symbol === "XAUUSD" ? "GC=F futures proxy — confirm on your broker" : "Yahoo BTC-USD reference",
+      note: "Reference feed — confirm levels on your broker",
       candleCount: series.length,
       lastPrice: series[series.length - 1].close,
       series: series,
@@ -206,8 +191,7 @@ module.exports = async function handler(req, res) {
         confirmation: crt.confirmation,
         summary: crt.summary,
         explanation: crt.explanation,
-        score: crt.score,
-        reference: crt.reference
+        score: crt.score
       },
       structure: {
         bias: struct.bias,
