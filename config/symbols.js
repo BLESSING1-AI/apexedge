@@ -1,42 +1,25 @@
-/**
- * ApexEdge AETHER X — Supported instruments
- * SIGNAL GENERATION is restricted to XAUUSD and BTCUSD only.
- * Other symbols may appear for display but must never generate strategy signals.
- */
+/** Browser instrument list */
 window.APEX_SUPPORTED_SYMBOLS = [
-  {
-    symbol: "XAUUSD",
-    name: "Gold",
-    primary: true,
-    tv: "OANDA:XAUUSD",
-    yahoo: "GC=F",
-    coinbase: null,
-    twelve: "XAU/USD",
-    note: "Spot gold preferred. Yahoo GC=F is futures — basis differs."
-  },
-  {
-    symbol: "BTCUSD",
-    name: "Bitcoin",
-    primary: false,
-    tv: "COINBASE:BTCUSD",
-    yahoo: "BTC-USD",
-    coinbase: "BTC-USD",
-    twelve: "BTC/USD",
-    note: "Spot BTC via Coinbase preferred."
-  }
+  { symbol: "XAUUSD", name: "Gold", category: "metals" },
+  { symbol: "XAGUSD", name: "Silver", category: "metals" },
+  { symbol: "BTCUSD", name: "Bitcoin", category: "crypto" },
+  { symbol: "ETHUSD", name: "Ethereum", category: "crypto" },
+  { symbol: "SOLUSD", name: "Solana", category: "crypto" },
+  { symbol: "EURUSD", name: "EUR/USD", category: "forex" },
+  { symbol: "GBPUSD", name: "GBP/USD", category: "forex" },
+  { symbol: "USDJPY", name: "USD/JPY", category: "forex" },
+  { symbol: "AUDUSD", name: "AUD/USD", category: "forex" },
+  { symbol: "USDCAD", name: "USD/CAD", category: "forex" },
+  { symbol: "USDCHF", name: "USD/CHF", category: "forex" },
+  { symbol: "NZDUSD", name: "NZD/USD", category: "forex" },
+  { symbol: "NAS100", name: "Nasdaq 100", category: "indices" },
+  { symbol: "US30", name: "Dow Jones", category: "indices" },
+  { symbol: "US500", name: "S&P 500", category: "indices" },
+  { symbol: "GER30", name: "DAX", category: "indices" },
+  { symbol: "UK100", name: "FTSE 100", category: "indices" },
+  { symbol: "JPN225", name: "Nikkei 225", category: "indices" },
+  { symbol: "USOIL", name: "WTI Crude", category: "energy" },
+  { symbol: "UKOIL", name: "Brent Crude", category: "energy" }
 ];
-
-/** Instruments allowed for autonomous signal generation */
-window.APEX_SIGNAL_SYMBOLS = ["XAUUSD", "BTCUSD"];
-
-window.APEX_SYMBOL_IDS = window.APEX_SUPPORTED_SYMBOLS.map(function (s) {
-  return s.symbol;
-});
-
-window.apexIsSupported = function (sym) {
-  return window.APEX_SYMBOL_IDS.indexOf(String(sym).toUpperCase()) >= 0;
-};
-
-window.apexIsSignalInstrument = function (sym) {
-  return window.APEX_SIGNAL_SYMBOLS.indexOf(String(sym).toUpperCase()) >= 0;
-};
+window.APEX_SYMBOL_IDS = window.APEX_SUPPORTED_SYMBOLS.map(function (s) { return s.symbol; });
+window.apexIsSupported = function (sym) { return window.APEX_SYMBOL_IDS.indexOf(String(sym || "").toUpperCase()) >= 0; };

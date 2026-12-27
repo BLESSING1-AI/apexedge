@@ -1,353 +1,93 @@
-/**
- * ApexEdge Terminal — Lightweight Charts + multi-stage entry engine
- * Copyright 2026 Rinoko Blessing Makaringe
- * RESTORED: classic late-September version
- */
+/** ApexEdge 2026 terminal — watchlist + signals */
 (function () {
-  var SUPPORTED = window.APEX_SYMBOL_IDS || ["XAUUSD", "BTCUSD"];
-  var state = {
-    symbol: "XAUUSD",
-    tf: "H1",
-    live: false,
-    candles: [],
-    quote: null,
-    analysis: null,
-    chart: null,
-    series: null,
-    pollTimer: null,
-    ohlcTimer: null,
-    priceLines: [],
-    overlays: { levels: true },
-    whyLoading: false
-  };
-  var htfCache = { symbol: null, candles: null, at: 0 };
-
+  var WL_KEY = "apexedge_watchlist_v1";
+  var UNIVERSE = typeof window.APEX_SUPPORTED_SYMBOLS !== "undefined" ? window.APEX_SUPPORTED_SYMBOLS : [{ symbol: "XAUUSD", name: "Gold", category: "metals" }];
+  var state = { watchlist: [], symbol: null, tf: "H1", chart: null, candleSeries: null, priceLines: [], quotes: {}, signalCache: {} };
   function $(id) { return document.getElementById(id); }
-
-  function runEngine(candles, quote) {
-    if (window.ApexEntryEngine && typeof window.ApexEntryEngine.analyze === "function") {
-      var htf = htfCache.candles && htfCache.symbol === state.symbol ? htfCache.candles : candles;
-      return window.ApexEntryEngine.analyze({
-        symbol: state.symbol,
-        timeframe: state.tf,
-        tf: state.tf,
-        entryCandles: candles,
-        htfCandles: htf,
-        quote: quote,
-        newsPhase: (window.apexNewsPhase && window.apexNewsPhase()) || "NORMAL"
-      });
-    }
-    return { bias: "NEUTRAL", status: "NO DATA", score: 0, why: ["Entry engine not loaded"], confirms: [] };
+  function setText(id, v) { var el = $(id); if (el) el.textContent = v == null || v === "" ? "—" : String(v); }
+  function loadWatch() {
+    try { var raw = JSON.parse(localStorage.getItem(WL_KEY) || "[]"); if (!Array.isArray(raw)) raw = []; state.watchlist = raw.map(function (s) { return String(s).toUpperCase(); }).filter(function (s) { return UNIVERSE.some(function (u) { return u.symbol === s; }); }); } catch (e) { state.watchlist = []; }
+    if (!state.watchlist.length) { state.watchlist = ["XAUUSD", "BTCUSD"]; saveWatch(); }
+    if (!state.symbol || state.watchlist.indexOf(state.symbol) < 0) state.symbol = state.watchlist[0] || null;
   }
-
-  function clearPriceLines() {
-    if (!state.series) return;
-    (state.priceLines || []).forEach(function (pl) {
-      try { state.series.removePriceLine(pl); } catch (e) {}
-    });
-    state.priceLines = [];
+  function saveWatch() { try { localStorage.setItem(WL_KEY, JSON.stringify(state.watchlist)); } catch (e) {} }
+  function meta(sym) { for (var i = 0; i < UNIVERSE.length; i++) if (UNIVERSE[i].symbol === sym) return UNIVERSE[i]; return { symbol: sym, name: sym, category: "" }; }
+  function fmt(sym, n) { if (n == null || isNaN(n)) return "—"; var dig = 2; if (sym === "BTCUSD") dig = 1; if (sym === "USDJPY") dig = 3; if (/^(EUR|GBP|AUD|NZD|USD)(USD|JPY|CAD|CHF)$/.test(sym) && sym !== "USDJPY") dig = 5; return Number(n).toFixed(dig); }
+  function clock() { var el = $("live-clock"); if (el) el.textContent = new Date().toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg", hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+  function addSymbol(sym) { sym = String(sym || "").toUpperCase(); if (!UNIVERSE.some(function (u) { return u.symbol === sym; })) return; if (state.watchlist.indexOf(sym) >= 0) return; state.watchlist.push(sym); saveWatch(); state.symbol = sym; renderWatch(); renderChartSelect(); loadQuotes(); }
+  function removeSymbol(sym) { sym = String(sym || "").toUpperCase(); state.watchlist = state.watchlist.filter(function (s) { return s !== sym; }); saveWatch(); if (state.symbol === sym) state.symbol = state.watchlist[0] || null; delete state.signalCache[sym]; renderWatch(); renderChartSelect(); renderSignals(); loadQuotes(); }
+  function renderSearch(q) {
+    var box = $("search-results"); if (!box) return; q = String(q || "").trim().toLowerCase(); if (!q) { box.innerHTML = ""; return; }
+    var hits = UNIVERSE.filter(function (u) { return u.symbol.toLowerCase().indexOf(q) >= 0 || (u.name && u.name.toLowerCase().indexOf(q) >= 0) || (u.category && u.category.toLowerCase().indexOf(q) >= 0); }).slice(0, 10);
+    if (!hits.length) { box.innerHTML = '<div class="empty" style="padding:16px">No match</div>'; return; }
+    box.innerHTML = hits.map(function (u) { var on = state.watchlist.indexOf(u.symbol) >= 0; return '<div class="hit"><div><div class="sym">' + u.symbol + '</div><div class="nm">' + u.name + ' · ' + u.category + '</div></div>' + (on ? '<span class="badge">Added</span>' : '<button type="button" class="btn btn-gold btn-sm" data-add="' + u.symbol + '">Add</button>') + '</div>'; }).join("");
+    box.querySelectorAll("[data-add]").forEach(function (btn) { btn.addEventListener("click", function () { addSymbol(btn.getAttribute("data-add")); var inp = $("sym-search"); if (inp) { inp.value = ""; renderSearch(""); } }); });
   }
-
-  function drawLevels() {
-    if (!state.series || !state.overlays.levels) return;
-    clearPriceLines();
-    var a = state.analysis;
-    function add(price, color, title, width) {
-      if (price == null || !isFinite(Number(price))) return;
-      try {
-        state.priceLines.push(
-          state.series.createPriceLine({
-            price: Number(price),
-            color: color,
-            lineWidth: width || 1,
-            title: title
-          })
-        );
-      } catch (e) {}
-    }
-    if (a) {
-      add(a.entry, "#22c55e", "Entry", 2);
-      add(a.sl, "#ef4444", "SL", 2);
-      add(a.tp1, "#3b82f6", "TP1");
-      add(a.tp2, "#6366f1", "TP2");
-      add(a.tp3, "#8b5cf6", "TP3");
-      if (a.swingHigh) add(a.swingHigh, "#64748b", "SH");
-      if (a.swingLow) add(a.swingLow, "#64748b", "SLW");
-    }
+  function renderWatch() {
+    setText("stat-wl", String(state.watchlist.length)); setText("stat-uni", String(UNIVERSE.length));
+    var list = $("watch-list"); if (!list) return;
+    if (!state.watchlist.length) { list.innerHTML = '<div class="empty">Search above and press Add.</div>'; return; }
+    list.innerHTML = state.watchlist.map(function (sym) {
+      var m = meta(sym); var q = state.quotes[sym]; var px = q && q.ok ? fmt(sym, q.price) : "—"; var pct = q && q.pct != null ? Number(q.pct) : null;
+      var pctStr = pct != null ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : ""; var cls = pct != null ? (pct < 0 ? "dn" : pct > 0 ? "up" : "") : "";
+      return '<div class="wrow"><button type="button" class="main" data-focus="' + sym + '"><div class="sym">' + sym + '</div><div class="nm">' + m.name + ' · ' + m.category + '</div></button><div class="px"><div class="p">' + px + '</div><div class="c ' + cls + '">' + pctStr + '</div></div><button type="button" class="btn btn-danger btn-sm" data-remove="' + sym + '">Remove</button></div>';
+    }).join("");
+    list.querySelectorAll("[data-remove]").forEach(function (btn) { btn.addEventListener("click", function () { removeSymbol(btn.getAttribute("data-remove")); }); });
+    list.querySelectorAll("[data-focus]").forEach(function (btn) { btn.addEventListener("click", function () { state.symbol = btn.getAttribute("data-focus"); renderChartSelect(); loadOne(state.symbol); goNav("chart"); }); });
   }
-
-  function renderPanels() {
-    var a = state.analysis || {};
-    function t(id, v) {
-      var el = $(id);
-      if (el) el.textContent = v != null && v !== "" ? v : "—";
-    }
-    t("term-sym", state.symbol);
-    t("intel-regime", a.regime);
-    t("intel-bias", a.bias);
-    t("intel-strategy", a.strategy || a.model);
-    var scoreTxt = a.score != null ? a.score + "/100" : "—";
-    if (a.status) scoreTxt += " · " + a.status;
-    t("intel-score", scoreTxt);
-    t("intel-status", a.status);
-    t("intel-momentum", a.momentum);
-    t("intel-structure", a.structure);
-    t("intel-liquidity", a.liquidity);
-    t("intel-session", a.session);
-    t("setup-symbol", state.symbol);
-    t("setup-bias", a.bias);
-    t("setup-status", a.status || a.grade || "—");
-    t("setup-entry", a.entry != null ? Number(a.entry).toFixed(2) : "—");
-    var ot = a.orderType || "—";
-    var op = a.orderPrice != null ? Number(a.orderPrice).toFixed(2) : "";
-    t("setup-order-type", ot + (op ? " @ " + op : ""));
-    var oi = $("setup-order-instruction");
-    if (oi) {
-      var line = a.orderInstruction || "";
-      if (a.orderAltType && a.orderAltPrice != null)
-        line += (line ? " · " : "") + "Alt: " + a.orderAltType + " @ " + Number(a.orderAltPrice).toFixed(2);
-      if (a.invalidation) line += (line ? " · " : "") + "Invalid: " + a.invalidation;
-      if (a.lockNote) line += (line ? " · " : "") + a.lockNote;
-      oi.textContent = line || "—";
-    }
-    t("setup-sl", a.sl != null ? Number(a.sl).toFixed(2) : "—");
-    t("setup-tp1", a.tp1 != null ? Number(a.tp1).toFixed(2) : "—");
-    t("setup-tp2", a.tp2 != null ? Number(a.tp2).toFixed(2) : "—");
-    t("setup-rr", a.rr != null ? a.rr : "—");
+  function renderChartSelect() { var sel = $("chart-symbol"); if (!sel) return; sel.innerHTML = state.watchlist.map(function (s) { return '<option value="' + s + '"' + (s === state.symbol ? " selected" : "") + '>' + s + ' — ' + meta(s).name + '</option>'; }).join(""); }
+  function renderSignals() {
+    var box = $("signals-list"); var metaEl = $("signals-meta"); if (!box) return;
+    if (!state.watchlist.length) { box.innerHTML = '<div class="card"><div class="empty">Add symbols, then Scan all.</div></div>'; if (metaEl) metaEl.textContent = "Watchlist empty"; return; }
+    if (metaEl) metaEl.textContent = state.watchlist.length + " symbol(s) · conf ≥ 75 · RR ≥ 1.8";
+    box.innerHTML = state.watchlist.map(function (sym) {
+      var sig = state.signalCache[sym];
+      if (!sig) return '<div class="sig"><div class="top"><div><div style="font-weight:700">' + sym + '</div></div><div style="color:var(--dim);font-size:12px">Pending</div></div></div>';
+      var dec = sig.decision || "NO_TRADE"; var cls = dec === "BUY" ? "buy" : dec === "SELL" ? "sell" : ""; var conf = sig.confidence != null ? sig.confidence + "/100" : "—";
+      var levels = (dec === "BUY" || dec === "SELL") ? '<div class="levels"><div class="lv"><div class="l">Entry</div><div class="x">' + fmt(sym, sig.entry) + '</div></div><div class="lv"><div class="l">SL</div><div class="x" style="color:var(--red)">' + fmt(sym, sig.sl) + '</div></div><div class="lv"><div class="l">TP1</div><div class="x" style="color:var(--green)">' + fmt(sym, sig.tp1) + '</div></div><div class="lv"><div class="l">RR</div><div class="x">' + (sig.rr1 != null ? Number(sig.rr1).toFixed(2) : "—") + '</div></div></div>' : "";
+      return '<div class="sig ' + cls + '"><div class="top"><div><div style="font-size:12px;color:var(--muted)">' + sym + ' · ' + meta(sym).name + '</div><div class="dec">' + dec + '</div></div><div style="text-align:right"><div style="font-size:10px;color:var(--dim)">CONF</div><div class="mono" style="font-weight:600">' + conf + '</div></div></div><div class="why">' + (sig.explanation || sig.reason || "—") + '</div>' + levels + '</div>';
+    }).join("");
   }
-
-  function setFeedStatus(ok, detail) {
-    var dot = $("term-live-dot");
-    var txt = $("term-live-text");
-    if (!dot || !txt) return;
-    if (ok) {
-      var isProxy = /proxy/i.test(String(detail || ""));
-      dot.className = isProxy ? "live-dot" : "live-dot on";
-      if (isProxy) dot.style.background = "var(--warn)";
-      else dot.style.background = "";
-      txt.textContent = (isProxy ? "PROXY" : "LIVE") + (detail ? " · " + detail : "");
-      state.live = !isProxy;
-    } else {
-      dot.className = "live-dot off";
-      txt.textContent = detail || "DISCONNECTED";
-      state.live = false;
-    }
+  async function loadQuotes() {
+    if (!state.watchlist.length) return;
+    try { var r = await fetch("/api/price?symbol=" + encodeURIComponent(state.watchlist.join(",")), { cache: "no-store" }); var data = await r.json(); if (data && data.quotes) { state.quotes = data.quotes; renderWatch(); } } catch (e) {}
   }
-
+  async function loadOne(sym) {
+    if (!sym) return; setText("feed-status", "Scanning " + sym + "…");
+    try {
+      var r = await fetch("/api/chart-analysis?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(state.tf), { cache: "no-store" });
+      var data = await r.json();
+      if (!data.ok) { state.signalCache[sym] = { decision: "NO_TRADE", reason: data.error || "FEED_UNAVAILABLE", confidence: 0 }; setText("ch-dec", "NO TRADE"); setText("ch-conf", "—"); setText("feed-status", data.error || "Unavailable"); renderSignals(); return; }
+      var sig = data.signal || {};
+      state.signalCache[sym] = { decision: sig.decision, confidence: sig.confidence, reason: sig.reason, explanation: sig.explanation, entry: sig.entry, sl: sig.sl, tp1: sig.tp1, tp2: sig.tp2, tp3: sig.tp3, rr1: sig.rr1 };
+      if (state.candleSeries && data.series) {
+        state.candleSeries.setData(data.series); if (state.chart) state.chart.timeScale().fitContent();
+        state.priceLines.forEach(function (pl) { try { state.candleSeries.removePriceLine(pl); } catch (e) {} }); state.priceLines = [];
+        var lv = data.overlays && data.overlays.levels;
+        if (lv) { [["entry", "#60a5fa", "IN"], ["sl", "#f87171", "SL"], ["tp1", "#34d399", "TP1"]].forEach(function (row) { if (lv[row[0]] == null) return; state.priceLines.push(state.candleSeries.createPriceLine({ price: lv[row[0]], color: row[1], lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: row[2] })); }); }
+      }
+      setText("ch-dec", sig.decision || "NO_TRADE"); setText("ch-conf", sig.confidence != null ? sig.confidence + "/100" : "—"); setText("ch-entry", fmt(sym, sig.entry)); setText("ch-sl", fmt(sym, sig.sl));
+      setText("feed-status", (data.source || "") + " · " + (data.feed || "") + " · " + (data.candleCount || 0) + " bars"); renderSignals();
+    } catch (e) { setText("feed-status", "Network error"); }
+  }
+  async function scanAll() { var btn = $("btn-scan-all"); if (btn) { btn.disabled = true; btn.textContent = "Scanning…"; } for (var i = 0; i < state.watchlist.length; i++) await loadOne(state.watchlist[i]); if (btn) { btn.disabled = false; btn.textContent = "Scan all"; } renderSignals(); }
+  function goNav(view) { document.querySelectorAll("[data-nav]").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-nav") === view); }); document.querySelectorAll("[data-panel]").forEach(function (p) { p.classList.toggle("on", p.getAttribute("data-panel") === view); }); if (view === "chart" && state.chart) setTimeout(function () { state.chart.timeScale().fitContent(); }, 40); if (view === "signals") renderSignals(); }
+  function initNav() { document.querySelectorAll("[data-nav]").forEach(function (btn) { btn.addEventListener("click", function () { goNav(btn.getAttribute("data-nav")); }); }); }
   function initChart() {
-    var el = $("ae-chart");
-    if (!el || !window.LightweightCharts) return;
-    state.chart = window.LightweightCharts.createChart(el, {
-      layout: { background: { color: "#050505" }, textColor: "#6b7a6b" },
-      grid: { vertLines: { color: "#121812" }, horzLines: { color: "#121812" } },
-      rightPriceScale: { borderColor: "#1a221a" },
-      timeScale: { borderColor: "#1a221a", timeVisible: true },
-      crosshair: { mode: 0 }
-    });
-    state.series = state.chart.addCandlestickSeries({
-      upColor: "#22c55e",
-      downColor: "#ef4444",
-      borderUpColor: "#22c55e",
-      borderDownColor: "#ef4444",
-      wickUpColor: "#22c55e",
-      wickDownColor: "#ef4444"
-    });
-    window.addEventListener("resize", function () {
-      if (state.chart && el)
-        state.chart.applyOptions({ width: el.clientWidth, height: el.clientHeight });
-    });
+    var el = $("chart-container"); if (!el || typeof LightweightCharts === "undefined") return;
+    state.chart = LightweightCharts.createChart(el, { layout: { background: { color: "#0c0c11" }, textColor: "#8b8b9e" }, grid: { vertLines: { color: "#1a1a24" }, horzLines: { color: "#1a1a24" } }, rightPriceScale: { borderColor: "#22222e" }, timeScale: { borderColor: "#22222e", timeVisible: true }, width: el.clientWidth, height: Math.max(340, Math.min(440, window.innerHeight * 0.4)) });
+    state.candleSeries = state.chart.addCandlestickSeries({ upColor: "#34d399", downColor: "#f87171", borderUpColor: "#34d399", borderDownColor: "#f87171", wickUpColor: "#34d399", wickDownColor: "#f87171" });
+    window.addEventListener("resize", function () { if (state.chart && el) state.chart.applyOptions({ width: el.clientWidth }); });
   }
-
-  function applyCandles(candles) {
-    state.candles = candles;
-    if (state.series) {
-      state.series.setData(
-        candles.map(function (c) {
-          return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close };
-        })
-      );
-      state.chart.timeScale().fitContent();
-    }
-    state.analysis = runEngine(candles, state.quote);
-    renderPanels();
-    drawLevels();
-    notifyAnalysis();
+  function initControls() {
+    var search = $("sym-search"); if (search) search.addEventListener("input", function () { renderSearch(search.value); });
+    var clr = $("btn-clear-watch"); if (clr) clr.addEventListener("click", function () { if (!confirm("Clear entire watchlist?")) return; state.watchlist = []; saveWatch(); state.symbol = null; state.signalCache = {}; renderWatch(); renderChartSelect(); renderSignals(); });
+    var scanAllBtn = $("btn-scan-all"); if (scanAllBtn) scanAllBtn.addEventListener("click", scanAll);
+    var scanOne = $("btn-scan-one"); if (scanOne) scanOne.addEventListener("click", function () { loadOne(state.symbol); });
+    var sel = $("chart-symbol"); if (sel) sel.addEventListener("change", function () { state.symbol = sel.value; loadOne(state.symbol); });
+    document.querySelectorAll("[data-tf]").forEach(function (btn) { btn.addEventListener("click", function () { state.tf = btn.getAttribute("data-tf"); document.querySelectorAll("[data-tf]").forEach(function (b) { b.classList.toggle("on", b === btn); }); loadOne(state.symbol); }); });
+    var risk = $("btn-risk"); if (risk) risk.addEventListener("click", function () { var bal = parseFloat(($("risk-bal") || {}).value) || 0; var pct = parseFloat(($("risk-pct") || {}).value) || 0.25; var entry = parseFloat(($("risk-entry") || {}).value); var sl = parseFloat(($("risk-sl") || {}).value); var tp = parseFloat(($("risk-tp") || {}).value); var riskAmt = bal * (pct / 100); var dist = Math.abs(entry - sl); var reward = Math.abs(tp - entry); var rr = dist > 0 ? reward / dist : 0; setText("risk-out-amt", "R " + riskAmt.toFixed(2)); setText("risk-out-dist", isFinite(dist) ? dist.toFixed(2) : "—"); setText("risk-out-rr", isFinite(rr) ? rr.toFixed(2) : "—"); setText("risk-out-reward", isFinite(reward) ? reward.toFixed(2) : "—"); });
   }
-
-  function updateLastCandle(quote) {
-    state.quote = quote;
-    if (quote && quote.price != null) tprice(quote);
-    if (state.candles && state.candles.length && quote && quote.price != null) {
-      var last = state.candles[state.candles.length - 1];
-      last.close = quote.price;
-      if (quote.price > last.high) last.high = quote.price;
-      if (quote.price < last.low) last.low = quote.price;
-      if (state.series)
-        state.series.update({
-          time: last.time,
-          open: last.open,
-          high: last.high,
-          low: last.low,
-          close: last.close
-        });
-    }
-    state.analysis = runEngine(state.candles, state.quote);
-    renderPanels();
-    drawLevels();
-    notifyAnalysis();
-  }
-
-  function tprice(q) {
-    function t(id, v) {
-      var el = $(id);
-      if (el) el.textContent = v;
-    }
-    t("term-price", q.price != null ? Number(q.price).toFixed(2) : "—");
-    var pct = q.pct != null ? Number(q.pct) : null;
-    var pctEl = $("term-pct");
-    if (pctEl) {
-      pctEl.textContent = pct != null ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : "—";
-      pctEl.className = "text-sm " + (pct == null ? "text-muted" : pct >= 0 ? "buy" : "sell");
-    }
-    t("term-bid", q.bid != null && isFinite(Number(q.bid)) ? Number(q.bid).toFixed(2) : "—");
-    t("term-ask", q.ask != null && isFinite(Number(q.ask)) ? Number(q.ask).toFixed(2) : "—");
-    var spr = null;
-    if (q.spread != null && isFinite(Number(q.spread))) spr = Number(q.spread);
-    else if (q.bid != null && q.ask != null) spr = Number(q.ask) - Number(q.bid);
-    t("term-spread", spr != null ? spr.toFixed(2) : "—");
-    var feedLabel = q.feed || q.source || "";
-    if (q.proxy || q.status === "PROXY") setFeedStatus(true, "proxy:" + feedLabel + " != broker");
-    else setFeedStatus(true, (q.source || "") + (feedLabel ? ":" + feedLabel : ""));
-  }
-
-  function notifyAnalysis() {
-    if (window.ApexPWA && typeof window.ApexPWA.maybeNotify === "function" && state.analysis) {
-      try {
-        if (!state.analysis.symbol) state.analysis.symbol = state.symbol;
-        window.ApexPWA.maybeNotify(state.analysis, "entry");
-      } catch (e) {}
-    }
-  }
-
-  function onTradeClosed(label) {
-    var st = $("setup-status");
-    var oi = $("setup-order-instruction");
-    if (st) st.textContent = label + " - scanning new setup";
-    if (oi) oi.textContent = label + " · lock cleared · looking for a new setup";
-    setTimeout(function () { loadOHLC(); loadQuote(); }, 400);
-    setTimeout(function () { loadOHLC(); loadQuote(); }, 2500);
-  }
-
-  async function loadHtf() {
-    try {
-      var tf = state.symbol === "BTCUSD" ? "H1" : "H4";
-      var r = await fetch("/api/ohlc?symbol=" + encodeURIComponent(state.symbol) + "&tf=" + tf + "&_=" + Date.now());
-      var data = await r.json();
-      if (data.ok && data.candles && data.candles.length) {
-        htfCache = { symbol: state.symbol, candles: data.candles, at: Date.now() };
-        if (state.candles && state.candles.length) {
-          state.analysis = runEngine(state.candles, state.quote);
-          renderPanels();
-          drawLevels();
-        }
-      }
-    } catch (e) {}
-  }
-
-  async function loadOHLC() {
-    setFeedStatus(false, "Loading...");
-    try {
-      var r = await fetch("/api/ohlc?symbol=" + encodeURIComponent(state.symbol) + "&tf=" + encodeURIComponent(state.tf) + "&_=" + Date.now());
-      var data = await r.json();
-      if (!data.ok || !data.candles || !data.candles.length) {
-        setFeedStatus(false, data.error || "No candles");
-        return;
-      }
-      applyCandles(data.candles);
-      setFeedStatus(true, data.source || "ohlc");
-      loadHtf();
-    } catch (e) {
-      setFeedStatus(false, e.message || "OHLC error");
-    }
-  }
-
-  async function loadQuote() {
-    try {
-      var r = await fetch("/api/price?_=" + Date.now());
-      var data = await r.json();
-      var q = data && data.quotes && data.quotes[state.symbol];
-      if (q && q.ok) updateLastCandle(q);
-    } catch (e) {}
-  }
-
-  function switchSymbol(sym) {
-    if (SUPPORTED.indexOf(sym) < 0) return;
-    state.symbol = sym;
-    document.querySelectorAll(".sym-btn").forEach(function (b) {
-      if (b.classList.contains("ms-sym-btn")) return;
-      b.classList.toggle("active", b.getAttribute("data-sym") === sym);
-    });
-    loadOHLC();
-    loadQuote();
-  }
-
-  function switchTf(tf) {
-    state.tf = tf;
-    document.querySelectorAll(".tf-btn").forEach(function (b) {
-      if (b.getAttribute("data-tf")) b.classList.toggle("active", b.getAttribute("data-tf") === tf);
-    });
-    loadOHLC();
-  }
-
-  function forceUnlockAndRescan() {
-    if (window.ApexSignalLock && typeof window.ApexSignalLock.clearLock === "function") {
-      try { window.ApexSignalLock.clearLock(state.symbol, state.tf); } catch (e) {}
-    }
-    if (window.ApexEntryEngine && typeof window.ApexEntryEngine.clearSignalLock === "function") {
-      try { window.ApexEntryEngine.clearSignalLock(state.symbol, state.tf); } catch (e2) {}
-    }
-    onTradeClosed("Lock cleared");
-  }
-
-  function start() {
-    if (!$("ae-chart")) return;
-    initChart();
-    loadOHLC();
-    loadQuote();
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    if (state.ohlcTimer) clearInterval(state.ohlcTimer);
-    state.pollTimer = setInterval(loadQuote, 4000);
-    state.ohlcTimer = setInterval(loadOHLC, 45000);
-    document.querySelectorAll(".sym-btn").forEach(function (b) {
-      if (b.classList.contains("ms-sym-btn")) return;
-      b.addEventListener("click", function () { switchSymbol(b.getAttribute("data-sym")); });
-    });
-    document.querySelectorAll(".tf-btn").forEach(function (b) {
-      if (b.getAttribute("data-tf")) {
-        b.addEventListener("click", function () { switchTf(b.getAttribute("data-tf")); });
-      }
-    });
-    if ($("btn-refresh-chart"))
-      $("btn-refresh-chart").addEventListener("click", function () { loadOHLC(); loadQuote(); });
-    try {
-      document.addEventListener("apexedge-lock", function (ev) {
-        var d = (ev && ev.detail) || {};
-        if (d.event === "HIT_SL") onTradeClosed("SL hit");
-        else if (d.event === "HIT_TP2") onTradeClosed("2nd TP hit");
-      });
-    } catch (e3) {}
-  }
-
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
-
-  window.ApexTerminal = {
-    state: state,
-    loadOHLC: loadOHLC,
-    loadQuote: loadQuote,
-    switchSymbol: switchSymbol,
-    forceUnlockAndRescan: forceUnlockAndRescan,
-    drawLevels: drawLevels,
-    redrawLevels: drawLevels
-  };
+  function boot() { loadWatch(); clock(); setInterval(clock, 1000); initNav(); initChart(); initControls(); renderWatch(); renderChartSelect(); renderSignals(); loadQuotes(); setInterval(loadQuotes, 20000); }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
