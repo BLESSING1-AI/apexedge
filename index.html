@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<title>ApexEdge AI · Multi-Market Terminal</title>
+<title>ApexEdge AI · Watchlist Terminal</title>
 <meta name="theme-color" content="#0a0a0c"/>
 <link rel="manifest" href="/manifest.webmanifest"/>
 <script src="https://cdn.tailwindcss.com"></script>
@@ -25,95 +25,76 @@ body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5}
 <div class="max-w-6xl mx-auto px-3 h-12 flex items-center justify-between">
 <div class="flex items-center gap-2">
 <div class="w-7 h-7 rounded bg-gold flex items-center justify-center font-black text-xs text-black">AE</div>
-<div><div class="text-xs font-bold">APEXEDGE</div><div class="text-[9px] text-slate-500 uppercase tracking-widest">Multi-Market · AETHER X</div></div>
+<div><div class="text-xs font-bold">APEXEDGE</div><div class="text-[9px] text-slate-500 uppercase tracking-widest">Your watchlist · Signals</div></div>
 </div>
 <div class="text-right"><div class="mono text-sm font-semibold" id="hdr-price">—</div><div class="text-[10px] text-slate-500 mono" id="live-clock">—</div></div>
 </div>
 <nav class="scroll-x border-t border-line/80">
 <div class="max-w-6xl mx-auto px-1 flex text-xs whitespace-nowrap">
-<button type="button" data-nav="markets" class="nav-active shrink-0 px-3 py-2.5 text-slate-400">Markets</button>
-<button type="button" data-nav="overview" class="shrink-0 px-3 py-2.5 text-slate-400">Signal</button>
+<button type="button" data-nav="watchlist" class="nav-active shrink-0 px-3 py-2.5 text-slate-400">Watchlist</button>
+<button type="button" data-nav="signals" class="shrink-0 px-3 py-2.5 text-slate-400">Signals</button>
 <button type="button" data-nav="chart" class="shrink-0 px-3 py-2.5 text-slate-400">Chart</button>
-<button type="button" data-nav="crt" class="shrink-0 px-3 py-2.5 text-slate-400">CRT</button>
-<button type="button" data-nav="ai" class="shrink-0 px-3 py-2.5 text-slate-400">AI</button>
 <button type="button" data-nav="risk" class="shrink-0 px-3 py-2.5 text-slate-400">Risk</button>
 </div>
 </nav>
 </header>
+
 <main class="max-w-6xl mx-auto px-3 py-4 space-y-4">
-<div class="flex flex-wrap gap-1.5">
-<button type="button" data-cat="all" class="chip-on px-2.5 py-1 text-xs rounded border border-line">All</button>
-<button type="button" data-cat="forex" class="px-2.5 py-1 text-xs rounded border border-line text-slate-400">Forex</button>
-<button type="button" data-cat="metals" class="px-2.5 py-1 text-xs rounded border border-line text-slate-400">Metals</button>
-<button type="button" data-cat="indices" class="px-2.5 py-1 text-xs rounded border border-line text-slate-400">Indices</button>
-<button type="button" data-cat="crypto" class="px-2.5 py-1 text-xs rounded border border-line text-slate-400">Crypto</button>
-<button type="button" data-cat="energy" class="px-2.5 py-1 text-xs rounded border border-line text-slate-400">Energy</button>
+
+<!-- WATCHLIST -->
+<section data-view="watchlist" class="space-y-3">
+<div class="panel p-4 space-y-3">
+<div class="text-[10px] uppercase text-gold font-semibold">Search &amp; add</div>
+<div class="flex gap-2">
+<input id="sym-search" type="search" placeholder="Search e.g. EUR, gold, NAS, BTC…" autocomplete="off"
+ class="flex-1 bg-black border border-line rounded px-3 py-2.5 text-sm outline-none focus:border-gold"/>
 </div>
-<div class="flex flex-wrap gap-1.5" id="symbol-chips"></div>
-<div class="flex flex-wrap gap-1.5 items-center">
+<div id="search-results" class="space-y-1 max-h-48 overflow-y-auto"></div>
+<p class="text-[10px] text-slate-500">Pick from the universe, press <span class="text-gold">Add</span>. Only added symbols get signals.</p>
+</div>
+
+<div class="panel overflow-hidden">
+<div class="px-4 py-2.5 border-b border-line flex items-center justify-between">
+<div class="text-[10px] uppercase text-slate-500">My symbols (<span id="watch-count">0</span>)</div>
+<button type="button" id="btn-clear-watch" class="text-[10px] text-slate-500 hover:text-slate-300">Clear all</button>
+</div>
+<div id="watch-list" class="divide-y divide-line"></div>
+</div>
+</section>
+
+<!-- SIGNALS -->
+<section data-view="signals" class="hidden space-y-3">
+<div class="panel p-4 flex flex-wrap items-center justify-between gap-2">
+<div>
+<div class="text-[10px] uppercase text-gold font-semibold">Signals for your list</div>
+<p class="text-xs text-slate-500" id="signals-meta">Add symbols on Watchlist first</p>
+</div>
+<button type="button" id="btn-scan-all" class="px-4 py-2 text-xs font-semibold rounded bg-gold text-black">Scan all</button>
+</div>
+<div id="signals-list" class="space-y-2"></div>
+<p class="text-[10px] text-slate-600">Qualified signals need conf ≥ 75 and RR ≥ 1.8 · signal-only · never executes</p>
+</section>
+
+<!-- CHART -->
+<section data-view="chart" class="hidden space-y-3">
+<div class="flex flex-wrap gap-2 items-center">
+<select id="chart-symbol" class="bg-black border border-line rounded px-3 py-2 text-sm"></select>
 <button type="button" data-tf="M15" class="px-2 py-1 text-xs rounded border border-line text-slate-400">M15</button>
 <button type="button" data-tf="H1" class="chip-on px-2 py-1 text-xs rounded border border-line">H1</button>
 <button type="button" data-tf="H4" class="px-2 py-1 text-xs rounded border border-line text-slate-400">H4</button>
-<button type="button" data-tf="D1" class="px-2 py-1 text-xs rounded border border-line text-slate-400">D1</button>
-<button type="button" id="btn-scan" class="ml-auto px-3 py-1.5 text-xs font-semibold rounded bg-gold text-black">Scan</button>
+<button type="button" id="btn-scan-one" class="ml-auto px-3 py-1.5 text-xs font-semibold rounded bg-gold text-black">Scan</button>
 </div>
 <p class="text-[10px] text-slate-500" id="feed-status">—</p>
-
-<section data-view="markets" class="space-y-2">
-<div class="panel overflow-hidden">
-<div class="grid grid-cols-12 gap-1 px-3 py-2 text-[10px] uppercase text-slate-500 border-b border-line">
-<div class="col-span-5">Symbol</div><div class="col-span-3 text-right">Price</div><div class="col-span-4 text-right">Change</div>
-</div>
-<div id="markets-list"></div>
-</div>
-<p class="text-[10px] text-slate-600">20 tradable markets · Yahoo / Coinbase / Twelve · reference only · confirm on broker</p>
-</section>
-
-<section data-view="overview" class="hidden space-y-3">
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Symbol</div><div class="font-semibold" id="ov-symbol">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Price</div><div class="mono font-semibold" id="ov-price">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Decision</div><div class="font-semibold" id="ov-decision">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Confidence</div><div class="mono font-semibold" id="ov-conf">—</div></div>
-</div>
-<div class="panel p-4">
-<div class="text-xl font-bold" id="sig-decision">—</div>
-<div class="text-sm text-slate-400" id="sig-reason">—</div>
-<div class="text-xs mono mt-1" id="sig-conf">—</div>
-</div>
-<div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-<div class="panel p-3"><div class="text-[10px] text-slate-500">Entry</div><div class="mono" id="lv-entry">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">SL</div><div class="mono text-red-400" id="lv-sl">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">TP1</div><div class="mono text-emerald-400" id="lv-tp1">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">TP2</div><div class="mono text-emerald-400" id="lv-tp2">—</div></div>
-<div class="panel p-3"><div class="text-[10px] text-slate-500">RR1</div><div class="mono" id="lv-rr">—</div></div>
-</div>
-<p class="text-[10px] text-slate-600">Signal-only · conf ≥ 75 · RR ≥ 1.8 · never executes</p>
-</section>
-
-<section data-view="chart" class="hidden space-y-3">
 <div class="panel overflow-hidden"><div id="chart-container" class="w-full" style="min-height:360px"></div></div>
-</section>
-
-<section data-view="crt" class="hidden space-y-3">
-<div class="panel p-4 space-y-2">
-<div class="text-[10px] uppercase text-gold font-semibold">CRT</div>
-<div class="grid grid-cols-2 gap-2 text-sm">
-<div><div class="text-[10px] text-slate-500">Phase</div><div id="crt-phase">—</div></div>
-<div><div class="text-[10px] text-slate-500">Bias</div><div id="crt-bias">—</div></div>
-</div>
-<p class="text-sm text-slate-400" id="crt-summary">—</p>
-<p class="text-sm text-slate-300" id="crt-explain">—</p>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+<div class="panel p-3"><div class="text-[10px] text-slate-500">Decision</div><div class="font-semibold" id="ch-dec">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">Conf</div><div class="mono" id="ch-conf">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">Entry</div><div class="mono" id="ch-entry">—</div></div>
+<div class="panel p-3"><div class="text-[10px] text-slate-500">SL</div><div class="mono text-red-400" id="ch-sl">—</div></div>
 </div>
 </section>
 
-<section data-view="ai" class="hidden">
-<div class="panel p-4">
-<div class="text-[10px] uppercase text-gold font-semibold mb-2">Why / Why not</div>
-<p class="text-sm text-slate-300" id="ai-why">—</p>
-</div>
-</section>
-
+<!-- RISK -->
 <section data-view="risk" class="hidden">
 <div class="panel p-4 space-y-3">
 <div class="text-[10px] uppercase text-gold font-semibold">Risk (ZAR)</div>
@@ -133,11 +114,12 @@ body{font-family:Inter,system-ui,sans-serif;background:#0a0a0c;color:#e5e5e5}
 </div>
 </div>
 </section>
+
 </main>
 <footer class="max-w-6xl mx-auto px-3 py-6 border-t border-line text-xs text-slate-600">
-ApexEdge · 20 markets · Signal-only · Not financial advice
+ApexEdge · Your list only · Signal-only · Not financial advice
 </footer>
 <script src="config/symbols.js"></script>
-<script src="terminal.js?v=multi-1"></script>
+<script src="terminal.js?v=watch-1"></script>
 </body>
 </html>
