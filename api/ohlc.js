@@ -1,26 +1,15 @@
 /**
- * OHLC for all Micro Intelligence markets
- * XAUUSD / BTCUSD: Coinbase → Twelve → Yahoo
- * NAS100 / GER30 / US30: Yahoo futures/index chart (no key)
+ * OHLC for full tradable universe (Yahoo + Coinbase + Twelve)
  */
 const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-const ALLOWED = {
-  XAUUSD: true,
-  BTCUSD: true,
-  NAS100: true,
-  GER30: true,
-  US30: true
-};
-
-const YAHOO_MAP = {
-  XAUUSD: "GC=F",
-  NAS100: "NQ=F",
-  US30: "YM=F",
-  GER30: "^GDAXI",
-  BTCUSD: "BTC-USD"
-};
+var universe = require("../lib/universe");
+var YAHOO_MAP = universe.yahooMap();
+var ALLOWED = {};
+universe.listSymbols().forEach(function (s) {
+  ALLOWED[s] = true;
+});
 
 const YAHOO_INTERVAL = {
   M1: "1m",
@@ -53,6 +42,12 @@ const GRANULARITY = {
 };
 
 const CB_NATIVE = { 60: true, 300: true, 900: true, 3600: true, 21600: true, 86400: true };
+const CB_PRODUCT = {
+  BTCUSD: "BTC-USD",
+  ETHUSD: "ETH-USD",
+  SOLUSD: "SOL-USD",
+  XAUUSD: "PAXG-USD"
+};
 const TWELVE_INTERVAL = {
   M1: "1min",
   M5: "5min",
@@ -295,7 +290,8 @@ module.exports = async function handler(req, res) {
   if (!ALLOWED[symbol]) {
     return res.status(400).json({
       ok: false,
-      error: "Symbol not supported. Use XAUUSD, BTCUSD, NAS100, GER30, US30."
+      error: "Symbol not in tradable universe",
+      allowed: Object.keys(ALLOWED)
     });
   }
   if (!GRANULARITY[tf]) tf = "M15";
@@ -308,9 +304,9 @@ module.exports = async function handler(req, res) {
   var source = "none";
   var errors = [];
 
-  if (symbol === "BTCUSD" || symbol === "XAUUSD") {
+  if (CB_PRODUCT[symbol]) {
     try {
-      var product = symbol === "BTCUSD" ? "BTC-USD" : "PAXG-USD";
+      var product = CB_PRODUCT[symbol];
       var gran = GRANULARITY[tf];
       var useGran = gran;
       if (!CB_NATIVE[gran]) {
@@ -323,20 +319,6 @@ module.exports = async function handler(req, res) {
       source = "coinbase";
     } catch (e1) {
       errors.push(String(e1.message || e1));
-      try {
-        var tdSym = symbol === "BTCUSD" ? "BTC/USD" : "XAU/USD";
-        if (keys.length) {
-          bars = await twelveCandlesWithKeys(
-            tdSym,
-            TWELVE_INTERVAL[tf] || "15min",
-            TWELVE_OUTPUT[tf] || 120,
-            keys
-          );
-          source = "twelvedata";
-        }
-      } catch (e2) {
-        errors.push(String(e2.message || e2));
-      }
     }
   }
 
@@ -346,6 +328,22 @@ module.exports = async function handler(req, res) {
       source = "yahoo";
     } catch (e3) {
       errors.push(String(e3.message || e3));
+    }
+  }
+
+  if ((!bars || !bars.length) && keys.length) {
+    try {
+      var meta = universe.get(symbol);
+      var tdSym = meta && meta.twelve ? meta.twelve : symbol;
+      bars = await twelveCandlesWithKeys(
+        tdSym,
+        TWELVE_INTERVAL[tf] || "15min",
+        TWELVE_OUTPUT[tf] || 120,
+        keys
+      );
+      source = "twelvedata";
+    } catch (e2) {
+      errors.push(String(e2.message || e2));
     }
   }
 
