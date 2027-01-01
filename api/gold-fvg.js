@@ -87,12 +87,22 @@ async function yahooCandles(interval, range) {
 }
 
 async function loadAllTf() {
-  var h1 = await yahooCandles("60m", "1mo");
-  var m15 = await yahooCandles("15m", "5d");
-  var m5 = await yahooCandles("5m", "5d");
-  var d1 = await yahooCandles("1d", "1y");
-  var h4 = aggregateBars(h1, 14400);
-  return { M5: m5, M15: m15, H1: h1, H4: h4, D1: d1, source: "yahoo:GC=F" };
+  var market = require("../lib/market-data");
+  var tfs = ["M5", "M15", "H1", "H4", "D1"];
+  var packs = await Promise.all(
+    tfs.map(function (tf) {
+      return market.getCandles("XAUUSD", tf);
+    })
+  );
+  var out = { source: null };
+  for (var i = 0; i < tfs.length; i++) {
+    if (!packs[i].ok || !packs[i].candles.length) {
+      throw new Error("No gold OHLC for " + tfs[i] + " (" + ((packs[i].detail && packs[i].detail[0]) || packs[i].error || "feed") + ")");
+    }
+    out[tfs[i]] = market.toFvgBars(packs[i].candles);
+    if (!out.source) out.source = packs[i].source + ":" + (packs[i].feed || "XAUUSD");
+  }
+  return out;
 }
 
 module.exports = async function handler(req, res) {

@@ -1,10 +1,11 @@
-/** ApexEdge 2026 terminal — watchlist + signals */
+/** ApexEdge web terminal — watchlist, markets, signals, chart, desk */
 (function () {
   var WL_KEY = "apexedge_watchlist_v1";
+  var ALERT_KEY = "apexedge_alerts_v1";
   var UNIVERSE =
     typeof window.APEX_SUPPORTED_SYMBOLS !== "undefined"
       ? window.APEX_SUPPORTED_SYMBOLS
-      : [{ symbol: "XAUUSD", name: "Gold", category: "metals" }];
+      : [{ symbol: "XAUUSD", name: "Gold", category: "metals", digits: 2 }];
 
   var state = {
     watchlist: [],
@@ -12,9 +13,18 @@
     tf: "H1",
     chart: null,
     candleSeries: null,
+    emaSeries: { ema9: null, ema21: null, ema50: null },
     priceLines: [],
     quotes: {},
-    signalCache: {}
+    allQuotes: {},
+    fx: {},
+    signalCache: {},
+    alerts: [],
+    marketCat: "all",
+    showEma: true,
+    showLevels: true,
+    lastChart: null,
+    quoteError: null
   };
 
   function $(id) {
@@ -23,6 +33,22 @@
   function setText(id, v) {
     var el = $(id);
     if (el) el.textContent = v == null || v === "" ? "—" : String(v);
+  }
+  function banner(id, msg, on) {
+    var el = $(id);
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.toggle("on", !!on && !!msg);
+  }
+  function toast(msg) {
+    var el = $("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add("on");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function () {
+      el.classList.remove("on");
+    }, 4200);
   }
 
   function loadWatch() {
@@ -42,7 +68,7 @@
       state.watchlist = [];
     }
     if (!state.watchlist.length) {
-      state.watchlist = ["XAUUSD", "BTCUSD"];
+      state.watchlist = ["XAUUSD", "BTCUSD", "EURUSD"];
       saveWatch();
     }
     if (!state.symbol || state.watchlist.indexOf(state.symbol) < 0) {
@@ -56,54 +82,65 @@
     } catch (e) {}
   }
 
+  function loadAlerts() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(ALERT_KEY) || "[]");
+      state.alerts = Array.isArray(raw) ? raw : [];
+    } catch (e) {
+      state.alerts = [];
+    }
+  }
+  function saveAlerts() {
+    try {
+      localStorage.setItem(ALERT_KEY, JSON.stringify(state.alerts));
+    } catch (e) {}
+  }
+
   function meta(sym) {
     for (var i = 0; i < UNIVERSE.length; i++) {
       if (UNIVERSE[i].symbol === sym) return UNIVERSE[i];
     }
-    return { symbol: sym, name: sym, category: "" };
+    return { symbol: sym, name: sym, category: "", digits: 2 };
   }
 
   function fmt(sym, n) {
     if (n == null || isNaN(n)) return "—";
-    var dig = 2;
-    if (sym === "BTCUSD") dig = 1;
-    if (sym === "USDJPY") dig = 3;
-    if (/^(EUR|GBP|AUD|NZD|USD)(USD|JPY|CAD|CHF)$/.test(sym) && sym !== "USDJPY") dig = 5;
+    var dig = meta(sym).digits != null ? meta(sym).digits : 2;
     return Number(n).toFixed(dig);
   }
 
+  function quoteOf(sym) {
+    return state.quotes[sym] || state.allQuotes[sym] || null;
+  }
+
   function clock() {
+    var snap = window.ApexSessions ? ApexSessions.snapshot(new Date()) : null;
     var el = $("live-clock");
-    if (el)
-      el.textContent = new Date().toLocaleString("en-ZA", {
-        timeZone: "Africa/Johannesburg",
-        hour12: false,
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit"
-      });
+    if (el) el.textContent = (snap ? snap.sast : "") + " SAST";
+    var mini = $("session-mini");
+    if (mini && snap) mini.textContent = snap.label;
+    var sc = $("sess-clock");
+    if (sc && snap) sc.textContent = snap.sastDate + " · " + snap.sast;
+    renderSessions(snap);
   }
 
   function addSymbol(sym) {
     sym = String(sym || "").toUpperCase();
-    if (!UNIVERSE.some(function (u) {
-      return u.symbol === sym;
-    }))
-      return;
+    if (!UNIVERSE.some(function (u) { return u.symbol === sym; })) return;
     if (state.watchlist.indexOf(sym) >= 0) return;
     state.watchlist.push(sym);
     saveWatch();
     state.symbol = sym;
     renderWatch();
     renderChartSelect();
+    renderRiskSelect();
+    renderAlertSelect();
     loadQuotes();
   }
 
   function removeSymbol(sym) {
     sym = String(sym || "").toUpperCase();
-    state.watchlist = state.watchlist.filter(function (s) {
-      return s !== sym;
-    });
+    state.watchlist = state.watchlist.filter(function (s) { return s !== sym; });
     saveWatch();
     if (state.symbol === sym) state.symbol = state.watchlist[0] || null;
     delete state.signalCache[sym];
@@ -136,8 +173,7 @@
       .map(function (u) {
         var on = state.watchlist.indexOf(u.symbol) >= 0;
         return (
-          '<div class="hit">' +
-          "<div><div class=\"sym\">" +
+          '<div class="hit"><div><div class="sym">' +
           u.symbol +
           '</div><div class="nm">' +
           u.name +
@@ -146,9 +182,7 @@
           "</div></div>" +
           (on
             ? '<span class="badge">Added</span>'
-            : '<button type="button" class="btn btn-gold btn-sm" data-add="' +
-              u.symbol +
-              '">Add</button>') +
+            : '<button type="button" class="btn btn-gold btn-sm" data-add="' + u.symbol + '">Add</button>') +
           "</div>"
         );
       })
@@ -165,42 +199,45 @@
     });
   }
 
+  function quoteCells(sym) {
+    var q = quoteOf(sym);
+    var px = q && q.ok ? fmt(sym, q.price) : "—";
+    var pct = q && q.pct != null ? Number(q.pct) : null;
+    var pctStr = pct != null ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : q && q.ok ? "live" : q && q.error ? "no feed" : "";
+    var cls = pct != null ? (pct < 0 ? "dn" : pct > 0 ? "up" : "") : "";
+    return { px: px, pctStr: pctStr, cls: cls, q: q };
+  }
+
   function renderWatch() {
     setText("stat-wl", String(state.watchlist.length));
     setText("stat-uni", String(UNIVERSE.length));
     var list = $("watch-list");
     if (!list) return;
     if (!state.watchlist.length) {
-      list.innerHTML =
-        '<div class="empty">Search above and press Add to build your list.</div>';
+      list.innerHTML = '<div class="empty">Search above and press Add to build your list.</div>';
       return;
     }
     list.innerHTML = state.watchlist
       .map(function (sym) {
         var m = meta(sym);
-        var q = state.quotes[sym];
-        var px = q && q.ok ? fmt(sym, q.price) : "—";
-        var pct = q && q.pct != null ? Number(q.pct) : null;
-        var pctStr = pct != null ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : "";
-        var cls = pct != null ? (pct < 0 ? "dn" : pct > 0 ? "up" : "") : "";
+        var c = quoteCells(sym);
         return (
-          '<div class="wrow">' +
-          '<button type="button" class="main" data-focus="' +
+          '<div class="wrow"><button type="button" class="main" data-focus="' +
           sym +
-          '">' +
-          '<div class="sym">' +
+          '"><div class="sym">' +
           sym +
           '</div><div class="nm">' +
           m.name +
           " · " +
           m.category +
+          (c.q && c.q.source ? " · " + c.q.source : "") +
           "</div></button>" +
           '<div class="px"><div class="p">' +
-          px +
+          c.px +
           '</div><div class="c ' +
-          cls +
+          c.cls +
           '">' +
-          pctStr +
+          c.pctStr +
           "</div></div>" +
           '<button type="button" class="btn btn-danger btn-sm" data-remove="' +
           sym +
@@ -223,24 +260,93 @@
     });
   }
 
-  function renderChartSelect() {
-    var sel = $("chart-symbol");
-    if (!sel) return;
-    sel.innerHTML = state.watchlist
-      .map(function (s) {
+  function renderMarketCats() {
+    var box = $("market-cats");
+    if (!box) return;
+    var cats = ["all"].concat(window.APEX_CATEGORIES || []);
+    box.innerHTML = cats
+      .map(function (c) {
+        return '<button type="button" class="chip' + (state.marketCat === c ? " on" : "") + '" data-cat="' + c + '">' + c + "</button>";
+      })
+      .join("");
+    box.querySelectorAll("[data-cat]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.marketCat = btn.getAttribute("data-cat");
+        renderMarketCats();
+        renderMarkets();
+      });
+    });
+  }
+
+  function renderMarkets() {
+    var list = $("markets-list");
+    if (!list) return;
+    var rows = UNIVERSE.filter(function (u) {
+      return state.marketCat === "all" || u.category === state.marketCat;
+    });
+    list.innerHTML = rows
+      .map(function (u) {
+        var c = quoteCells(u.symbol);
+        var on = state.watchlist.indexOf(u.symbol) >= 0;
         return (
-          '<option value="' +
-          s +
-          '"' +
-          (s === state.symbol ? " selected" : "") +
-          ">" +
-          s +
-          " — " +
-          meta(s).name +
-          "</option>"
+          '<div class="mrow"><button type="button" class="main" data-mfocus="' +
+          u.symbol +
+          '"><div class="sym">' +
+          u.symbol +
+          '</div><div class="nm">' +
+          u.name +
+          " · " +
+          u.category +
+          "</div></button>" +
+          '<div class="px"><div class="p">' +
+          c.px +
+          '</div><div class="c ' +
+          c.cls +
+          '">' +
+          c.pctStr +
+          "</div></div>" +
+          (on
+            ? '<span class="badge">Listed</span>'
+            : '<button type="button" class="btn btn-gold btn-sm" data-add="' + u.symbol + '">Add</button>') +
+          "</div>"
         );
       })
       .join("");
+    list.querySelectorAll("[data-add]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        addSymbol(btn.getAttribute("data-add"));
+        renderMarkets();
+      });
+    });
+    list.querySelectorAll("[data-mfocus]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var sym = btn.getAttribute("data-mfocus");
+        if (state.watchlist.indexOf(sym) < 0) addSymbol(sym);
+        state.symbol = sym;
+        renderChartSelect();
+        loadOne(sym);
+        goNav("chart");
+      });
+    });
+  }
+
+  function fillSelect(sel, symbols, selected) {
+    if (!sel) return;
+    sel.innerHTML = symbols
+      .map(function (s) {
+        return '<option value="' + s + '"' + (s === selected ? " selected" : "") + ">" + s + " — " + meta(s).name + "</option>";
+      })
+      .join("");
+  }
+
+  function renderChartSelect() {
+    fillSelect($("chart-symbol"), state.watchlist.length ? state.watchlist : UNIVERSE.map(function (u) { return u.symbol; }), state.symbol);
+  }
+  function renderRiskSelect() {
+    fillSelect($("risk-symbol"), UNIVERSE.map(function (u) { return u.symbol; }), state.symbol || "XAUUSD");
+  }
+  function renderAlertSelect() {
+    fillSelect($("alert-symbol"), UNIVERSE.map(function (u) { return u.symbol; }), state.symbol || "XAUUSD");
   }
 
   function renderSignals() {
@@ -248,163 +354,253 @@
     var metaEl = $("signals-meta");
     if (!box) return;
     if (!state.watchlist.length) {
-      box.innerHTML =
-        '<div class="card"><div class="empty">Add symbols on Watchlist, then Scan all.</div></div>';
+      box.innerHTML = '<div class="card"><div class="empty">Add symbols on Watchlist, then Scan all.</div></div>';
       if (metaEl) metaEl.textContent = "Watchlist empty";
       return;
     }
-    if (metaEl)
-      metaEl.textContent =
-        state.watchlist.length + " symbol(s) · conf ≥ 75 · RR ≥ 1.8 for plans";
-
+    if (metaEl) metaEl.textContent = state.watchlist.length + " symbol(s) · conf ≥ 75 · RR ≥ 1.8 for plans";
     box.innerHTML = state.watchlist
       .map(function (sym) {
         var sig = state.signalCache[sym];
         if (!sig) {
-          return (
-            '<div class="sig" style="margin-bottom:10px">' +
-            '<div class="top"><div><div class="sym" style="font-weight:700">' +
-            sym +
-            '</div></div><div style="color:var(--dim);font-size:12px">Pending</div></div></div>'
-          );
+          return '<div class="sig" style="margin-bottom:10px"><div class="top"><div><div class="sym">' + sym + '</div></div><div style="color:var(--dim);font-size:12px">Pending</div></div></div>';
         }
         var dec = sig.decision || "NO_TRADE";
         var cls = dec === "BUY" ? "buy" : dec === "SELL" ? "sell" : "";
         var conf = sig.confidence != null ? sig.confidence + "/100" : "—";
         var levels =
           dec === "BUY" || dec === "SELL"
-            ? '<div class="levels">' +
-              '<div class="lv"><div class="l">Entry</div><div class="x">' +
+            ? '<div class="levels"><div class="lv"><div class="l">Entry</div><div class="x">' +
               fmt(sym, sig.entry) +
-              "</div></div>" +
-              '<div class="lv"><div class="l">SL</div><div class="x" style="color:var(--red)">' +
+              '</div></div><div class="lv"><div class="l">SL</div><div class="x" style="color:var(--red)">' +
               fmt(sym, sig.sl) +
-              "</div></div>" +
-              '<div class="lv"><div class="l">TP1</div><div class="x" style="color:var(--green)">' +
+              '</div></div><div class="lv"><div class="l">TP1</div><div class="x" style="color:var(--green)">' +
               fmt(sym, sig.tp1) +
-              "</div></div>" +
-              '<div class="lv"><div class="l">RR</div><div class="x">' +
+              '</div></div><div class="lv"><div class="l">RR</div><div class="x">' +
               (sig.rr1 != null ? Number(sig.rr1).toFixed(2) : "—") +
               "</div></div></div>"
             : "";
         return (
-          '<div class="sig ' +
-          cls +
-          '" style="margin-bottom:10px">' +
-          '<div class="top">' +
-          "<div><div style=\"font-size:12px;color:var(--muted)\">" +
-          sym +
-          " · " +
-          meta(sym).name +
-          '</div><div class="dec">' +
-          dec +
-          "</div></div>" +
-          '<div style="text-align:right"><div style="font-size:10px;color:var(--dim)">CONF</div><div class="mono" style="font-weight:600">' +
-          conf +
-          "</div></div></div>" +
-          '<div class="why">' +
-          (sig.explanation || sig.reason || "—") +
-          "</div>" +
-          levels +
-          "</div>"
+          '<div class="sig ' + cls + '" style="margin-bottom:10px"><div class="top"><div><div style="font-size:12px;color:var(--muted)">' +
+          sym + " · " + meta(sym).name + '</div><div class="dec">' + String(dec).replace(/_/g, " ") +
+          '</div></div><div style="text-align:right"><div style="font-size:10px;color:var(--dim)">CONF</div><div class="mono" style="font-weight:600">' +
+          conf + '</div></div></div><div class="why">' + (sig.explanation || sig.reason || "—") + "</div>" + levels + "</div>"
         );
       })
       .join("");
   }
 
-  async function loadQuotes() {
-    if (!state.watchlist.length) return;
-    try {
-      var r = await fetch("/api/price?symbol=" + encodeURIComponent(state.watchlist.join(",")), {
-        cache: "no-store"
+  function renderSessions(snap) {
+    var grid = $("session-grid");
+    if (!grid || !snap) return;
+    grid.innerHTML = snap.sessions
+      .map(function (s) {
+        return (
+          '<div class="sess' + (s.open ? " on" : "") + '"><div class="n">' + s.name +
+          '</div><div class="s">' + (s.open ? "Open" : "Closed") + " · local " + s.localTime +
+          "</div></div>"
+        );
+      })
+      .join("");
+    var note = $("session-note");
+    if (note) {
+      note.textContent = snap.fxClosed
+        ? "FX weekend close is in effect. Crypto may still print. Session boxes still show each centre’s local clock."
+        : snap.overlap
+          ? "Open now: " + snap.label + ". Overlap: " + snap.overlap + "."
+          : "Open now: " + snap.label + ".";
+    }
+  }
+
+  function renderAlerts() {
+    var list = $("alert-list");
+    if (!list) return;
+    if (!state.alerts.length) {
+      list.innerHTML = '<div class="empty">No alerts yet. Save a price level above.</div>';
+      return;
+    }
+    list.innerHTML = state.alerts
+      .map(function (a) {
+        var q = quoteOf(a.symbol);
+        var px = q && q.ok ? fmt(a.symbol, q.price) : "—";
+        return (
+          '<div class="wrow"><div class="main"><div class="sym">' + a.symbol + " " + a.cond + " " + fmt(a.symbol, a.price) +
+          '</div><div class="nm">' + (a.triggered ? "Triggered" : "Watching") + " · last " + px +
+          '</div></div><button type="button" class="btn btn-danger btn-sm" data-adel="' + a.id + '">Remove</button></div>'
+        );
+      })
+      .join("");
+    list.querySelectorAll("[data-adel]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-adel");
+        state.alerts = state.alerts.filter(function (a) { return a.id !== id; });
+        saveAlerts();
+        renderAlerts();
       });
+    });
+  }
+
+  function checkAlerts() {
+    var fired = [];
+    state.alerts.forEach(function (a) {
+      if (a.triggered) return;
+      var q = quoteOf(a.symbol);
+      if (!q || !q.ok || q.price == null) return;
+      var hit = a.cond === "above" ? q.price >= a.price : q.price <= a.price;
+      if (hit) {
+        a.triggered = true;
+        a.triggeredAt = Date.now();
+        fired.push(a);
+      }
+    });
+    if (!fired.length) return;
+    saveAlerts();
+    renderAlerts();
+    fired.forEach(function (a) {
+      var msg = a.symbol + " " + a.cond + " " + fmt(a.symbol, a.price);
+      toast("Alert: " + msg);
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try { new Notification("ApexEdge alert", { body: msg, icon: "/icons/icon-192.png" }); } catch (e) {}
+      }
+    });
+  }
+
+  async function loadQuotes() {
+    var symbols = UNIVERSE.map(function (u) { return u.symbol; }).join(",");
+    try {
+      var r = await fetch("/api/price?symbol=" + encodeURIComponent(symbols), { cache: "no-store" });
       var data = await r.json();
       if (data && data.quotes) {
+        state.allQuotes = data.quotes;
         state.quotes = data.quotes;
+        state.fx = data.fx || {};
+        state.quoteError = data.ok ? null : data.error || "Quote feed error";
+        if (state.fx.USDZAR) setText("stat-fx", Number(state.fx.USDZAR).toFixed(3));
+        var failed = Object.keys(data.quotes).filter(function (s) { return !data.quotes[s] || !data.quotes[s].ok; });
+        banner("feed-banner", failed.length ? "Some quotes unavailable: " + failed.join(", ") : "", failed.length > 0);
+        var dot = $("live-dot");
+        if (dot) dot.classList.toggle("off", !data.ok);
         renderWatch();
+        renderMarkets();
+        renderAlerts();
+        checkAlerts();
+      } else {
+        banner("feed-banner", (data && (data.error || data.hint)) || "Could not load quotes", true);
       }
-    } catch (e) {}
+    } catch (e) {
+      banner("feed-banner", "Network error loading quotes. Check connection and retry.", true);
+    }
+  }
+
+  function ensureChart() {
+    var el = $("chart-container");
+    if (!el || typeof LightweightCharts === "undefined") return false;
+    if (state.chart) {
+      state.chart.applyOptions({ width: el.clientWidth || 320 });
+      return true;
+    }
+    state.chart = LightweightCharts.createChart(el, {
+      layout: { background: { color: "#0c0c11" }, textColor: "#8b8b9e" },
+      grid: { vertLines: { color: "#1a1a24" }, horzLines: { color: "#1a1a24" } },
+      rightPriceScale: { borderColor: "#22222e" },
+      timeScale: { borderColor: "#22222e", timeVisible: true },
+      width: el.clientWidth || 320,
+      height: Math.max(320, Math.min(460, window.innerHeight * 0.42))
+    });
+    state.candleSeries = state.chart.addCandlestickSeries({
+      upColor: "#34d399", downColor: "#f87171", borderUpColor: "#34d399", borderDownColor: "#f87171",
+      wickUpColor: "#34d399", wickDownColor: "#f87171"
+    });
+    state.emaSeries.ema9 = state.chart.addLineSeries({ color: "#e8b84a", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+    state.emaSeries.ema21 = state.chart.addLineSeries({ color: "#60a5fa", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+    state.emaSeries.ema50 = state.chart.addLineSeries({ color: "#c084fc", lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () {
+        if (state.chart && el) state.chart.applyOptions({ width: el.clientWidth || 320 });
+      }).observe(el);
+    } else {
+      window.addEventListener("resize", function () {
+        if (state.chart && el) state.chart.applyOptions({ width: el.clientWidth || 320 });
+      });
+    }
+    return true;
+  }
+
+  function applyChartData(data) {
+    if (!ensureChart() || !state.candleSeries || !data || !data.series) return;
+    state.candleSeries.setData(data.series);
+    ["ema9", "ema21", "ema50"].forEach(function (k) {
+      var series = state.emaSeries[k];
+      if (!series) return;
+      series.setData(state.showEma && data.ema && data.ema[k] ? data.ema[k] : []);
+    });
+    state.priceLines.forEach(function (pl) {
+      try { state.candleSeries.removePriceLine(pl); } catch (e) {}
+    });
+    state.priceLines = [];
+    var lv = data.overlays && data.overlays.levels;
+    if (state.showLevels && lv) {
+      [["entry", "#60a5fa", "IN"], ["sl", "#f87171", "SL"], ["tp1", "#34d399", "TP1"]].forEach(function (row) {
+        if (lv[row[0]] == null) return;
+        state.priceLines.push(state.candleSeries.createPriceLine({
+          price: lv[row[0]], color: row[1], lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: row[2]
+        }));
+      });
+    }
+    if (state.chart) state.chart.timeScale().fitContent();
   }
 
   async function loadOne(sym) {
     if (!sym) return;
     setText("feed-status", "Scanning " + sym + "…");
     try {
-      var r = await fetch(
-        "/api/chart-analysis?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(state.tf),
-        { cache: "no-store" }
-      );
+      var r = await fetch("/api/chart-analysis?symbol=" + encodeURIComponent(sym) + "&tf=" + encodeURIComponent(state.tf), { cache: "no-store" });
       var data = await r.json();
       if (!data.ok) {
-        state.signalCache[sym] = {
-          decision: "NO_TRADE",
-          reason: data.error || "FEED_UNAVAILABLE",
-          confidence: 0
-        };
+        state.signalCache[sym] = { decision: "NO_TRADE", reason: data.hint || data.error || "FEED_UNAVAILABLE", confidence: 0 };
         setText("ch-dec", "NO TRADE");
         setText("ch-conf", "—");
-        setText("feed-status", data.error || "Unavailable");
+        setText("feed-status", data.hint || data.error || "Unavailable");
         renderSignals();
         return;
       }
+      state.lastChart = data;
       var sig = data.signal || {};
       state.signalCache[sym] = {
-        decision: sig.decision,
-        confidence: sig.confidence,
-        reason: sig.reason,
-        explanation: sig.explanation,
-        entry: sig.entry,
-        sl: sig.sl,
-        tp1: sig.tp1,
-        tp2: sig.tp2,
-        tp3: sig.tp3,
-        rr1: sig.rr1
+        decision: sig.decision, confidence: sig.confidence, reason: sig.reason, explanation: sig.explanation,
+        entry: sig.entry, sl: sig.sl, tp1: sig.tp1, tp2: sig.tp2, tp3: sig.tp3, rr1: sig.rr1
       };
-      if (state.candleSeries && data.series) {
-        state.candleSeries.setData(data.series);
-        if (state.chart) state.chart.timeScale().fitContent();
-        state.priceLines.forEach(function (pl) {
-          try {
-            state.candleSeries.removePriceLine(pl);
-          } catch (e) {}
-        });
-        state.priceLines = [];
-        var lv = data.overlays && data.overlays.levels;
-        if (lv) {
-          [
-            ["entry", "#60a5fa", "IN"],
-            ["sl", "#f87171", "SL"],
-            ["tp1", "#34d399", "TP1"]
-          ].forEach(function (row) {
-            if (lv[row[0]] == null) return;
-            state.priceLines.push(
-              state.candleSeries.createPriceLine({
-                price: lv[row[0]],
-                color: row[1],
-                lineWidth: 1,
-                lineStyle: LightweightCharts.LineStyle.Dashed,
-                axisLabelVisible: true,
-                title: row[2]
-              })
-            );
-          });
-        }
-      }
+      applyChartData(data);
       setText("ch-dec", sig.decision || "NO_TRADE");
       setText("ch-conf", sig.confidence != null ? sig.confidence + "/100" : "—");
       setText("ch-entry", fmt(sym, sig.entry));
       setText("ch-sl", fmt(sym, sig.sl));
+      var ind = data.indicators || {};
+      setText("ch-rsi", ind.rsi != null ? Number(ind.rsi).toFixed(1) : "—");
+      setText("ch-atr", ind.atr != null ? fmt(sym, ind.atr) : "—");
+      setText("ch-crt", (data.crt && (data.crt.phase || data.crt.summary)) || "—");
+      setText("ch-struct", (data.structure && data.structure.bias) || "—");
       setText(
         "feed-status",
         (data.source || "") +
           " · " +
           (data.feed || "") +
+          (data.feed === "PAXG-USD" ? " · gold proxy, confirm spot on broker" : "") +
           " · " +
           (data.candleCount || 0) +
           " bars · " +
           (data.durationMs || 0) +
           "ms"
       );
+      if (sig.entry) {
+        var entryEl = $("risk-entry");
+        var slEl = $("risk-sl");
+        var tpEl = $("risk-tp");
+        if (entryEl && !entryEl.value) entryEl.value = sig.entry;
+        if (slEl && !slEl.value && sig.sl) slEl.value = sig.sl;
+        if (tpEl && !tpEl.value && sig.tp1) tpEl.value = sig.tp1;
+      }
       renderSignals();
     } catch (e) {
       setText("feed-status", "Network error");
@@ -413,18 +609,72 @@
 
   async function scanAll() {
     var btn = $("btn-scan-all");
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = "Scanning…";
+    if (btn) { btn.disabled = true; btn.textContent = "Scanning…"; }
+    try {
+      for (var i = 0; i < state.watchlist.length; i += 4) {
+        var batch = state.watchlist.slice(i, i + 4);
+        var r = await fetch("/api/aether-scan?symbol=" + encodeURIComponent(batch.join(",")), { cache: "no-store" });
+        var data = await r.json();
+        if (data && data.results) {
+          data.results.forEach(function (res) {
+            state.signalCache[res.symbol] = {
+              decision: res.decision, confidence: res.confidence, reason: res.reason, explanation: res.explanation,
+              entry: res.entry, sl: res.sl, tp1: res.tp1, tp2: res.tp2, tp3: res.tp3, rr1: res.rr1
+            };
+          });
+          renderSignals();
+        }
+      }
+    } catch (e) {
+      banner("feed-banner", "Scan failed — network or feed error.", true);
     }
-    for (var i = 0; i < state.watchlist.length; i++) {
-      await loadOne(state.watchlist[i]);
-    }
-    if (btn) {
-      btn.disabled = false;
-      btn.textContent = "Scan all";
-    }
+    if (btn) { btn.disabled = false; btn.textContent = "Scan all"; }
     renderSignals();
+  }
+
+  function sastLabel(ts) {
+    try {
+      return new Date(ts).toLocaleString("en-ZA", {
+        timeZone: "Africa/Johannesburg", weekday: "short", day: "2-digit", month: "short",
+        hour: "2-digit", minute: "2-digit", hour12: false
+      }) + " SAST";
+    } catch (e) {
+      return new Date(ts).toISOString();
+    }
+  }
+
+  async function loadCalendar() {
+    var list = $("calendar-list");
+    var metaEl = $("calendar-meta");
+    if (list) list.innerHTML = '<div class="empty">Loading calendar…</div>';
+    try {
+      var r = await fetch("/api/calendar?_=" + Date.now(), { cache: "no-store" });
+      var data = await r.json();
+      var events = (data && data.events) || [];
+      if (metaEl) {
+        metaEl.textContent = data.degraded
+          ? data.error || "Live calendar unavailable — showing curated events."
+          : events.length + " high-impact event(s) · times in SAST";
+      }
+      if (!list) return;
+      if (!events.length) {
+        list.innerHTML = '<div class="empty">No upcoming high-impact events in the current window.</div>';
+        return;
+      }
+      list.innerHTML = events.map(function (e) {
+        return (
+          '<div class="cal-row"><div class="mono" style="font-size:11px;color:var(--muted)">' +
+          sastLabel(e.timestamp) +
+          '</div><div><div style="font-weight:600;font-size:14px">' + (e.name || "Event") +
+          '</div><div class="nm">' + (e.currency || e.country || "") +
+          (e.forecast != null ? " · forecast " + e.forecast : "") +
+          (e.previous != null ? " · prev " + e.previous : "") +
+          '</div></div><span class="badge">' + (e.importance || "HIGH") + "</span></div>"
+        );
+      }).join("");
+    } catch (e) {
+      if (list) list.innerHTML = '<div class="empty">Calendar could not be loaded. Retry in a moment.</div>';
+    }
   }
 
   function goNav(view) {
@@ -434,53 +684,89 @@
     document.querySelectorAll("[data-panel]").forEach(function (p) {
       p.classList.toggle("on", p.getAttribute("data-panel") === view);
     });
-    if (view === "chart" && state.chart) {
+    var hero = $("hero");
+    if (hero) hero.style.display = view === "watchlist" ? "" : "none";
+    if (view === "chart") {
       setTimeout(function () {
-        state.chart.timeScale().fitContent();
+        ensureChart();
+        if (state.lastChart) applyChartData(state.lastChart);
+        else if (state.symbol) loadOne(state.symbol);
       }, 40);
     }
     if (view === "signals") renderSignals();
+    if (view === "markets") {
+      renderMarketCats();
+      renderMarkets();
+    }
+    if (view === "desk") {
+      renderSessions(window.ApexSessions ? ApexSessions.snapshot(new Date()) : null);
+      loadCalendar();
+    }
+  }
+
+  function goDesk(name) {
+    document.querySelectorAll("[data-desk]").forEach(function (b) {
+      b.classList.toggle("on", b.getAttribute("data-desk") === name);
+    });
+    document.querySelectorAll("[data-desk-pane]").forEach(function (p) {
+      p.hidden = p.getAttribute("data-desk-pane") !== name;
+    });
+    if (name === "calendar") loadCalendar();
+    if (name === "alerts") renderAlerts();
   }
 
   function initNav() {
     document.querySelectorAll("[data-nav]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        goNav(btn.getAttribute("data-nav"));
-      });
+      btn.addEventListener("click", function () { goNav(btn.getAttribute("data-nav")); });
+    });
+    document.querySelectorAll("[data-desk]").forEach(function (btn) {
+      btn.addEventListener("click", function () { goDesk(btn.getAttribute("data-desk")); });
     });
   }
 
-  function initChart() {
-    var el = $("chart-container");
-    if (!el || typeof LightweightCharts === "undefined") return;
-    state.chart = LightweightCharts.createChart(el, {
-      layout: { background: { color: "#0c0c11" }, textColor: "#8b8b9e" },
-      grid: { vertLines: { color: "#1a1a24" }, horzLines: { color: "#1a1a24" } },
-      rightPriceScale: { borderColor: "#22222e" },
-      timeScale: { borderColor: "#22222e", timeVisible: true },
-      width: el.clientWidth,
-      height: Math.max(340, Math.min(440, window.innerHeight * 0.4))
+  function calcRisk() {
+    var note = $("risk-note");
+    if (!window.ApexPositionSize) {
+      if (note) note.textContent = "Position-size module failed to load.";
+      return;
+    }
+    var result = ApexPositionSize.calculate({
+      symbol: ($("risk-symbol") || {}).value,
+      balance: ($("risk-bal") || {}).value,
+      riskPct: ($("risk-pct") || {}).value,
+      entry: ($("risk-entry") || {}).value,
+      sl: ($("risk-sl") || {}).value,
+      tp: ($("risk-tp") || {}).value,
+      fx: state.fx
     });
-    state.candleSeries = state.chart.addCandlestickSeries({
-      upColor: "#34d399",
-      downColor: "#f87171",
-      borderUpColor: "#34d399",
-      borderDownColor: "#f87171",
-      wickUpColor: "#34d399",
-      wickDownColor: "#f87171"
-    });
-    window.addEventListener("resize", function () {
-      if (state.chart && el) state.chart.applyOptions({ width: el.clientWidth });
-    });
+    if (!result.ok) {
+      setText("risk-out-amt", "—");
+      setText("risk-out-lots", "—");
+      setText("risk-out-rr", "—");
+      setText("risk-out-reward", "—");
+      setText("risk-out-dist", "—");
+      var msg = {
+        USDZAR_UNAVAILABLE: "USDZAR is not available yet. Wait for quotes, then calculate again.",
+        INVALID_BALANCE: "Enter a balance greater than zero.",
+        INVALID_RISK_PCT: "Risk % must be between 0 and 10.",
+        INVALID_ENTRY_OR_SL: "Enter both entry and stop loss.",
+        INVALID_RISK_DISTANCE: "Entry and stop loss must be different."
+      }[result.reason] || result.reason;
+      if (note) note.textContent = msg;
+      return;
+    }
+    setText("risk-out-amt", "R " + result.riskZar.toFixed(2));
+    setText("risk-out-lots", result.lots + " lots · " + result.units + " units");
+    setText("risk-out-rr", result.rr != null ? result.rr.toFixed(2) : "—");
+    setText("risk-out-reward", result.rewardZar != null ? "R " + result.rewardZar.toFixed(2) : "—");
+    setText("risk-out-dist", result.stopDistance + " · " + result.stopPips + " pips");
+    setText("risk-out-fx", state.fx.USDZAR != null ? Number(state.fx.USDZAR).toFixed(4) : "—");
+    if (note) note.textContent = result.note;
   }
 
   function initControls() {
     var search = $("sym-search");
-    if (search) {
-      search.addEventListener("input", function () {
-        renderSearch(search.value);
-      });
-    }
+    if (search) search.addEventListener("input", function () { renderSearch(search.value); });
     var clr = $("btn-clear-watch");
     if (clr) {
       clr.addEventListener("click", function () {
@@ -492,63 +778,98 @@
         renderWatch();
         renderChartSelect();
         renderSignals();
+        renderMarkets();
       });
     }
     var scanAllBtn = $("btn-scan-all");
     if (scanAllBtn) scanAllBtn.addEventListener("click", scanAll);
     var scanOne = $("btn-scan-one");
-    if (scanOne)
-      scanOne.addEventListener("click", function () {
-        loadOne(state.symbol);
-      });
+    if (scanOne) scanOne.addEventListener("click", function () { loadOne(state.symbol); });
     var sel = $("chart-symbol");
-    if (sel) {
-      sel.addEventListener("change", function () {
-        state.symbol = sel.value;
-        loadOne(state.symbol);
-      });
-    }
+    if (sel) sel.addEventListener("change", function () { state.symbol = sel.value; loadOne(state.symbol); });
     document.querySelectorAll("[data-tf]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         state.tf = btn.getAttribute("data-tf");
-        document.querySelectorAll("[data-tf]").forEach(function (b) {
-          b.classList.toggle("on", b === btn);
-        });
+        document.querySelectorAll("[data-tf]").forEach(function (b) { b.classList.toggle("on", b === btn); });
         loadOne(state.symbol);
       });
     });
+    document.querySelectorAll("[data-ind]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var k = btn.getAttribute("data-ind");
+        if (k === "ema") state.showEma = !state.showEma;
+        if (k === "levels") state.showLevels = !state.showLevels;
+        btn.classList.toggle("on", k === "ema" ? state.showEma : state.showLevels);
+        if (state.lastChart) applyChartData(state.lastChart);
+      });
+    });
     var risk = $("btn-risk");
-    if (risk) {
-      risk.addEventListener("click", function () {
-        var bal = parseFloat(($("risk-bal") || {}).value) || 0;
-        var pct = parseFloat(($("risk-pct") || {}).value) || 0.25;
-        var entry = parseFloat(($("risk-entry") || {}).value);
-        var sl = parseFloat(($("risk-sl") || {}).value);
-        var tp = parseFloat(($("risk-tp") || {}).value);
-        var riskAmt = bal * (pct / 100);
-        var dist = Math.abs(entry - sl);
-        var reward = Math.abs(tp - entry);
-        var rr = dist > 0 ? reward / dist : 0;
-        setText("risk-out-amt", "R " + riskAmt.toFixed(2));
-        setText("risk-out-dist", isFinite(dist) ? dist.toFixed(2) : "—");
-        setText("risk-out-rr", isFinite(rr) ? rr.toFixed(2) : "—");
-        setText("risk-out-reward", isFinite(reward) ? reward.toFixed(2) : "—");
+    if (risk) risk.addEventListener("click", calcRisk);
+    var riskSel = $("risk-symbol");
+    if (riskSel) {
+      riskSel.addEventListener("change", function () {
+        var q = quoteOf(riskSel.value);
+        if (q && q.ok && $("risk-entry") && !$("risk-entry").value) $("risk-entry").value = q.price;
       });
     }
+    var addAlert = $("btn-alert-add");
+    if (addAlert) {
+      addAlert.addEventListener("click", function () {
+        var symbol = ($("alert-symbol") || {}).value;
+        var cond = ($("alert-cond") || {}).value;
+        var price = parseFloat(($("alert-price") || {}).value);
+        if (!symbol || !isFinite(price) || price <= 0) {
+          toast("Enter a valid alert price");
+          return;
+        }
+        state.alerts.unshift({
+          id: "a" + Date.now().toString(36),
+          symbol: symbol,
+          cond: cond === "below" ? "below" : "above",
+          price: price,
+          triggered: false
+        });
+        saveAlerts();
+        renderAlerts();
+        toast("Alert saved");
+      });
+    }
+    var perm = $("btn-alert-perm");
+    if (perm) {
+      perm.addEventListener("click", async function () {
+        if (typeof Notification === "undefined") {
+          toast("This browser does not support notifications");
+          return;
+        }
+        var p = await Notification.requestPermission();
+        toast(p === "granted" ? "Notifications enabled" : "Notifications not granted — in-page alerts still work");
+        banner("info-banner", p === "granted" ? "Browser notifications enabled for price alerts." : "Notifications not granted. In-page alerts still work while this tab is open.", true);
+      });
+    }
+    var calBtn = $("btn-cal-refresh");
+    if (calBtn) calBtn.addEventListener("click", loadCalendar);
   }
 
   function boot() {
     loadWatch();
+    loadAlerts();
     clock();
     setInterval(clock, 1000);
     initNav();
-    initChart();
     initControls();
     renderWatch();
     renderChartSelect();
+    renderRiskSelect();
+    renderAlertSelect();
     renderSignals();
+    renderMarketCats();
+    renderMarkets();
+    renderAlerts();
     loadQuotes();
     setInterval(loadQuotes, 20000);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+    }
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

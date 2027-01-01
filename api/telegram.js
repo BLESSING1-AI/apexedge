@@ -6,7 +6,7 @@
  *   TELEGRAM_CHAT_ID
  */
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
@@ -15,17 +15,22 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
 
   try {
-    const { message } = req.body || {};
+    const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
+    const message = body.message;
     if (!message) return res.status(400).json({ error: "Missing message" });
 
     const token = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = process.env.TELEGRAM_CHAT_ID;
 
     if (!token || !chatId) {
-      return res.status(500).json({ error: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set" });
+      return res.status(503).json({
+        ok: false,
+        error: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID not set",
+        message: "Telegram alerts are optional. Add the bot token and chat id in Vercel to enable them."
+      });
     }
 
-    const url = `https://api.telegram.org/bot${token}/sendMessage`;
+    const url = "https://api.telegram.org/bot" + token + "/sendMessage";
     const r = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -44,4 +49,4 @@ export default async function handler(req, res) {
     console.error(err);
     return res.status(500).json({ error: err.message || "Telegram failed" });
   }
-}
+};

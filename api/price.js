@@ -250,12 +250,43 @@ module.exports = async function handler(req, res) {
     var okCount = list.filter(function (s) {
       return quotes[s] && quotes[s].ok;
     }).length;
+
+    var fx = {};
+    try {
+      var zr = await fetch(
+        "https://query1.finance.yahoo.com/v8/finance/chart/USDZAR=X?interval=1m&range=1d",
+        { headers: { "User-Agent": UA, Accept: "application/json" } }
+      );
+      if (zr.ok) {
+        var zj = await zr.json();
+        var zmeta = zj && zj.chart && zj.chart.result && zj.chart.result[0] && zj.chart.result[0].meta;
+        var zp = zmeta && (zmeta.regularMarketPrice != null ? zmeta.regularMarketPrice : zmeta.previousClose);
+        if (zp > 5 && zp < 40) fx.USDZAR = zp;
+      }
+    } catch (eFx) {}
+    ["USDJPY", "USDCAD", "USDCHF", "EURUSD", "GBPUSD"].forEach(function (pair) {
+      if (quotes[pair] && quotes[pair].ok) fx[pair] = quotes[pair].price;
+    });
+    if (!fx.USDJPY || !fx.USDCAD || !fx.USDCHF || !fx.EURUSD || !fx.GBPUSD) {
+      await Promise.all(
+        ["USDJPY", "USDCAD", "USDCHF", "EURUSD", "GBPUSD"].map(async function (pair) {
+          if (fx[pair]) return;
+          try {
+            var q = await fetchYahoo(pair, pair + "=X");
+            if (q && q.ok) fx[pair] = q.price;
+          } catch (eP) {}
+        })
+      );
+    }
+
     if (!okCount) {
       return res.status(502).json({
         ok: false,
         error: "No valid quotes",
         provider: sourcesUsed[0] || "none",
-        quotes: quotes
+        quotes: quotes,
+        fx: fx,
+        hint: "Public quote feeds failed. Optional TWELVE_DATA_API_KEY can be set in Vercel."
       });
     }
     return res.status(200).json({
@@ -266,7 +297,9 @@ module.exports = async function handler(req, res) {
       symbols: list,
       universeSize: SYMBOLS.length,
       note: "Reference prices — confirm on your broker",
-      quotes: quotes
+      quotes: quotes,
+      fx: fx,
+      twelveConfigured: keys.length > 0
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message, provider: "none" });

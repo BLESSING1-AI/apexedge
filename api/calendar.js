@@ -1,6 +1,38 @@
-/** ApexEdge economic calendar proxy */
+/** ApexEdge economic calendar proxy with curated fallback */
+var eventCalendar = require("../lib/event-calendar");
+
+function curatedEvents() {
+  var now = Date.now();
+  return (eventCalendar.CURATED || [])
+    .map(function (e) {
+      var ts = new Date(e.timeUtc).getTime();
+      return {
+        id: e.id,
+        time: e.timeUtc,
+        timestamp: ts,
+        country: "US",
+        currency: "USD",
+        name: e.name,
+        importance: String(e.impact || "HIGH").toUpperCase(),
+        actual: null,
+        forecast: null,
+        previous: null,
+        unit: "",
+        source: "curated",
+        timeSast: null
+      };
+    })
+    .filter(function (e) {
+      return e.timestamp > now - 6 * 3600 * 1000;
+    })
+    .sort(function (a, b) {
+      return a.timestamp - b.timestamp;
+    });
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   if (req.method === "OPTIONS") return res.status(200).end();
   if (req.method !== "GET") return res.status(405).json({ error: "Method not allowed" });
 
@@ -42,12 +74,22 @@ module.exports = async function handler(req, res) {
 
     res.setHeader("Cache-Control", "s-maxage=120, stale-while-revalidate=300");
     return res.status(200).json({
+      ok: true,
+      degraded: false,
       count: normalized.length,
       events: normalized,
       updatedAt: new Date().toISOString()
     });
   } catch (err) {
-    console.error("Calendar proxy error:", err);
-    return res.status(500).json({ error: "Failed to load calendar", events: [] });
+    var fallback = curatedEvents();
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).json({
+      ok: true,
+      degraded: true,
+      error: "Live calendar unavailable — showing curated high-impact events",
+      count: fallback.length,
+      events: fallback,
+      updatedAt: new Date().toISOString()
+    });
   }
 };

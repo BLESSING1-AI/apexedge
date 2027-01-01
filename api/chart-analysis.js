@@ -6,27 +6,9 @@ var crtLib = require("../lib/crt");
 var structure = require("../lib/structure");
 var indicators = require("../lib/indicators");
 var universe = require("../lib/universe");
+var market = require("../lib/market-data");
 
-var UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-
-var YAHOO_MAP = universe.yahooMap();
-var YAHOO_INTERVAL = {
-  M5: "5m",
-  M15: "15m",
-  M30: "30m",
-  H1: "60m",
-  H4: "60m",
-  D1: "1d"
-};
-var YAHOO_RANGE = {
-  M5: "5d",
-  M15: "10d",
-  M30: "1mo",
-  H1: "1mo",
-  H4: "3mo",
-  D1: "1y"
-};
+var ALLOWED_TF = { M5: 1, M15: 1, M30: 1, H1: 1, H4: 1, D1: 1 };
 
 function cors(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -35,61 +17,16 @@ function cors(res) {
   res.setHeader("Content-Type", "application/json");
 }
 
-async function fetchYahoo(symbol, tf) {
-  var ysym = YAHOO_MAP[symbol];
-  if (!ysym) return { ok: false, error: "NO_MAP" };
-  var interval = YAHOO_INTERVAL[tf] || "60m";
-  var range = YAHOO_RANGE[tf] || "1mo";
-  var url =
-    "https://query1.finance.yahoo.com/v8/finance/chart/" +
-    encodeURIComponent(ysym) +
-    "?interval=" +
-    interval +
-    "&range=" +
-    range;
-  var r = await fetch(url, { headers: { "User-Agent": UA } });
-  if (!r.ok) return { ok: false, error: "YAHOO_HTTP_" + r.status };
-  var j = await r.json();
-  var result = j && j.chart && j.chart.result && j.chart.result[0];
-  if (!result || !result.timestamp) return { ok: false, error: "EMPTY" };
-  var q = result.indicators.quote[0];
-  var candles = [];
-  for (var i = 0; i < result.timestamp.length; i++) {
-    if (q.open[i] == null || q.high[i] == null || q.low[i] == null || q.close[i] == null) continue;
-    candles.push({
-      time: result.timestamp[i],
-      open: q.open[i],
-      high: q.high[i],
-      low: q.low[i],
-      close: q.close[i]
-    });
-  }
-  if (tf === "H4" && candles.length) candles = aggregateH4(candles);
-  return { ok: true, candles: candles, source: "yahoo", feed: ysym };
-}
-
-function aggregateH4(h1) {
+function emaSeries(candles, period) {
+  var closes = candles.map(function (c) {
+    return c.close;
+  });
+  var arr = indicators.ema(closes, period);
+  if (!arr) return [];
   var out = [];
-  var bucket = null;
-  for (var i = 0; i < h1.length; i++) {
-    var t = h1[i].time;
-    var slot = Math.floor(t / 14400) * 14400;
-    if (!bucket || bucket.time !== slot) {
-      if (bucket) out.push(bucket);
-      bucket = {
-        time: slot,
-        open: h1[i].open,
-        high: h1[i].high,
-        low: h1[i].low,
-        close: h1[i].close
-      };
-    } else {
-      bucket.high = Math.max(bucket.high, h1[i].high);
-      bucket.low = Math.min(bucket.low, h1[i].low);
-      bucket.close = h1[i].close;
-    }
+  for (var i = 0; i < candles.length; i++) {
+    if (arr[i] != null && isFinite(arr[i])) out.push({ time: candles[i].time, value: arr[i] });
   }
-  if (bucket) out.push(bucket);
   return out;
 }
 
@@ -104,34 +41,39 @@ module.exports = async function handler(req, res) {
     if (!universe.isSupported(symbol)) {
       return res.status(400).json({ ok: false, error: "UNSUPPORTED_SYMBOL", allowed: universe.listSymbols() });
     }
-    if (!YAHOO_INTERVAL[tf]) {
-      return res.status(400).json({ ok: false, error: "UNSUPPORTED_TF", allowed: Object.keys(YAHOO_INTERVAL) });
+    if (!ALLOWED_TF[tf]) {
+      return res.status(400).json({ ok: false, error: "UNSUPPORTED_TF", allowed: Object.keys(ALLOWED_TF) });
     }
 
-    var primary = await fetchYahoo(symbol, tf);
+    var packs = await Promise.all([
+      market.getCandles(symbol, tf),
+      market.getCandles(symbol, "H1"),
+      market.getCandles(symbol, "M15"),
+      market.getCandles(symbol, "H4")
+    ]);
+    var primary = packs[0];
     if (!primary.ok || !primary.candles || primary.candles.length < 30) {
       return res.status(200).json({
         ok: false,
         error: "FEED_UNAVAILABLE",
-        detail: primary.error,
+        detail: primary.detail || primary.error,
         symbol: symbol,
-        tf: tf
+        tf: tf,
+        hint: "Could not load candles from public feeds. Retry shortly."
       });
     }
 
-    var h1pack = tf === "H1" ? primary : await fetchYahoo(symbol, "H1");
-    var m15pack = await fetchYahoo(symbol, "M15");
-    var h1c = h1pack.ok ? h1pack.candles : primary.candles;
-    var m15c = m15pack.ok ? m15pack.candles : primary.candles;
+    var h1c = packs[1].ok ? packs[1].candles : primary.candles;
+    var m15c = packs[2].ok ? packs[2].candles : primary.candles;
+    var h4c = packs[3].ok ? packs[3].candles : h1c;
 
     var crt = crtLib.analyzeCRT(h1c, m15c, { timeframe: tf });
     var struct = structure.analyzeStructure(primary.candles);
     var ind = indicators.computeAll(primary.candles);
 
-    var h4pack = await fetchYahoo(symbol, "H4");
     var analysis = strategy.analyze({
       symbol: symbol,
-      h4Candles: h4pack.ok ? h4pack.candles : h1c,
+      h4Candles: h4c,
       h1Candles: h1c,
       m15Candles: m15c
     });
@@ -174,6 +116,11 @@ module.exports = async function handler(req, res) {
       candleCount: series.length,
       lastPrice: series[series.length - 1].close,
       series: series,
+      ema: {
+        ema9: emaSeries(primary.candles, 9),
+        ema21: emaSeries(primary.candles, 21),
+        ema50: emaSeries(primary.candles, 50)
+      },
       indicators: ind.ok
         ? {
             rsi: ind.rsi,

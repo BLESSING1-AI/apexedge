@@ -100,11 +100,25 @@ async function fetchSeriesAnyKey(keys, interval, outputsize) {
 }
 
 async function loadTf(tf, keys) {
+  var market = require("../lib/market-data");
+  var pack = await market.getCandles("XAUUSD", tf);
+  if (pack.ok && pack.candles.length) {
+    return pack.candles.map(function (b) {
+      return {
+        time: b.time,
+        t: new Date(b.time * 1000).toISOString().slice(0, 19).replace("T", " "),
+        o: b.open,
+        h: b.high,
+        l: b.low,
+        c: b.close
+      };
+    });
+  }
   try { return await yahooCandles(tf); }
   catch (eY) {
     var map = { H4: "4h", H1: "1h", M15: "15min", M5: "5min" };
     var out = { H4: 40, H1: 50, M15: 40, M5: 40 };
-    if (!keys.length) throw eY;
+    if (!keys.length) throw new Error("Gold OHLC unavailable and TWELVE_DATA_API_KEY is not set");
     return await fetchSeriesAnyKey(keys, map[tf] || "15min", out[tf] || 40);
   }
 }

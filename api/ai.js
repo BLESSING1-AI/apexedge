@@ -16,10 +16,11 @@ module.exports = async function handler(req, res) {
     ""
   ).trim();
   if (!key) {
-    return res.status(500).json({
+    return res.status(503).json({
+      ok: false,
       error: "GEMINI_API_KEY not set",
       message:
-        "Add GEMINI_API_KEY_GOLD or GEMINI_API_KEY in Vercel Environment Variables, then Redeploy."
+        "AI notes are optional. Add GEMINI_API_KEY_GOLD or GEMINI_API_KEY in Vercel Environment Variables, then Redeploy. The rest of the terminal works without this key."
     });
   }
 

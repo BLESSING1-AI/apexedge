@@ -1,0 +1,21 @@
+/**
+ * ApexEdge unit tests — run: npm test
+ */
+const { spawnSync } = require("child_process");
+const path = require("path");
+
+const files = [
+  "tests/fvg-engine.test.js",
+  "tests/universe.test.js",
+  "tests/sessions.test.js",
+  "tests/position-size.test.js",
+  "tests/market-data.test.js",
+  "tests/strategy.test.js"
+];
+
+let failed = 0;
+for (const file of files) {
+  const r = spawnSync(process.execPath, [path.join(__dirname, "..", file)], { stdio: "inherit" });
+  if (r.status) failed++;
+}
+process.exit(failed ? 1 : 0);
