@@ -23,6 +23,8 @@
     newsSignals: {},
     newsTimeline: {},
     newsBusy: {},
+    openTrades: [],
+    tradeAdvice: {},
     journal: [],
     newsAlertMins: 15,
     newsNotified: {},
@@ -387,14 +389,25 @@
               (sig.rr1 != null ? Number(sig.rr1).toFixed(2) : "—") +
               "</div></div></div>"
             : "";
+        var advice = tradeAdviceFor(sym);
+        var take =
+          dec === "BUY" || dec === "SELL"
+            ? '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-gold btn-sm" data-take="' + sym + '">Mark taken</button></div>' +
+              (advice ? '<div class="news-sig">' + advice + "</div>" : "")
+            : "";
         return (
           '<div class="sig ' + cls + '" style="margin-bottom:10px"><div class="top"><div><div style="font-size:12px;color:var(--muted)">' +
           sym + " · " + meta(sym).name + '</div><div class="dec">' + String(dec).replace(/_/g, " ") +
           '</div></div><div style="text-align:right"><div style="font-size:10px;color:var(--dim)">CONF</div><div class="mono" style="font-weight:600">' +
-          conf + '</div></div></div><div class="why">' + (sig.explanation || sig.reason || "—") + "</div>" + levels + "</div>"
+          conf + '</div></div></div><div class="why">' + (sig.explanation || sig.reason || "—") + "</div>" + levels + take + "</div>"
         );
       })
       .join("");
+    box.querySelectorAll("[data-take]").forEach(function (btn) {
+      btn.addEventListener("click", function () { takeSignal(btn.getAttribute("data-take")); });
+    });
+    renderOpenTrades();
   }
 
   function renderSessions(snap) {
@@ -491,6 +504,7 @@
         renderMarkets();
         renderAlerts();
         checkAlerts();
+        renderOpenTrades();
       } else {
         banner("feed-banner", (data && (data.error || data.hint)) || "Could not load quotes", true);
       }
@@ -712,7 +726,10 @@
         else if (state.symbol) loadOne(state.symbol);
       }, 40);
     }
-    if (view === "signals") renderSignals();
+    if (view === "signals") {
+      renderSignals();
+      renderOpenTrades();
+    }
     if (view === "markets") {
       renderMarketCats();
       renderMarkets();
@@ -1015,6 +1032,7 @@
         "<br/>Post: " + (sig.postReleasePlan || sig.action || "—") +
         "<br/>" + (sig.riskNotes || "") +
         (hist ? '<div style="margin-top:8px"><strong style="color:var(--text)">Timeline</strong>' + hist + "</div>" : "") +
+        newsAffectsHtml(e) +
         '</div><button type="button" class="btn btn-gold btn-sm" data-news="' + e.id + '" style="margin-top:10px">Re-evaluate now</button></div>';
     }).join("");
     box.querySelectorAll("[data-news]").forEach(function (btn) {
@@ -1150,6 +1168,7 @@
       });
       renderNews();
       runNewsCycle();
+      runTradeManageCycle();
     } catch (e) {
       if (meta) meta.textContent = "News calendar could not be loaded.";
     }
@@ -1182,17 +1201,184 @@
     }
   }
 
+  function loadOpenTrades() {
+    try { state.openTrades = JSON.parse(localStorage.getItem("apexedge_open_trades_v1") || "[]") || []; } catch (e) { state.openTrades = []; }
+  }
+  function saveOpenTrades() {
+    try { localStorage.setItem("apexedge_open_trades_v1", JSON.stringify(state.openTrades)); } catch (e) {}
+  }
+  function takeSignal(sym) {
+    var sig = state.signalCache[sym];
+    if (!sig || (sig.decision !== "BUY" && sig.decision !== "SELL")) {
+      toast("Only a BUY or SELL signal can be marked taken");
+      return;
+    }
+    var q = quoteOf(sym);
+    var entry = sig.entry != null ? sig.entry : q && q.ok ? q.price : null;
+    var typed = prompt("Entry price for " + sig.decision + " " + sym, entry != null ? String(entry) : "");
+    if (typed == null) return;
+    entry = parseFloat(typed);
+    if (!isFinite(entry) || entry <= 0) {
+      toast("Enter a valid entry price");
+      return;
+    }
+    var lotsRaw = prompt("Lot size (optional)", "0.01");
+    var lots = lotsRaw == null || lotsRaw === "" ? 0.01 : parseFloat(lotsRaw);
+    if (!isFinite(lots) || lots <= 0) lots = 0.01;
+    var trade = {
+      id: "t" + Date.now().toString(36),
+      symbol: sym,
+      direction: sig.decision,
+      entry: entry,
+      lots: lots,
+      sl: sig.sl || null,
+      tp: sig.tp1 || null,
+      openedAt: Date.now(),
+      status: "open"
+    };
+    state.openTrades.unshift(trade);
+    saveOpenTrades();
+    addJournal({
+      id: "trade:" + trade.id,
+      kind: "TRADE",
+      title: "Taken " + trade.direction + " " + trade.symbol,
+      detail: "Entry " + trade.entry + " · lots " + trade.lots
+    });
+    renderSignals();
+    runTradeManageCycle();
+    toast("Open trade saved");
+  }
+  function closeTrade(id, result) {
+    state.openTrades = state.openTrades.filter(function (t) {
+      if (t.id !== id) return true;
+      addJournal({
+        id: "trade-close:" + id,
+        kind: "TRADE",
+        title: "Closed " + t.direction + " " + t.symbol,
+        detail: result || "closed"
+      });
+      return false;
+    });
+    saveOpenTrades();
+    renderOpenTrades();
+    renderSignals();
+  }
+  function tradePnl(trade) {
+    var q = quoteOf(trade.symbol);
+    if (!q || !q.ok || !window.ApexPositionSize) return null;
+    var spec = ApexPositionSize.specFor(trade.symbol);
+    var lots = trade.lots > 0 ? trade.lots : 0.01;
+    var move = trade.direction === "SELL" ? trade.entry - q.price : q.price - trade.entry;
+    var quotePnl = move * lots * spec.contract;
+    var conv = ApexPositionSize.zarPerQuoteUnit(spec.quote, state.fx || {});
+    return { price: q.price, zar: conv.ok ? quotePnl * conv.rate : null, quotePnl: quotePnl };
+  }
+  function tradeAdviceFor(sym) {
+    var trade = state.openTrades.filter(function (t) { return t.symbol === sym && t.status === "open"; })[0];
+    if (!trade) return "";
+    var rows = state.newsEvents.map(function (e) {
+      return state.tradeAdvice[trade.id + ":" + e.id];
+    }).filter(function (a) { return a && a.affects; });
+    if (!rows.length) return "";
+    return rows.slice(0, 2).map(function (a) { return a.headline; }).join("<br/>");
+  }
+  function newsAffectsHtml(event) {
+    var bits = state.openTrades.filter(function (t) { return t.status === "open"; }).map(function (t) {
+      var a = state.tradeAdvice[t.id + ":" + event.id];
+      if (!a || !a.affects) return "";
+      return "Affects your open " + t.direction + " " + t.symbol + ": " + a.recommendation;
+    }).filter(Boolean);
+    return bits.length ? '<div style="margin-top:8px;color:var(--gold)">' + bits.join("<br/>") + "</div>" : "";
+  }
+  function renderOpenTrades() {
+    var box = $("open-trades");
+    if (!box) return;
+    var open = state.openTrades.filter(function (t) { return t.status === "open"; });
+    if (!open.length) {
+      box.innerHTML = '<div class="empty">No open trades. Mark a BUY or SELL signal as taken.</div>';
+      return;
+    }
+    box.innerHTML = open.map(function (t) {
+      var pnl = tradePnl(t);
+      var pnlStr = !pnl ? "—" : pnl.zar != null ? "R " + pnl.zar.toFixed(2) : pnl.quotePnl.toFixed(2);
+      var cls = pnl && ((pnl.zar != null ? pnl.zar : pnl.quotePnl) < 0) ? "dn" : "up";
+      return '<div class="wrow"><div class="main"><div class="sym">' + t.direction + " " + t.symbol +
+        '</div><div class="nm">Entry ' + fmt(t.symbol, t.entry) + " · lots " + t.lots +
+        (pnl ? " · last " + fmt(t.symbol, pnl.price) : "") +
+        '</div><div class="nm">' + (tradeAdviceFor(t.symbol) || "News check pending") +
+        '</div></div><div class="px"><div class="p ' + cls + '">' + pnlStr +
+        '</div></div><button type="button" class="btn btn-ghost btn-sm" data-close="' + t.id + '">Close</button></div>';
+    }).join("");
+    box.querySelectorAll("[data-close]").forEach(function (btn) {
+      btn.addEventListener("click", function () { closeTrade(btn.getAttribute("data-close"), "manual close"); });
+    });
+  }
+  function manageDue(trade, event) {
+    var key = trade.id + ":" + event.id;
+    var prev = state.tradeAdvice[key];
+    var fakeEvent = event;
+    if (!prev) return event.timestamp > Date.now() - 2 * 3600000;
+    var mins = (event.timestamp - Date.now()) / 60000;
+    if (mins > 24 * 60) return Date.now() - (prev.at || 0) >= 6 * 3600000;
+    return clientDue(fakeEvent);
+  }
+  async function runTradeManageCycle() {
+    if (!state.openTrades.length || !state.newsEvents.length) return;
+    for (var i = 0; i < state.openTrades.length; i++) {
+      var trade = state.openTrades[i];
+      if (trade.status !== "open") continue;
+      for (var j = 0; j < state.newsEvents.length; j++) {
+        var event = state.newsEvents[j];
+        var key = trade.id + ":" + event.id;
+        if (!manageDue(trade, event) && state.tradeAdvice[key]) continue;
+        try {
+          var r = await fetch("/api/news", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "manage", trade: trade, event: event, hasHistory: !!state.tradeAdvice[key] })
+          });
+          var data = await r.json();
+          var rec = data && data.management;
+          if (!rec) continue;
+          var prev = state.tradeAdvice[key];
+          rec.tradeId = trade.id;
+          rec.eventId = event.id;
+          rec.at = Date.now();
+          state.tradeAdvice[key] = rec;
+          if (rec.affects && prev && prev.recommendation !== rec.recommendation) {
+            notifyNews(rec.headline);
+          } else if (rec.affects && rec.stage === "CONFIRMED" && (!prev || prev.stage !== "CONFIRMED")) {
+            notifyNews(rec.headline);
+          }
+          if (rec.affects) {
+            addJournal({
+              id: "manage:" + key + ":" + rec.recommendation + ":" + (rec.stage || ""),
+              kind: "MANAGE",
+              title: rec.headline,
+              detail: rec.reason || ""
+            });
+          }
+        } catch (e) {}
+      }
+    }
+    renderOpenTrades();
+    renderSignals();
+    renderNews();
+  }
+
   function boot() {
     loadWatch();
     loadAlerts();
     loadJournal();
     loadTimeline();
+    loadOpenTrades();
     clock();
     setInterval(clock, 1000);
     setInterval(tickNewsCountdowns, 1000);
     loadNews();
     setInterval(loadNews, 60000);
     setInterval(runNewsCycle, 30000);
+    setInterval(runTradeManageCycle, 30000);
     initNav();
     initControls();
     renderWatch();

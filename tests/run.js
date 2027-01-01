@@ -12,7 +12,8 @@ const files = [
   "tests/strategy.test.js",
   "tests/hobby-functions.test.js",
   "tests/api-router.test.js",
-  "tests/news-rules.test.js"
+  "tests/news-rules.test.js",
+  "tests/trade-manage.test.js"
 ];
 
 let failed = 0;
