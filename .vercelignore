@@ -1,8 +1,9 @@
-mt5-gateway
-api/mt5
-api/trademux
-*.py
-__pycache__
+.git
+.gitignore
+.vercel
+node_modules
+tests
+scripts
+*.md
 .env
 .env.*
-.git

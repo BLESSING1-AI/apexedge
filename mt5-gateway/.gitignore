@@ -1,9 +1,0 @@
-.env
-.env.local
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-*.log
-.pytest_cache/
-audit.log

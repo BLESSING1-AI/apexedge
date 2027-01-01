@@ -61,14 +61,8 @@ function readBody(req) {
 }
 
 function apiFile(pathname) {
-  var rel = pathname.replace(/^\/api\/?/, "");
-  if (!rel) return null;
-  var candidates = [
-    path.join(ROOT, "api", rel + ".js"),
-    path.join(ROOT, "api", rel, "index.js")
-  ];
-  for (var i = 0; i < candidates.length; i++) {
-    if (fs.existsSync(candidates[i])) return candidates[i];
+  if (pathname.indexOf("/api/") === 0 || pathname === "/api") {
+    return path.join(ROOT, "api", "[...path].js");
   }
   return null;
 }
@@ -112,11 +106,14 @@ var server = http.createServer(async function (req, res) {
           body = JSON.parse(raw);
         } catch (e) {}
       }
+      var rel = pathname.replace(/^\/api\/?/, "").replace(/\/$/, "");
+      var query = Object.assign({}, parsed.query || {});
+      if (rel) query.path = rel.split("/");
       var vreq = {
         method: req.method,
         url: req.url,
         headers: req.headers,
-        query: parsed.query || {},
+        query: query,
         body: body
       };
       await handler(vreq, wrapRes(res));

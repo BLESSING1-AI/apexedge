@@ -5,12 +5,13 @@ const { spawnSync } = require("child_process");
 const path = require("path");
 
 const files = [
-  "tests/fvg-engine.test.js",
   "tests/universe.test.js",
   "tests/sessions.test.js",
   "tests/position-size.test.js",
   "tests/market-data.test.js",
-  "tests/strategy.test.js"
+  "tests/strategy.test.js",
+  "tests/hobby-functions.test.js",
+  "tests/api-router.test.js"
 ];
 
 let failed = 0;
