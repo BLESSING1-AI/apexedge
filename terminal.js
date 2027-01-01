@@ -618,6 +618,7 @@
         addJournal({
           id: "aether:" + sym + ":" + (sig.decision) + ":" + (sig.entry || ""),
           kind: "AETHER",
+          symbol: sym,
           title: sym + " " + sig.decision,
           detail: (sig.explanation || sig.reason || "") + " · conf " + (sig.confidence || "—")
         });
@@ -967,6 +968,23 @@
     var rs = state.journal.filter(function (j) { return j.rMultiple != null; });
     var avgR = rs.length ? rs.reduce(function (s, j) { return s + Number(j.rMultiple); }, 0) / rs.length : null;
     setText("j-r", avgR != null ? avgR.toFixed(2) : "—");
+    var byPair = {};
+    state.journal.forEach(function (j) {
+      if (j.result !== "win" && j.result !== "loss") return;
+      var m = String(j.title || "").match(/\b([A-Z]{3,6}(?:USD|JPY|ZAR)?)\b/);
+      var pair = j.symbol || (m && m[1]) || null;
+      if (!pair) return;
+      if (!byPair[pair]) byPair[pair] = { wins: 0, n: 0 };
+      byPair[pair].n += 1;
+      if (j.result === "win") byPair[pair].wins += 1;
+    });
+    var best = null;
+    Object.keys(byPair).forEach(function (pair) {
+      var row = byPair[pair];
+      var rate = row.wins / row.n;
+      if (!best || rate > best.rate || (rate === best.rate && row.n > best.n)) best = { pair: pair, rate: rate, n: row.n };
+    });
+    setText("j-best", best ? best.pair + " " + Math.round(best.rate * 100) + "%" : "—");
     if (!list) return;
     if (!state.journal.length) {
       list.innerHTML = '<div class="empty">No journal entries yet. News and AETHER signals are saved here.</div>';
@@ -1062,13 +1080,27 @@
         "<br/>" + (sig.riskNotes || "") +
         (hist ? '<div style="margin-top:8px"><strong style="color:var(--text)">Timeline</strong>' + hist + "</div>" : "") +
         newsAffectsHtml(e) +
-        '</div><button type="button" class="btn btn-gold btn-sm" data-news="' + e.id + '" style="margin-top:10px">Re-evaluate now</button></div>';
+        '</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn btn-gold btn-sm" data-news="' + e.id + '">Re-evaluate now</button>' +
+        (sig.entry != null ? '<button type="button" class="btn btn-ghost btn-sm" data-news-copy="' + e.id + '">Copy MT5</button>' : "") +
+        "</div></div>";
     }).join("");
     box.querySelectorAll("[data-news]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var id = btn.getAttribute("data-news");
         var ev = state.newsEvents.filter(function (x) { return x.id === id; })[0];
         if (ev) requestNewsSignal(ev, true);
+      });
+    });
+    box.querySelectorAll("[data-news-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-news-copy");
+        var ev = state.newsEvents.filter(function (x) { return x.id === id; })[0];
+        var sig = (ev && (state.newsSignals[id] || ev.ruleSignal)) || {};
+        var inst = (sig.instruments && sig.instruments[0]) || "";
+        var text = [inst, sig.direction || "", "entry " + (sig.entry != null ? sig.entry : ""), "SL " + (sig.sl != null ? sig.sl : ""), "TP " + (sig.tp != null ? sig.tp : "")].join(" ");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { toast("Copied for MT5"); }).catch(function () { toast(text); });
+        } else toast(text);
       });
     });
   }
@@ -1271,6 +1303,7 @@
     addJournal({
       id: "trade:" + trade.id,
       kind: "TRADE",
+      symbol: trade.symbol,
       title: "Taken " + trade.direction + " " + trade.symbol,
       detail: "Entry " + trade.entry + " · lots " + trade.lots
     });
@@ -1291,12 +1324,13 @@
       addJournal({
         id: "trade-close:" + id,
         kind: "TRADE",
+        symbol: t.symbol,
         title: "Closed " + t.direction + " " + t.symbol,
         detail: (result || "closed") + (pnl && pnl.zar != null ? " · R " + pnl.zar.toFixed(2) : ""),
         pnlZar: pnl && pnl.zar != null ? pnl.zar : null,
-        rMultiple: rMult
+        rMultiple: rMult,
+        result: rMult != null ? (rMult >= 0 ? "win" : "loss") : "open"
       });
-      if (rMult != null) state.journal[0].result = rMult >= 0 ? "win" : "loss";
       return false;
     });
     saveOpenTrades();
