@@ -21,6 +21,8 @@
     signalCache: {},
     newsEvents: [],
     newsSignals: {},
+    newsTimeline: {},
+    newsBusy: {},
     journal: [],
     newsAlertMins: 15,
     newsNotified: {},
@@ -953,6 +955,34 @@
     return sign + String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
   }
 
+  function loadTimeline() {
+    try { state.newsTimeline = JSON.parse(localStorage.getItem("apexedge_news_timeline_v1") || "{}") || {}; } catch (e) { state.newsTimeline = {}; }
+  }
+  function saveTimeline() {
+    try { localStorage.setItem("apexedge_news_timeline_v1", JSON.stringify(state.newsTimeline)); } catch (e) {}
+  }
+  function timelineOf(id) {
+    if (!state.newsTimeline[id]) state.newsTimeline[id] = [];
+    return state.newsTimeline[id];
+  }
+  function lastTimeline(id) {
+    var rows = timelineOf(id);
+    return rows.length ? rows[rows.length - 1] : null;
+  }
+  function confirmedDirection(id) {
+    var rows = timelineOf(id);
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (rows[i].stage === "CONFIRMED") return rows[i].direction;
+    }
+    return null;
+  }
+  function notifyNews(msg) {
+    toast(msg);
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try { new Notification("ApexEdge news", { body: msg }); } catch (e) {}
+    }
+  }
+
   function renderNews() {
     var box = $("news-list");
     if (!box) return;
@@ -962,20 +992,30 @@
     }
     box.innerHTML = state.newsEvents.map(function (e) {
       var sig = state.newsSignals[e.id] || e.ruleSignal || {};
+      var stage = sig.stage || "SCHEDULED";
+      var hist = timelineOf(e.id).slice().reverse().slice(0, 8).map(function (row) {
+        return '<div class="nm">' + sastLabel(Date.parse(row.at)) + " · " + row.stage + " · " + (row.headline || row.direction || "") +
+          (row.changeLabel ? " · " + row.changeLabel : "") + "</div>";
+      }).join("");
       return '<div class="news-card"><div class="top"><div><div class="sym">' + (e.name || "Event") +
         '</div><div class="nm">' + sastLabel(e.timestamp) + " · " + (e.currency || e.country || "") +
         " · F " + (e.forecast != null ? e.forecast : "—") +
         " · P " + (e.previous != null ? e.previous : "—") +
         " · A " + (e.actual != null ? e.actual : "—") +
-        '</div></div><div class="cd" data-cd="' + e.timestamp + '">' + countdown(e.timestamp) +
-        '</div></div><div class="news-sig"><strong style="color:var(--text)">' +
-        (sig.source === "grok" ? "Grok" : "Rules") + " · " + (sig.direction || "WAIT") +
+        '</div></div><div style="text-align:right"><div class="badge">' + stage.replace(/_/g, " ") +
+        '</div><div class="cd" data-cd="' + e.timestamp + '">' + countdown(e.timestamp) +
+        '</div></div></div><div class="news-sig"><strong style="color:var(--text)">' +
+        (sig.headline || ((sig.source === "grok" ? "Grok" : "Rules") + " · " + (sig.direction || "WAIT"))) +
         " · conf " + (sig.confidence != null ? sig.confidence : "—") +
-        "</strong><br/>" + (sig.instruments || []).join(", ") +
+        "</strong>" +
+        (sig.changeLabel ? '<div style="color:var(--gold);margin-top:6px">' + sig.changeLabel + (sig.explanation ? " — " + sig.explanation : "") + "</div>" : "") +
+        "<br/>" + (sig.instruments || []).join(", ") +
+        (sig.entry != null ? "<br/>Entry " + sig.entry + " · SL " + sig.sl + " · TP " + sig.tp : "") +
         "<br/>Pre: " + (sig.preReleasePlan || "—") +
-        "<br/>Post: " + (sig.postReleasePlan || "—") +
+        "<br/>Post: " + (sig.postReleasePlan || sig.action || "—") +
         "<br/>" + (sig.riskNotes || "") +
-        '</div><button type="button" class="btn btn-gold btn-sm" data-news="' + e.id + '" style="margin-top:10px">Refresh signal</button></div>';
+        (hist ? '<div style="margin-top:8px"><strong style="color:var(--text)">Timeline</strong>' + hist + "</div>" : "") +
+        '</div><button type="button" class="btn btn-gold btn-sm" data-news="' + e.id + '" style="margin-top:10px">Re-evaluate now</button></div>';
     }).join("");
     box.querySelectorAll("[data-news]").forEach(function (btn) {
       btn.addEventListener("click", function () {
@@ -1006,37 +1046,92 @@
           try { new Notification("ApexEdge news", { body: msg }); } catch (err) {}
         }
       }
-      if (e.actual != null && e.actual !== "" && !state.newsNotified[e.id + ":post"]) {
-        state.newsNotified[e.id + ":post"] = true;
-        requestNewsSignal(e, true);
-      }
+      runNewsCycle();
+    });
+  }
+
+  function clientDue(event) {
+    var last = lastTimeline(event.id);
+    var lastAt = last ? Date.parse(last.at) : 0;
+    var now = Date.now();
+    var mins = (event.timestamp - now) / 60000;
+    var released = event.actual != null && event.actual !== "";
+    if (!released && mins > 24 * 60) return false;
+    if (!lastAt) return true;
+    if (released && (!last || last.actual !== event.actual)) return true;
+    if (!released && mins <= 5 && mins >= -1 && (!last || last.stage !== "CONFIRMED")) return true;
+    var wait = 60 * 60 * 1000;
+    if (released) wait = 5 * 60 * 1000;
+    else if (mins <= 5) wait = 60 * 1000;
+    else if (mins <= 4 * 60) wait = 15 * 60 * 1000;
+    return now - lastAt >= wait;
+  }
+
+  function runNewsCycle() {
+    state.newsEvents.forEach(function (e) {
+      if (clientDue(e)) requestNewsSignal(e, false);
     });
   }
 
   async function requestNewsSignal(event, force) {
-    if (!event) return;
-    if (!force && state.newsSignals[event.id] && state.newsSignals[event.id]._actual === event.actual) return;
+    if (!event || state.newsBusy[event.id]) return;
+    if (!force && !clientDue(event) && state.newsSignals[event.id]) return;
+    state.newsBusy[event.id] = true;
+    var prev = lastTimeline(event.id);
+    var quotes = {};
+    Object.keys(state.allQuotes || {}).forEach(function (sym) {
+      if (state.allQuotes[sym] && state.allQuotes[sym].ok) quotes[sym] = state.allQuotes[sym].price;
+    });
+    var primary = (event.ruleSignal && event.ruleSignal.primary) || "XAUUSD";
     try {
       var r = await fetch("/api/news", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ event: event })
+        body: JSON.stringify({
+          event: event,
+          force: !!force,
+          hasHistory: !!prev,
+          previousDirection: prev ? prev.direction : null,
+          confirmedDirection: confirmedDirection(event.id),
+          quotes: quotes,
+          price: quotes[primary] || null
+        })
       });
       var data = await r.json();
       var sig = (data && data.signal) || event.ruleSignal;
       if (sig) {
         sig._actual = event.actual;
         state.newsSignals[event.id] = sig;
+        var row = {
+          at: sig.generatedAt || new Date().toISOString(),
+          stage: sig.stage || "UPDATED",
+          direction: sig.direction,
+          headline: sig.headline,
+          changeLabel: sig.changeLabel,
+          action: sig.action,
+          actual: event.actual,
+          entry: sig.entry,
+          sl: sig.sl,
+          tp: sig.tp
+        };
+        timelineOf(event.id).push(row);
+        if (timelineOf(event.id).length > 40) state.newsTimeline[event.id] = timelineOf(event.id).slice(-40);
+        saveTimeline();
         addJournal({
-          id: "news:" + event.id + ":" + (event.actual != null ? "post" : "pre") + ":" + (sig.direction || ""),
+          id: "news:" + event.id + ":" + row.stage + ":" + row.at,
           kind: "NEWS",
-          title: (event.name || "Event") + " · " + (sig.direction || "WAIT"),
-          detail: (sig.source || "rules") + " · " + (sig.primary || "") + " · conf " + (sig.confidence || "—")
+          title: (event.name || "Event") + " · " + (sig.headline || sig.direction || "WAIT"),
+          detail: (sig.source || "rules") + " · " + (sig.stage || "") + (sig.action ? " · " + sig.action : "")
         });
-        if (force) toast("News signal ready: " + (event.name || "event"));
+        if (sig.directionChanged) notifyNews((event.name || "Event") + " · " + sig.changeLabel);
+        if (sig.stage === "CONFIRMED" && (!prev || prev.stage !== "CONFIRMED")) notifyNews((event.name || "Event") + " · " + sig.headline);
+        if ((sig.stage === "LIVE" || sig.stage === "CLOSED") && sig.action && (!prev || prev.action !== sig.action)) {
+          notifyNews((event.name || "Event") + " · " + sig.action);
+        }
       }
       renderNews();
     } catch (e) {}
+    state.newsBusy[event.id] = false;
   }
 
   async function loadNews() {
@@ -1054,8 +1149,7 @@
         if (!state.newsSignals[e.id] && e.ruleSignal) state.newsSignals[e.id] = e.ruleSignal;
       });
       renderNews();
-      var next = state.newsEvents.filter(function (e) { return e.timestamp >= Date.now() - 30 * 60000; })[0];
-      if (next) requestNewsSignal(next, false);
+      runNewsCycle();
     } catch (e) {
       if (meta) meta.textContent = "News calendar could not be loaded.";
     }
@@ -1092,11 +1186,13 @@
     loadWatch();
     loadAlerts();
     loadJournal();
+    loadTimeline();
     clock();
     setInterval(clock, 1000);
     setInterval(tickNewsCountdowns, 1000);
     loadNews();
     setInterval(loadNews, 60000);
+    setInterval(runNewsCycle, 30000);
     initNav();
     initControls();
     renderWatch();
