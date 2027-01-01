@@ -124,6 +124,9 @@ body{
 .news-card .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .news-card .cd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--gold);font-weight:600}
 .news-sig{margin-top:10px;padding:10px;border-radius:10px;background:var(--bg2);font-size:13px;color:var(--muted);line-height:1.45}
+body.light{--bg:#f6f3ec;--bg2:#fff;--card:#fff;--card2:#f3efe6;--line:#e4dccb;--line2:#d5cbb8;--text:#1c1914;--muted:#5c564c;--dim:#8a8174}
+body.light .topbar,body.light .bnav{background:rgba(246,243,236,.94)}
+body.big .px .p,body.big .stat .v,body.big .wrow .sym{font-size:22px}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(78px + var(--safe-b));z-index:80;display:none;background:#1b1b24;border:1px solid var(--gold);border-radius:12px;padding:12px 14px;font-size:13px}
 .toast.on{display:block}
 .ind-row{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
@@ -213,6 +216,7 @@ body{
         <p class="hint">Day-before bias, hourly then 15-minute updates, and a confirmed entry 5 to 2 minutes before the print. Flip and confirmation alerts work while this tab is open. A closed site cannot notify. Signals are not financial advice.</p>
       </div>
     </div>
+    <div class="banner" id="vol-banner"></div>
     <div id="news-list"></div>
   </section>
 
@@ -281,6 +285,10 @@ body{
       <button type="button" class="chip" data-desk="calendar">Calendar</button>
       <button type="button" class="chip" data-desk="risk">Risk ZAR</button>
       <button type="button" class="chip" data-desk="alerts">Alerts</button>
+      <button type="button" class="chip" data-desk="brief">Briefing</button>
+      <button type="button" class="chip" data-desk="strength">Strength</button>
+      <button type="button" class="chip" data-desk="reactions">Reactions</button>
+      <button type="button" class="chip" data-desk="display">Display</button>
       <button type="button" class="chip" data-desk="journal">Journal</button>
       <button type="button" class="chip" data-desk="learn">Learn</button>
     </div>
@@ -348,6 +356,29 @@ body{
       <div class="card" style="margin-top:14px"><div id="alert-list"></div></div>
     </div>
 
+    <div class="desk-pane" data-desk-pane="brief" hidden>
+      <div class="card">
+        <div class="card-hd"><h3>SAST morning briefing</h3><button type="button" class="btn btn-ghost btn-sm" id="btn-brief">Refresh</button></div>
+        <div class="card-bd"><pre id="brief-out" style="white-space:pre-wrap;font:inherit;color:var(--muted);margin:0">Loading briefing…</pre></div>
+      </div>
+      <p class="hint">Not financial advice. Grok is used when XAI_API_KEY is set.</p>
+    </div>
+    <div class="desk-pane" data-desk-pane="strength" hidden>
+      <div class="card"><div class="card-hd"><h3>Currency strength</h3></div><div id="strength-list"></div></div>
+      <p class="hint">Based on the latest session percent change. Not a trade signal.</p>
+    </div>
+    <div class="desk-pane" data-desk-pane="reactions" hidden>
+      <div class="card"><div class="card-hd"><h3>Past event reactions</h3></div><div id="reaction-list"></div></div>
+      <p class="hint" id="reaction-meta">H1 moves after recent high-impact prints. Not financial advice.</p>
+    </div>
+    <div class="desk-pane" data-desk-pane="display" hidden>
+      <div class="card"><div class="card-bd">
+        <button type="button" class="btn btn-gold" id="btn-theme" style="width:100%">Toggle light / dark</button>
+        <button type="button" class="btn btn-ghost" id="btn-big" style="width:100%;margin-top:8px">Toggle big-number mode</button>
+        <p class="hint">Saved on this phone. Big-number mode enlarges prices for quick reading.</p>
+      </div></div>
+    </div>
+
     <div class="desk-pane" data-desk-pane="journal" hidden>
       <div class="card">
         <div class="card-hd"><h3>Signal journal</h3><button type="button" class="btn btn-ghost btn-sm" id="btn-journal-clear">Clear</button></div>
@@ -356,6 +387,10 @@ body{
           <div class="lv"><div class="l">Losses</div><div class="x" id="j-losses">0</div></div>
           <div class="lv"><div class="l">Open</div><div class="x" id="j-open">0</div></div>
           <div class="lv"><div class="l">Win rate</div><div class="x" id="j-rate">—</div></div>
+        </div></div>
+        <div class="card-bd"><div class="grid2">
+          <div class="lv"><div class="l">Closed P/L</div><div class="x" id="j-pnl">—</div></div>
+          <div class="lv"><div class="l">Avg R</div><div class="x" id="j-r">—</div></div>
         </div></div>
         <div id="journal-list"></div>
       </div>

@@ -14,10 +14,10 @@ test("routeKey from url fallback", function () {
   assert.strictEqual(router.routeKey({ query: {}, url: "/api/price?symbol=XAUUSD" }), "price");
 });
 test("known public routes are registered", function () {
-  ["price", "ohlc", "chart-analysis", "aether-scan", "calendar", "news", "grok"].forEach(function (k) {
+  ["price", "ohlc", "chart-analysis", "aether-scan", "calendar", "news", "grok", "briefing", "reactions", "strength"].forEach(function (k) {
     assert.ok(router.ROUTES[k], "missing route " + k);
   });
-  assert.strictEqual(Object.keys(router.ROUTES).length, 7);
+  assert.strictEqual(Object.keys(router.ROUTES).length, 10);
 });
 
 console.log("\nResult:", passed, "passed,", failed, "failed");

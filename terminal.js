@@ -393,7 +393,9 @@
         var take =
           dec === "BUY" || dec === "SELL"
             ? '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">' +
-              '<button type="button" class="btn btn-gold btn-sm" data-take="' + sym + '">Mark taken</button></div>' +
+              '<button type="button" class="btn btn-gold btn-sm" data-take="' + sym + '">Mark taken</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-copy="' + sym + '">Copy MT5</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-share="' + sym + '">Share card</button></div>' +
               (advice ? '<div class="news-sig">' + advice + "</div>" : "")
             : "";
         return (
@@ -406,6 +408,12 @@
       .join("");
     box.querySelectorAll("[data-take]").forEach(function (btn) {
       btn.addEventListener("click", function () { takeSignal(btn.getAttribute("data-take")); });
+    });
+    box.querySelectorAll("[data-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () { copyMt5(btn.getAttribute("data-copy")); });
+    });
+    box.querySelectorAll("[data-share]").forEach(function (btn) {
+      btn.addEventListener("click", function () { shareCard(btn.getAttribute("data-share")); });
     });
     renderOpenTrades();
   }
@@ -752,6 +760,9 @@
     if (name === "calendar") loadCalendar();
     if (name === "alerts") renderAlerts();
     if (name === "journal") renderJournal();
+    if (name === "brief") loadBriefing();
+    if (name === "strength") renderStrength();
+    if (name === "reactions") loadReactions();
   }
 
   function initNav() {
@@ -903,6 +914,18 @@
     }
     var grokBtn = $("btn-grok-chart");
     if (grokBtn) grokBtn.addEventListener("click", askGrokChart);
+    var briefBtn = $("btn-brief");
+    if (briefBtn) briefBtn.addEventListener("click", loadBriefing);
+    var themeBtn = $("btn-theme");
+    if (themeBtn) themeBtn.addEventListener("click", function () {
+      document.body.classList.toggle("light");
+      try { localStorage.setItem("apexedge_theme", document.body.classList.contains("light") ? "light" : "dark"); } catch (e) {}
+    });
+    var bigBtn = $("btn-big");
+    if (bigBtn) bigBtn.addEventListener("click", function () {
+      document.body.classList.toggle("big");
+      try { localStorage.setItem("apexedge_big", document.body.classList.contains("big") ? "1" : "0"); } catch (e) {}
+    });
     var jClear = $("btn-journal-clear");
     if (jClear) {
       jClear.addEventListener("click", function () {
@@ -938,6 +961,12 @@
     setText("j-losses", String(losses));
     setText("j-open", String(open));
     setText("j-rate", wins + losses ? Math.round((wins / (wins + losses)) * 100) + "%" : "—");
+    var closed = state.journal.filter(function (j) { return j.pnlZar != null; });
+    var pnl = closed.reduce(function (s, j) { return s + Number(j.pnlZar); }, 0);
+    setText("j-pnl", closed.length ? "R " + pnl.toFixed(2) : "—");
+    var rs = state.journal.filter(function (j) { return j.rMultiple != null; });
+    var avgR = rs.length ? rs.reduce(function (s, j) { return s + Number(j.rMultiple); }, 0) / rs.length : null;
+    setText("j-r", avgR != null ? avgR.toFixed(2) : "—");
     if (!list) return;
     if (!state.journal.length) {
       list.innerHTML = '<div class="empty">No journal entries yet. News and AETHER signals are saved here.</div>';
@@ -1167,6 +1196,7 @@
         if (!state.newsSignals[e.id] && e.ruleSignal) state.newsSignals[e.id] = e.ruleSignal;
       });
       renderNews();
+      updateVolBanner();
       runNewsCycle();
       runTradeManageCycle();
     } catch (e) {
@@ -1251,12 +1281,22 @@
   function closeTrade(id, result) {
     state.openTrades = state.openTrades.filter(function (t) {
       if (t.id !== id) return true;
+      var pnl = tradePnl(t);
+      var rMult = null;
+      if (t.sl && pnl) {
+        var risk = Math.abs(t.entry - t.sl);
+        var moved = t.direction === "SELL" ? t.entry - pnl.price : pnl.price - t.entry;
+        if (risk > 0) rMult = moved / risk;
+      }
       addJournal({
         id: "trade-close:" + id,
         kind: "TRADE",
         title: "Closed " + t.direction + " " + t.symbol,
-        detail: result || "closed"
+        detail: (result || "closed") + (pnl && pnl.zar != null ? " · R " + pnl.zar.toFixed(2) : ""),
+        pnlZar: pnl && pnl.zar != null ? pnl.zar : null,
+        rMultiple: rMult
       });
+      if (rMult != null) state.journal[0].result = rMult >= 0 ? "win" : "loss";
       return false;
     });
     saveOpenTrades();
@@ -1366,12 +1406,119 @@
     renderNews();
   }
 
+  function applyDisplayPrefs() {
+    try {
+      if (localStorage.getItem("apexedge_theme") === "light") document.body.classList.add("light");
+      if (localStorage.getItem("apexedge_big") === "1") document.body.classList.add("big");
+    } catch (e) {}
+  }
+  function copyMt5(sym) {
+    var sig = state.signalCache[sym] || {};
+    var text = [sym, sig.decision || "", "entry " + (sig.entry != null ? sig.entry : ""), "SL " + (sig.sl != null ? sig.sl : ""), "TP " + (sig.tp1 != null ? sig.tp1 : "")].join(" ");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast("Copied for MT5"); }).catch(function () { toast(text); });
+    } else toast(text);
+  }
+  function shareCard(sym) {
+    var sig = state.signalCache[sym] || {};
+    var c = document.createElement("canvas");
+    c.width = 1080; c.height = 1080;
+    var g = c.getContext("2d");
+    g.fillStyle = "#07070a"; g.fillRect(0, 0, 1080, 1080);
+    g.fillStyle = "#e8b84a"; g.font = "bold 54px sans-serif"; g.fillText("ApexEdge", 80, 140);
+    g.fillStyle = "#f2f2f7"; g.font = "bold 72px sans-serif"; g.fillText(sym + "  " + (sig.decision || ""), 80, 280);
+    g.font = "40px sans-serif"; g.fillStyle = "#8b8b9e";
+    g.fillText("Entry  " + (sig.entry != null ? sig.entry : "—"), 80, 400);
+    g.fillText("SL     " + (sig.sl != null ? sig.sl : "—"), 80, 470);
+    g.fillText("TP     " + (sig.tp1 != null ? sig.tp1 : "—"), 80, 540);
+    g.fillText("Conf   " + (sig.confidence != null ? sig.confidence : "—"), 80, 610);
+    g.fillStyle = "#5c5c70"; g.font = "28px sans-serif";
+    g.fillText("Not financial advice. Signal only.", 80, 980);
+    c.toBlob(function (blob) {
+      if (!blob) return;
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "apexedge-" + sym + ".png";
+      a.click();
+      toast("Signal card saved");
+    });
+  }
+  function renderStrength() {
+    var box = $("strength-list");
+    if (!box) return;
+    fetch("/api/strength", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ quotes: state.allQuotes })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      box.innerHTML = (data.rows || []).map(function (row) {
+        var cls = row.score > 0 ? "up" : row.score < 0 ? "dn" : "";
+        return '<div class="wrow"><div class="sym">' + row.code + '</div><div class="mono ' + cls + '">' + (row.score != null ? row.score.toFixed(2) + "%" : "—") + "</div></div>";
+      }).join("");
+    }).catch(function () {
+      box.innerHTML = '<div class="empty">Strength meter unavailable.</div>';
+    });
+  }
+  async function loadBriefing() {
+    var out = $("brief-out");
+    if (out) out.textContent = "Loading briefing…";
+    try {
+      if (!state.allQuotes || !state.allQuotes.XAUUSD) await loadQuotes();
+      var r = await fetch("/api/briefing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quotes: state.allQuotes })
+      });
+      var data = await r.json();
+      var b = data.briefing || {};
+      if (out) out.textContent = (b.grokMessage ? b.grokMessage + "\n\n" : "") + (b.text || "No briefing");
+    } catch (e) {
+      if (out) out.textContent = "Briefing could not be loaded.";
+    }
+  }
+  async function loadReactions() {
+    var box = $("reaction-list");
+    if (box) box.innerHTML = '<div class="empty">Loading reactions…</div>';
+    try {
+      var r = await fetch("/api/reactions", { cache: "no-store" });
+      var data = await r.json();
+      var meta = $("reaction-meta");
+      if (meta && data.summary) {
+        meta.textContent = Object.keys(data.summary).map(function (sym) {
+          var s = data.summary[sym];
+          return sym + " avg " + (s.avgAbsPips1h != null ? s.avgAbsPips1h + " pips" : "n/a") + " (" + s.samples + ")";
+        }).join(" · ");
+      }
+      if (!box) return;
+      if (!data.events || !data.events.length) {
+        box.innerHTML = '<div class="empty">No recent reaction samples in the available H1 history.</div>';
+        return;
+      }
+      box.innerHTML = data.events.map(function (ev) {
+        return '<div class="cal-row"><div class="nm">' + sastLabel(Date.parse(ev.timeUtc)) + '</div><div><div style="font-weight:600">' + ev.name +
+          '</div><div class="nm">' + ev.reactions.map(function (x) {
+            return x.symbol + " " + x.direction1h + " " + (x.pips1h != null ? x.pips1h.toFixed(1) : "—") + (x.basis === "D1" ? " pips/day" : " pips/1h");
+          }).join(" · ") + "</div></div></div>";
+      }).join("");
+    } catch (e) {
+      if (box) box.innerHTML = '<div class="empty">Reaction stats could not be loaded.</div>';
+    }
+  }
+  function updateVolBanner() {
+    var soon = (state.newsEvents || []).filter(function (e) {
+      var m = (e.timestamp - Date.now()) / 60000;
+      return m <= 30 && m >= -15;
+    })[0];
+    banner("vol-banner", soon ? "Volatility window: " + soon.name + " is inside 30 minutes. Spreads and slippage can jump. XM/MT5 fills may differ from this reference price." : "", !!soon);
+  }
+
   function boot() {
     loadWatch();
     loadAlerts();
     loadJournal();
     loadTimeline();
     loadOpenTrades();
+    applyDisplayPrefs();
     clock();
     setInterval(clock, 1000);
     setInterval(tickNewsCountdowns, 1000);

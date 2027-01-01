@@ -9,7 +9,10 @@ var ROUTES = {
   ohlc: require("../lib/handlers/ohlc"),
   price: require("../lib/handlers/price"),
   news: require("../lib/handlers/news"),
-  grok: require("../lib/handlers/grok")
+  grok: require("../lib/handlers/grok"),
+  briefing: require("../lib/handlers/briefing"),
+  reactions: require("../lib/handlers/reactions"),
+  strength: require("../lib/handlers/strength")
 };
 
 function routeKey(req) {
