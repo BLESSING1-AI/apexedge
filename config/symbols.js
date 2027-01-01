@@ -12,6 +12,7 @@ window.APEX_SUPPORTED_SYMBOLS = [
   { symbol: "USDCAD", name: "USD/CAD", category: "forex", digits: 5 },
   { symbol: "USDCHF", name: "USD/CHF", category: "forex", digits: 5 },
   { symbol: "NZDUSD", name: "NZD/USD", category: "forex", digits: 5 },
+  { symbol: "USDZAR", name: "USD/ZAR", category: "forex", digits: 4 },
   { symbol: "NAS100", name: "Nasdaq 100", category: "indices", digits: 1 },
   { symbol: "US30", name: "Dow Jones", category: "indices", digits: 1 },
   { symbol: "US500", name: "S&P 500", category: "indices", digits: 1 },

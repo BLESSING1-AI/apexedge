@@ -11,7 +11,8 @@ const files = [
   "tests/market-data.test.js",
   "tests/strategy.test.js",
   "tests/hobby-functions.test.js",
-  "tests/api-router.test.js"
+  "tests/api-router.test.js",
+  "tests/news-rules.test.js"
 ];
 
 let failed = 0;

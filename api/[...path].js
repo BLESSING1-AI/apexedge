@@ -7,7 +7,9 @@ var ROUTES = {
   calendar: require("../lib/handlers/calendar"),
   "chart-analysis": require("../lib/handlers/chart-analysis"),
   ohlc: require("../lib/handlers/ohlc"),
-  price: require("../lib/handlers/price")
+  price: require("../lib/handlers/price"),
+  news: require("../lib/handlers/news"),
+  grok: require("../lib/handlers/grok")
 };
 
 function routeKey(req) {

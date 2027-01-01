@@ -19,6 +19,11 @@
     allQuotes: {},
     fx: {},
     signalCache: {},
+    newsEvents: [],
+    newsSignals: {},
+    journal: [],
+    newsAlertMins: 15,
+    newsNotified: {},
     alerts: [],
     marketCat: "all",
     showEma: true,
@@ -581,6 +586,18 @@
       setText("ch-atr", ind.atr != null ? fmt(sym, ind.atr) : "—");
       setText("ch-crt", (data.crt && (data.crt.phase || data.crt.summary)) || "—");
       setText("ch-struct", (data.structure && data.structure.bias) || "—");
+      var mtf = data.mtf || {};
+      setText("mtf-m15", mtf.m15 || "—");
+      setText("mtf-h1", mtf.h1 || "—");
+      setText("mtf-h4", mtf.h4 || "—");
+      if (sig.decision === "BUY" || sig.decision === "SELL") {
+        addJournal({
+          id: "aether:" + sym + ":" + (sig.decision) + ":" + (sig.entry || ""),
+          kind: "AETHER",
+          title: sym + " " + sig.decision,
+          detail: (sig.explanation || sig.reason || "") + " · conf " + (sig.confidence || "—")
+        });
+      }
       setText(
         "feed-status",
         (data.source || "") +
@@ -701,7 +718,9 @@
     if (view === "desk") {
       renderSessions(window.ApexSessions ? ApexSessions.snapshot(new Date()) : null);
       loadCalendar();
+      renderJournal();
     }
+    if (view === "news") loadNews();
   }
 
   function goDesk(name) {
@@ -713,6 +732,7 @@
     });
     if (name === "calendar") loadCalendar();
     if (name === "alerts") renderAlerts();
+    if (name === "journal") renderJournal();
   }
 
   function initNav() {
@@ -848,13 +868,235 @@
     }
     var calBtn = $("btn-cal-refresh");
     if (calBtn) calBtn.addEventListener("click", loadCalendar);
+    var newsBtn = $("btn-news-refresh");
+    if (newsBtn) newsBtn.addEventListener("click", loadNews);
+    var newsAlertBtn = $("btn-news-alerts");
+    if (newsAlertBtn) {
+      newsAlertBtn.addEventListener("click", async function () {
+        var mins = parseInt(($("news-alert-mins") || {}).value, 10);
+        state.newsAlertMins = mins > 0 ? mins : 15;
+        try { localStorage.setItem("apexedge_news_alert_mins", String(state.newsAlertMins)); } catch (e) {}
+        if (typeof Notification !== "undefined") {
+          var p = await Notification.requestPermission();
+          toast(p === "granted" ? "News alerts enabled" : "News alerts will still show in-page");
+        }
+      });
+    }
+    var grokBtn = $("btn-grok-chart");
+    if (grokBtn) grokBtn.addEventListener("click", askGrokChart);
+    var jClear = $("btn-journal-clear");
+    if (jClear) {
+      jClear.addEventListener("click", function () {
+        state.journal = [];
+        saveJournal();
+        renderJournal();
+      });
+    }
+  }
+
+  function loadJournal() {
+    try { state.journal = JSON.parse(localStorage.getItem("apexedge_journal_v1") || "[]") || []; } catch (e) { state.journal = []; }
+    try {
+      var m = parseInt(localStorage.getItem("apexedge_news_alert_mins") || "15", 10);
+      if (m > 0) state.newsAlertMins = m;
+    } catch (e2) {}
+  }
+  function saveJournal() {
+    try { localStorage.setItem("apexedge_journal_v1", JSON.stringify(state.journal.slice(0, 80))); } catch (e) {}
+  }
+  function addJournal(entry) {
+    if (!entry || !entry.id) return;
+    if (state.journal.some(function (j) { return j.id === entry.id; })) return;
+    state.journal.unshift(Object.assign({ result: "open", ts: Date.now() }, entry));
+    saveJournal();
+  }
+  function renderJournal() {
+    var list = $("journal-list");
+    var wins = state.journal.filter(function (j) { return j.result === "win"; }).length;
+    var losses = state.journal.filter(function (j) { return j.result === "loss"; }).length;
+    var open = state.journal.filter(function (j) { return j.result === "open"; }).length;
+    setText("j-wins", String(wins));
+    setText("j-losses", String(losses));
+    setText("j-open", String(open));
+    setText("j-rate", wins + losses ? Math.round((wins / (wins + losses)) * 100) + "%" : "—");
+    if (!list) return;
+    if (!state.journal.length) {
+      list.innerHTML = '<div class="empty">No journal entries yet. News and AETHER signals are saved here.</div>';
+      return;
+    }
+    list.innerHTML = state.journal.map(function (j) {
+      return '<div class="wrow"><div class="main"><div class="sym">' + (j.title || j.kind) +
+        '</div><div class="nm">' + (j.detail || "") + " · " + (j.result || "open") +
+        '</div></div><div style="display:flex;gap:6px">' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-j="' + j.id + '" data-r="win">Win</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-j="' + j.id + '" data-r="loss">Loss</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-j="' + j.id + '" data-r="skip">Skip</button></div></div>';
+    }).join("");
+    list.querySelectorAll("[data-j]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-j");
+        var r = btn.getAttribute("data-r");
+        state.journal.forEach(function (j) { if (j.id === id) j.result = r; });
+        saveJournal();
+        renderJournal();
+      });
+    });
+  }
+
+  function countdown(ts) {
+    var ms = ts - Date.now();
+    var sign = ms < 0 ? "-" : "";
+    ms = Math.abs(ms);
+    var h = Math.floor(ms / 3600000);
+    var m = Math.floor((ms % 3600000) / 60000);
+    var s = Math.floor((ms % 60000) / 1000);
+    return sign + String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function renderNews() {
+    var box = $("news-list");
+    if (!box) return;
+    if (!state.newsEvents.length) {
+      box.innerHTML = '<div class="card"><div class="empty">No high-impact events in the current window.</div></div>';
+      return;
+    }
+    box.innerHTML = state.newsEvents.map(function (e) {
+      var sig = state.newsSignals[e.id] || e.ruleSignal || {};
+      return '<div class="news-card"><div class="top"><div><div class="sym">' + (e.name || "Event") +
+        '</div><div class="nm">' + sastLabel(e.timestamp) + " · " + (e.currency || e.country || "") +
+        " · F " + (e.forecast != null ? e.forecast : "—") +
+        " · P " + (e.previous != null ? e.previous : "—") +
+        " · A " + (e.actual != null ? e.actual : "—") +
+        '</div></div><div class="cd" data-cd="' + e.timestamp + '">' + countdown(e.timestamp) +
+        '</div></div><div class="news-sig"><strong style="color:var(--text)">' +
+        (sig.source === "grok" ? "Grok" : "Rules") + " · " + (sig.direction || "WAIT") +
+        " · conf " + (sig.confidence != null ? sig.confidence : "—") +
+        "</strong><br/>" + (sig.instruments || []).join(", ") +
+        "<br/>Pre: " + (sig.preReleasePlan || "—") +
+        "<br/>Post: " + (sig.postReleasePlan || "—") +
+        "<br/>" + (sig.riskNotes || "") +
+        '</div><button type="button" class="btn btn-gold btn-sm" data-news="' + e.id + '" style="margin-top:10px">Refresh signal</button></div>';
+    }).join("");
+    box.querySelectorAll("[data-news]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var id = btn.getAttribute("data-news");
+        var ev = state.newsEvents.filter(function (x) { return x.id === id; })[0];
+        if (ev) requestNewsSignal(ev, true);
+      });
+    });
+  }
+
+  function tickNewsCountdowns() {
+    document.querySelectorAll("[data-cd]").forEach(function (el) {
+      el.textContent = countdown(Number(el.getAttribute("data-cd")));
+    });
+    checkNewsAlerts();
+  }
+
+  function checkNewsAlerts() {
+    var mins = state.newsAlertMins || 15;
+    state.newsEvents.forEach(function (e) {
+      var left = (e.timestamp - Date.now()) / 60000;
+      var key = e.id + ":pre";
+      if (left <= mins && left > 0 && !state.newsNotified[key]) {
+        state.newsNotified[key] = true;
+        var msg = (e.name || "Event") + " in " + Math.round(left) + " min · " + sastLabel(e.timestamp);
+        toast(msg);
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          try { new Notification("ApexEdge news", { body: msg }); } catch (err) {}
+        }
+      }
+      if (e.actual != null && e.actual !== "" && !state.newsNotified[e.id + ":post"]) {
+        state.newsNotified[e.id + ":post"] = true;
+        requestNewsSignal(e, true);
+      }
+    });
+  }
+
+  async function requestNewsSignal(event, force) {
+    if (!event) return;
+    if (!force && state.newsSignals[event.id] && state.newsSignals[event.id]._actual === event.actual) return;
+    try {
+      var r = await fetch("/api/news", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: event })
+      });
+      var data = await r.json();
+      var sig = (data && data.signal) || event.ruleSignal;
+      if (sig) {
+        sig._actual = event.actual;
+        state.newsSignals[event.id] = sig;
+        addJournal({
+          id: "news:" + event.id + ":" + (event.actual != null ? "post" : "pre") + ":" + (sig.direction || ""),
+          kind: "NEWS",
+          title: (event.name || "Event") + " · " + (sig.direction || "WAIT"),
+          detail: (sig.source || "rules") + " · " + (sig.primary || "") + " · conf " + (sig.confidence || "—")
+        });
+        if (force) toast("News signal ready: " + (event.name || "event"));
+      }
+      renderNews();
+    } catch (e) {}
+  }
+
+  async function loadNews() {
+    var meta = $("news-meta");
+    try {
+      var r = await fetch("/api/news?_=" + Date.now(), { cache: "no-store" });
+      var data = await r.json();
+      state.newsEvents = (data && data.events) || [];
+      banner("news-grok-banner", data.grokMessage || "", true);
+      if (meta) {
+        meta.textContent = (data.degraded ? "Curated fallback · " : "") +
+          state.newsEvents.length + " event(s) · " + ((data.sources || []).join(", ") || "calendar");
+      }
+      state.newsEvents.forEach(function (e) {
+        if (!state.newsSignals[e.id] && e.ruleSignal) state.newsSignals[e.id] = e.ruleSignal;
+      });
+      renderNews();
+      var next = state.newsEvents.filter(function (e) { return e.timestamp >= Date.now() - 30 * 60000; })[0];
+      if (next) requestNewsSignal(next, false);
+    } catch (e) {
+      if (meta) meta.textContent = "News calendar could not be loaded.";
+    }
+  }
+
+  async function askGrokChart() {
+    var out = $("grok-chart-out");
+    if (out) out.textContent = "Asking Grok…";
+    try {
+      var r = await fetch("/api/grok", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          symbol: state.symbol,
+          tf: state.tf,
+          question: ($("grok-question") || {}).value || "",
+          analysis: state.lastChart ? {
+            signal: state.lastChart.signal,
+            indicators: state.lastChart.indicators,
+            crt: state.lastChart.crt,
+            structure: state.lastChart.structure,
+            mtf: state.lastChart.mtf
+          } : null
+        })
+      });
+      var data = await r.json();
+      if (out) out.textContent = data.text || data.message || data.error || "No Grok response";
+    } catch (e) {
+      if (out) out.textContent = "Grok request failed. AETHER chart read is still available.";
+    }
   }
 
   function boot() {
     loadWatch();
     loadAlerts();
+    loadJournal();
     clock();
     setInterval(clock, 1000);
+    setInterval(tickNewsCountdowns, 1000);
+    loadNews();
+    setInterval(loadNews, 60000);
     initNav();
     initControls();
     renderWatch();

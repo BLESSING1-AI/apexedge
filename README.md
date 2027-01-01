@@ -8,6 +8,8 @@ Signal-only multi-market web terminal for phone and desktop browsers.
 - Markets board for forex, metals, indices, crypto and energy
 - AETHER X signals (confidence ≥ 75, RR ≥ 1.8)
 - Chart with EMA 9/21/50, RSI, ATR, CRT and plan levels
+- News trading desk: high-impact calendar, SAST countdowns, rule signals, optional Grok signals
+- Chart Grok read, multi-timeframe bias, signal journal
 - Desk: SAST session clock, economic calendar, ZAR position size, price alerts, playbook
 
 ## Local
@@ -24,3 +26,6 @@ Open http://127.0.0.1:3000
 Vercel Hobby: one serverless function (`api/[...path].js`) serves every `/api/*` route.
 
 Optional: `TWELVE_DATA_API_KEY` if public feeds fail.
+Optional: `XAI_API_KEY` for Grok news and chart signals. Without it, news still shows calendar, countdowns and rule-based signals.
+
+Signals are not financial advice.

@@ -97,7 +97,7 @@ body{
 .chip{background:var(--card2);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
 .chip.on{background:rgba(232,184,74,.15);border-color:var(--gold);color:var(--gold)}
 .bnav{position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(12,12,17,.94);backdrop-filter:blur(20px);border-top:1px solid var(--line);padding:6px 8px calc(6px + var(--safe-b))}
-.bnav-inner{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:2px}
+.bnav-inner{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
 .bnav button{background:none;border:none;color:var(--dim);cursor:pointer;font-family:inherit;font-size:10px;font-weight:600;padding:8px 2px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:48px}
 .bnav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6}
 .bnav button.on{color:var(--gold);background:rgba(232,184,74,.08)}
@@ -120,6 +120,10 @@ body{
 .sess .s{font-size:11px;color:var(--muted);margin-top:4px}
 .cal-row{display:grid;grid-template-columns:88px 1fr auto;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);align-items:start}
 .cal-row:last-child{border-bottom:none}
+.news-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:10px}
+.news-card .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.news-card .cd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--gold);font-weight:600}
+.news-sig{margin-top:10px;padding:10px;border-radius:10px;background:var(--bg2);font-size:13px;color:var(--muted);line-height:1.45}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(78px + var(--safe-b));z-index:80;display:none;background:#1b1b24;border:1px solid var(--gold);border-radius:12px;padding:12px 14px;font-size:13px}
 .toast.on{display:block}
 .ind-row{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
@@ -150,7 +154,7 @@ body{
     <h2>Your markets.<br/><span>Your signals.</span></h2>
     <p>Watchlist-driven analysis for forex, metals, indices, crypto and energy. Times in South African Standard Time. Signal-only — ApexEdge never places trades.</p>
     <div class="stats">
-      <div class="stat"><div class="k">Universe</div><div class="v" id="stat-uni">20</div></div>
+      <div class="stat"><div class="k">Universe</div><div class="v" id="stat-uni">21</div></div>
       <div class="stat"><div class="k">Watchlist</div><div class="v" id="stat-wl">0</div></div>
       <div class="stat"><div class="k">USDZAR</div><div class="v" id="stat-fx">—</div></div>
     </div>
@@ -191,6 +195,27 @@ body{
     <p class="hint">Reference prices from public feeds. Confirm on your broker before acting.</p>
   </section>
 
+  <section class="panel" data-panel="news">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px">
+      <div>
+        <div style="font-size:13px;font-weight:600">News trading</div>
+        <div class="hint" id="news-meta" style="margin:0">High-impact events · SAST</div>
+      </div>
+      <button type="button" class="btn btn-gold" id="btn-news-refresh">Refresh</button>
+    </div>
+    <div class="banner info" id="news-grok-banner"></div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-bd">
+        <div class="grid2">
+          <div class="field"><label>Alert minutes before</label><input id="news-alert-mins" type="number" value="15"/></div>
+          <div class="field"><label>News alerts</label><button type="button" class="btn btn-ghost" id="btn-news-alerts" style="width:100%">Enable news alerts</button></div>
+        </div>
+        <p class="hint">Signals are not financial advice. ApexEdge does not execute trades. Spreads and slippage spike at the print.</p>
+      </div>
+    </div>
+    <div id="news-list"></div>
+  </section>
+
   <section class="panel" data-panel="signals">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px">
       <div>
@@ -228,6 +253,22 @@ body{
       <div class="card" style="padding:12px"><div class="hint" style="margin:0">CRT</div><div id="ch-crt" style="margin-top:4px;font-size:13px">—</div></div>
       <div class="card" style="padding:12px"><div class="hint" style="margin:0">Structure</div><div id="ch-struct" style="margin-top:4px;font-size:13px">—</div></div>
     </div>
+    <div class="card" style="margin-top:12px">
+      <div class="card-hd"><h3>Multi-timeframe</h3></div>
+      <div class="card-bd grid2" id="mtf-row">
+        <div class="lv"><div class="l">M15</div><div class="x" id="mtf-m15">—</div></div>
+        <div class="lv"><div class="l">H1</div><div class="x" id="mtf-h1">—</div></div>
+        <div class="lv"><div class="l">H4</div><div class="x" id="mtf-h4">—</div></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="card-hd"><h3>Grok chart read</h3></div>
+      <div class="card-bd">
+        <div class="field"><label>Question</label><input id="grok-question" type="text" placeholder="What is the higher-timeframe bias?"/></div>
+        <button type="button" class="btn btn-gold" id="btn-grok-chart" style="margin-top:12px;width:100%">Ask Grok</button>
+        <p class="hint" id="grok-chart-out">Grok chart analysis needs XAI_API_KEY in Vercel. AETHER scan still works without it. Not financial advice.</p>
+      </div>
+    </div>
   </section>
 
   <section class="panel" data-panel="desk">
@@ -236,6 +277,7 @@ body{
       <button type="button" class="chip" data-desk="calendar">Calendar</button>
       <button type="button" class="chip" data-desk="risk">Risk ZAR</button>
       <button type="button" class="chip" data-desk="alerts">Alerts</button>
+      <button type="button" class="chip" data-desk="journal">Journal</button>
       <button type="button" class="chip" data-desk="learn">Learn</button>
     </div>
 
@@ -302,6 +344,20 @@ body{
       <div class="card" style="margin-top:14px"><div id="alert-list"></div></div>
     </div>
 
+    <div class="desk-pane" data-desk-pane="journal" hidden>
+      <div class="card">
+        <div class="card-hd"><h3>Signal journal</h3><button type="button" class="btn btn-ghost btn-sm" id="btn-journal-clear">Clear</button></div>
+        <div class="card-bd"><div class="grid2">
+          <div class="lv"><div class="l">Wins</div><div class="x" id="j-wins">0</div></div>
+          <div class="lv"><div class="l">Losses</div><div class="x" id="j-losses">0</div></div>
+          <div class="lv"><div class="l">Open</div><div class="x" id="j-open">0</div></div>
+          <div class="lv"><div class="l">Win rate</div><div class="x" id="j-rate">—</div></div>
+        </div></div>
+        <div id="journal-list"></div>
+      </div>
+      <p class="hint">Saved in this browser. Mark each news or AETHER signal win, loss, or skip. Not financial advice.</p>
+    </div>
+
     <div class="desk-pane" data-desk-pane="learn" hidden>
       <div class="card"><div class="card-bd knowledge" style="margin:0;border:none;background:transparent">
         <strong>AETHER X playbook</strong><br/><br/>
@@ -324,6 +380,7 @@ body{
   <div class="bnav-inner">
     <button type="button" class="on" data-nav="watchlist"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Watchlist</button>
     <button type="button" data-nav="markets"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>Markets</button>
+    <button type="button" data-nav="news"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H7l-3 3V5z"/></svg>News</button>
     <button type="button" data-nav="signals"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 10-14h-7l1-6z"/></svg>Signals</button>
     <button type="button" data-nav="chart"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>Chart</button>
     <button type="button" data-nav="desk"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>Desk</button>
@@ -334,6 +391,6 @@ body{
 <script src="config/symbols.js"></script>
 <script src="lib/sessions.js"></script>
 <script src="lib/position-size.js"></script>
-<script src="terminal.js?v=web-2027-1"></script>
+<script src="terminal.js?v=news-2027-1"></script>
 </body>
 </html>

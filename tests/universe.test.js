@@ -8,7 +8,7 @@ function test(name, fn) {
 }
 
 test("universe has 20 symbols", function () {
-  assert.strictEqual(universe.listSymbols().length, 20);
+  assert.strictEqual(universe.listSymbols().length, 21);
 });
 test("supports forex and gold", function () {
   assert.ok(universe.isSupported("EURUSD"));
