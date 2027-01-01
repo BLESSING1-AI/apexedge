@@ -1,5 +1,14 @@
 {
   "name": "apexedge",
-  "version": "1.0.0",
-  "private": true
+  "version": "2.0.0",
+  "private": true,
+  "description": "ApexEdge AETHER X multi-market signal terminal",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "node scripts/dev-server.js",
+    "start": "node scripts/dev-server.js",
+    "test": "node tests/run.js"
+  }
 }

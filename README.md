@@ -1,31 +1,31 @@
-# ApexEdge AI — AETHER X Intelligence (2026)
+# ApexEdge AI — AETHER X Intelligence
 
-Professional **signal-only** multi-market terminal.
+Signal-only multi-market web terminal for phone and desktop browsers.
 
 ## Product
 
-- **Watchlist**: search the universe, Add / Remove symbols (saved in browser)
-- **Signals**: scan only what you added (conf ≥ 75, RR ≥ 1.8)
-- **Chart**: candlesticks + entry/SL/TP overlays
-- **Risk**: ZAR position size helper
+- Watchlist with search, add/remove, saved in the browser
+- Markets board for forex, metals, indices, crypto and energy
+- AETHER X signals (confidence ≥ 75, RR ≥ 1.8)
+- Chart with EMA 9/21/50, RSI, ATR, CRT and plan levels
+- News trading desk: high-impact calendar, SAST countdowns, rule signals, optional Grok signals
+- Chart Grok read, multi-timeframe bias, signal journal
+- Desk: SAST session clock, economic calendar, ZAR position size, price alerts, playbook
 
-## Markets
+## Local
 
-Forex majors · Gold/Silver · BTC/ETH/SOL · NAS100/US30/US500/GER30/UK100/JPN225 · WTI/Brent
+```bash
+npm test
+npm run dev
+```
 
-## Engine
-
-AETHER X: H4 bias → H1 structure / liquidity / FVG → M15 confirm → CRT ranges.
-Honest **NO TRADE** when data or confluence is weak.
-
-## Stack
-
-- Static frontend + Vercel serverless APIs
-- Public OHLC/quotes: Yahoo, Coinbase, gold-api; optional Twelve Data keys
-- No broker execution
+Open http://127.0.0.1:3000
 
 ## Deploy
 
-Production branch: `main` → https://apexedge-live.vercel.app/
+Vercel Hobby: one serverless function (`api/[...path].js`) serves every `/api/*` route.
 
-Redeploy after push if CDN cache lags.
+Optional: `TWELVE_DATA_API_KEY` if public feeds fail.
+Optional: `XAI_API_KEY` for Grok news and chart signals. Without it, news still shows calendar, countdowns and rule-based signals.
+
+Signals are not financial advice.

@@ -4,269 +4,168 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>ApexEdge · AETHER X Intelligence</title>
-<meta name="description" content="ApexEdge multi-market signal terminal. Watchlist-driven analysis for forex, metals, indices, crypto and energy. Signal-only — never executes."/>
+<meta name="description" content="ApexEdge multi-market signal terminal for forex, metals, indices, crypto and energy. Signal-only — never executes."/>
 <meta name="theme-color" content="#07070a"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
 <link rel="manifest" href="/manifest.webmanifest"/>
-<link rel="preconnect" href="https://fonts.googleapis.com"/>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet"/>
+<link rel="icon" href="/icons/logo.svg" type="image/svg+xml"/>
+<link rel="apple-touch-icon" href="/icons/icon-192.png"/>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{
-  --bg:#07070a;
-  --bg2:#0c0c11;
-  --card:#111118;
-  --card2:#16161f;
-  --line:#22222e;
-  --line2:#2c2c3a;
-  --text:#f2f2f7;
-  --muted:#8b8b9e;
-  --dim:#5c5c70;
-  --gold:#e8b84a;
-  --gold2:#c9952a;
-  --green:#34d399;
-  --red:#f87171;
-  --blue:#60a5fa;
-  --radius:14px;
-  --safe-b:env(safe-area-inset-bottom,0px);
+  --bg:#07070a;--bg2:#0c0c11;--card:#111118;--card2:#16161f;
+  --line:#22222e;--line2:#2c2c3a;--text:#f2f2f7;--muted:#8b8b9e;--dim:#5c5c70;
+  --gold:#e8b84a;--green:#34d399;--red:#f87171;--blue:#60a5fa;
+  --radius:14px;--safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{
-  font-family:"DM Sans",system-ui,sans-serif;
-  background:var(--bg);
-  color:var(--text);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);
   -webkit-font-smoothing:antialiased;
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -20%,rgba(232,184,74,.08),transparent),
+  background-image:radial-gradient(ellipse 80% 50% at 50% -20%,rgba(232,184,74,.08),transparent),
     radial-gradient(ellipse 40% 30% at 100% 0%,rgba(96,165,250,.05),transparent);
   min-height:100vh;
 }
-.mono{font-family:"IBM Plex Mono",ui-monospace,monospace}
-.shell{max-width:720px;margin:0 auto;padding:0 16px 100px}
-
-/* Top bar */
-.topbar{
-  position:sticky;top:0;z-index:50;
-  backdrop-filter:blur(16px);
-  background:rgba(7,7,10,.85);
-  border-bottom:1px solid var(--line);
-  padding:12px 16px calc(0px + env(safe-area-inset-top,0));
-}
-.topbar-inner{max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.brand{display:flex;align-items:center;gap:10px}
-.logo{
-  width:36px;height:36px;border-radius:10px;
-  background:linear-gradient(135deg,#e8b84a,#a67c1a);
-  display:grid;place-items:center;
-  font-weight:800;font-size:13px;color:#111;letter-spacing:-.02em;
-  box-shadow:0 0 24px rgba(232,184,74,.25);
-}
-.brand h1{font-size:15px;font-weight:700;letter-spacing:-.02em}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.shell{max-width:1100px;margin:0 auto;padding:0 16px calc(128px + var(--safe-b))}
+.topbar{position:sticky;top:0;z-index:50;backdrop-filter:blur(16px);background:rgba(7,7,10,.88);border-bottom:1px solid var(--line);padding:10px 16px calc(0px + env(safe-area-inset-top,0))}
+.topbar-inner{max-width:1100px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#e8b84a,#a67c1a);display:grid;place-items:center;font-weight:800;font-size:13px;color:#111;flex:none}
+.brand h1{font-size:15px;font-weight:700}
 .brand p{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;margin-top:1px}
-.live-pill{
-  display:flex;align-items:center;gap:6px;
-  font-size:11px;color:var(--muted);
-  background:var(--card);border:1px solid var(--line);
-  padding:6px 10px;border-radius:999px;
-}
+.top-meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.live-pill,.session-pill{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);background:var(--card);border:1px solid var(--line);padding:5px 10px;border-radius:999px;white-space:nowrap}
 .dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 2s infinite}
+.dot.off{background:var(--dim);box-shadow:none;animation:none}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
-
-/* Hero */
-.hero{padding:28px 0 8px}
-.hero h2{
-  font-size:clamp(22px,5vw,28px);font-weight:700;letter-spacing:-.03em;line-height:1.2;
-}
+.hero{padding:20px 0 8px}
+.hero h2{font-size:clamp(22px,5vw,30px);font-weight:700;letter-spacing:-.03em;line-height:1.2}
 .hero h2 span{color:var(--gold)}
-.hero p{margin-top:8px;color:var(--muted);font-size:14px;line-height:1.5;max-width:36em}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
-.stat{
-  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;
-}
+.hero p{margin-top:8px;color:var(--muted);font-size:14px;line-height:1.5;max-width:42em}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .stat .k{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
-.stat .v{font-size:16px;font-weight:600;margin-top:4px;font-family:"IBM Plex Mono",monospace}
-
-/* Cards */
-.card{
-  background:var(--card);
-  border:1px solid var(--line);
-  border-radius:var(--radius);
-  overflow:hidden;
-}
-.card-hd{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  padding:14px 16px;border-bottom:1px solid var(--line);
-}
+.stat .v{font-size:16px;font-weight:600;margin-top:4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .card-hd h3{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
 .card-bd{padding:16px}
-
-/* Inputs */
 .search-wrap{position:relative}
-.search-wrap input{
-  width:100%;
-  background:var(--bg2);
-  border:1px solid var(--line2);
-  border-radius:12px;
-  padding:14px 16px 14px 42px;
-  color:var(--text);font-size:15px;outline:none;
-  font-family:inherit;
-  transition:border-color .15s;
+.search-wrap input,.field input,.field select,select{
+  width:100%;background:var(--bg2);border:1px solid var(--line2);border-radius:12px;
+  padding:14px 16px;color:var(--text);font-size:16px;outline:none;font-family:inherit
 }
-.search-wrap input:focus{border-color:var(--gold)}
+.search-wrap input{padding-left:42px}
+.search-wrap input:focus,.field input:focus,.field select:focus,select:focus{border-color:var(--gold)}
 .search-wrap input::placeholder{color:var(--dim)}
-.search-ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none}
-
-.btn{
-  border:none;cursor:pointer;font-family:inherit;font-weight:600;
-  border-radius:10px;padding:10px 16px;font-size:13px;
-  transition:transform .1s,opacity .15s;
-}
+.search-ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none;stroke:currentColor;fill:none;stroke-width:1.8}
+.btn{border:none;cursor:pointer;font-family:inherit;font-weight:600;border-radius:10px;padding:10px 16px;font-size:13px}
 .btn:active{transform:scale(.98)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .btn-gold{background:linear-gradient(135deg,#e8b84a,#c9952a);color:#111}
 .btn-ghost{background:transparent;border:1px solid var(--line2);color:var(--muted)}
-.btn-ghost:hover{color:var(--text);border-color:var(--muted)}
 .btn-danger{background:transparent;border:1px solid var(--line2);color:var(--dim)}
-.btn-danger:hover{color:var(--red);border-color:rgba(248,113,113,.4)}
-.btn-sm{padding:7px 12px;font-size:12px;border-radius:8px}
-
-.hit{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:10px 4px;border-bottom:1px solid var(--line);
-}
-.hit:last-child{border-bottom:none}
-.hit .sym{font-weight:600;font-size:14px}
-.hit .nm{font-size:11px;color:var(--muted);margin-top:2px}
-.badge{
-  font-size:10px;padding:3px 8px;border-radius:999px;
-  background:rgba(232,184,74,.12);color:var(--gold);font-weight:600;
-}
-
-.wrow{
-  display:flex;align-items:center;gap:12px;
-  padding:14px 16px;border-bottom:1px solid var(--line);
-}
-.wrow:last-child{border-bottom:none}
-.wrow .main{flex:1;min-width:0;text-align:left;background:none;border:none;color:inherit;cursor:pointer;font-family:inherit}
-.wrow .sym{font-weight:700;font-size:15px}
-.wrow .nm{font-size:11px;color:var(--muted);margin-top:2px}
-.wrow .px{text-align:right}
-.wrow .px .p{font-family:"IBM Plex Mono",monospace;font-size:14px;font-weight:600}
-.wrow .px .c{font-family:"IBM Plex Mono",monospace;font-size:11px;margin-top:2px}
+.btn-sm{padding:8px 12px;font-size:12px;border-radius:8px}
+.hit,.wrow,.mrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.hit{padding:10px 4px}
+.hit:last-child,.wrow:last-child,.mrow:last-child{border-bottom:none}
+.wrow .main,.mrow .main{flex:1;min-width:0;text-align:left;background:none;border:none;color:inherit;cursor:pointer;font-family:inherit}
+.sym{font-weight:700;font-size:15px}
+.nm{font-size:11px;color:var(--muted);margin-top:2px}
+.px{text-align:right}
+.px .p{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;font-weight:600}
+.px .c{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;margin-top:2px}
 .up{color:var(--green)}.dn{color:var(--red)}
-
-/* Signal cards */
-.sig{
-  background:var(--card);
-  border:1px solid var(--line);
-  border-radius:var(--radius);
-  padding:16px;
-  position:relative;overflow:hidden;
-}
-.sig::before{
-  content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
-  background:var(--dim);
-}
-.sig.buy::before{background:var(--green)}
-.sig.sell::before{background:var(--red)}
+.badge{font-size:10px;padding:3px 8px;border-radius:999px;background:rgba(232,184,74,.12);color:var(--gold);font-weight:600}
+.sig{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;position:relative;overflow:hidden}
+.sig::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dim)}
+.sig.buy::before{background:var(--green)}.sig.sell::before{background:var(--red)}
 .sig .top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-.sig .dec{font-size:20px;font-weight:700;letter-spacing:-.02em;margin-top:4px}
-.sig.buy .dec{color:var(--green)}
-.sig.sell .dec{color:var(--red)}
+.sig .dec{font-size:20px;font-weight:700;margin-top:4px}
+.sig.buy .dec{color:var(--green)}.sig.sell .dec{color:var(--red)}
 .sig .why{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45}
-.levels{
-  display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px;
-}
-@media(min-width:480px){.levels{grid-template-columns:repeat(4,1fr)}}
+.levels{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:14px}
+@media(min-width:640px){.levels{grid-template-columns:repeat(4,1fr)}}
 .lv{background:var(--bg2);border-radius:10px;padding:10px}
-.lv .l{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
-.lv .x{font-family:"IBM Plex Mono",monospace;font-size:13px;font-weight:600;margin-top:4px}
-
-/* Chart */
-#chart-container{width:100%;min-height:360px;background:var(--bg2)}
-.tf-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
-.chip{
-  background:var(--card2);border:1px solid var(--line);color:var(--muted);
-  border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;
-  cursor:pointer;font-family:inherit;
-}
+.lv .l{font-size:10px;color:var(--dim);text-transform:uppercase}
+.lv .x{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;font-weight:600;margin-top:4px}
+#chart-container{width:100%;min-height:320px;background:var(--bg2)}
+.tf-row,.chip-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.chip{background:var(--card2);border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
 .chip.on{background:rgba(232,184,74,.15);border-color:var(--gold);color:var(--gold)}
-select{
-  background:var(--card2);border:1px solid var(--line);color:var(--text);
-  border-radius:8px;padding:8px 12px;font-size:13px;font-family:inherit;
-}
-
-/* Bottom nav */
-.bnav{
-  position:fixed;left:0;right:0;bottom:0;z-index:60;
-  background:rgba(12,12,17,.92);
-  backdrop-filter:blur(20px);
-  border-top:1px solid var(--line);
-  padding:8px 12px calc(8px + var(--safe-b));
-}
-.bnav-inner{
-  max-width:720px;margin:0 auto;
-  display:grid;grid-template-columns:repeat(4,1fr);gap:4px;
-}
-.bnav button{
-  background:none;border:none;color:var(--dim);cursor:pointer;
-  font-family:inherit;font-size:10px;font-weight:600;
-  padding:8px 4px;border-radius:10px;
-  display:flex;flex-direction:column;align-items:center;gap:4px;
-}
-.bnav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(12,12,17,.94);backdrop-filter:blur(20px);border-top:1px solid var(--line);padding:6px 8px calc(6px + var(--safe-b))}
+.bnav-inner{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+.bnav button{background:none;border:none;color:var(--dim);cursor:pointer;font-family:inherit;font-size:10px;font-weight:600;padding:8px 2px;border-radius:10px;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:48px}
+.bnav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.6}
 .bnav button.on{color:var(--gold);background:rgba(232,184,74,.08)}
-
 .panel{display:none}.panel.on{display:block}
-.empty{padding:32px 16px;text-align:center;color:var(--muted);font-size:14px}
-.hint{font-size:11px;color:var(--dim);line-height:1.5;margin-top:12px}
+.empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:14px}
+.hint{font-size:12px;color:var(--dim);line-height:1.5;margin-top:12px}
+.banner{margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.25);color:#fecaca;font-size:13px;display:none}
+.banner.on{display:block}
+.banner.info{background:rgba(96,165,250,.08);border-color:rgba(96,165,250,.25);color:#bfdbfe}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .field label{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}
-.field input{
-  width:100%;background:var(--bg2);border:1px solid var(--line2);
-  border-radius:10px;padding:12px;color:var(--text);font-size:14px;font-family:inherit;outline:none;
-}
-.field input:focus{border-color:var(--gold)}
-.knowledge{
-  margin-top:16px;padding:14px 16px;border-radius:12px;
-  background:linear-gradient(135deg,rgba(232,184,74,.08),rgba(96,165,250,.04));
-  border:1px solid rgba(232,184,74,.2);
-  font-size:12px;color:var(--muted);line-height:1.55;
-}
+.knowledge{margin-top:16px;padding:14px 16px;border-radius:12px;background:linear-gradient(135deg,rgba(232,184,74,.08),rgba(96,165,250,.04));border:1px solid rgba(232,184,74,.2);font-size:13px;color:var(--muted);line-height:1.55}
 .knowledge strong{color:var(--gold)}
-.feed{font-size:11px;color:var(--dim);margin:8px 0 12px;font-family:"IBM Plex Mono",monospace}
+.feed{font-size:11px;color:var(--dim);margin:8px 0 12px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.session-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(min-width:720px){.session-grid{grid-template-columns:repeat(4,1fr)}.desk-layout{display:grid;grid-template-columns:1.1fr .9fr;gap:14px}}
+.sess{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.sess.on{border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.08)}
+.sess .n{font-weight:700;font-size:14px}
+.sess .s{font-size:11px;color:var(--muted);margin-top:4px}
+.cal-row{display:grid;grid-template-columns:88px 1fr auto;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);align-items:start}
+.cal-row:last-child{border-bottom:none}
+.news-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:10px}
+.news-card .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.news-card .cd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--gold);font-weight:600}
+.news-sig{margin-top:10px;padding:10px;border-radius:10px;background:var(--bg2);font-size:13px;color:var(--muted);line-height:1.45}
+body.light{--bg:#f6f3ec;--bg2:#fff;--card:#fff;--card2:#f3efe6;--line:#e4dccb;--line2:#d5cbb8;--text:#1c1914;--muted:#5c564c;--dim:#8a8174}
+body.light .topbar,body.light .bnav{background:rgba(246,243,236,.94)}
+body.big .px .p,body.big .stat .v,body.big .wrow .sym{font-size:22px}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(78px + var(--safe-b));z-index:80;display:none;background:#1b1b24;border:1px solid var(--gold);border-radius:12px;padding:12px 14px;font-size:13px}
+.toast.on{display:block}
+.ind-row{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+@media(min-width:720px){.ind-row{grid-template-columns:repeat(4,1fr)}}
+.subnav{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}
+.subnav .chip{flex:none;min-height:40px}
 </style>
 </head>
 <body>
-
 <div class="topbar">
   <div class="topbar-inner">
     <div class="brand">
       <div class="logo">AE</div>
       <div>
         <h1>ApexEdge</h1>
-        <p>AETHER X · 2026</p>
+        <p>AETHER X · web terminal</p>
       </div>
     </div>
-    <div class="live-pill"><span class="dot"></span><span id="live-clock">—</span></div>
+    <div class="top-meta">
+      <div class="live-pill"><span class="dot" id="live-dot"></span><span id="live-clock">—</span></div>
+      <div class="session-pill" id="session-mini">Sessions —</div>
+    </div>
   </div>
 </div>
 
 <div class="shell">
-  <div class="hero">
+  <div class="hero" id="hero">
     <h2>Your markets.<br/><span>Your signals.</span></h2>
-    <p>Search any instrument, add it to your list, and run AETHER X analysis — ICT structure, CRT ranges, multi-timeframe confluence. Signal-only. Never executes trades.</p>
+    <p>Watchlist-driven analysis for forex, metals, indices, crypto and energy. Times in South African Standard Time. Signal-only — ApexEdge never places trades.</p>
     <div class="stats">
-      <div class="stat"><div class="k">Universe</div><div class="v" id="stat-uni">20</div></div>
+      <div class="stat"><div class="k">Universe</div><div class="v" id="stat-uni">21</div></div>
       <div class="stat"><div class="k">Watchlist</div><div class="v" id="stat-wl">0</div></div>
-      <div class="stat"><div class="k">Min conf</div><div class="v">75</div></div>
+      <div class="stat"><div class="k">USDZAR</div><div class="v" id="stat-fx">—</div></div>
     </div>
   </div>
 
-  <!-- WATCHLIST -->
+  <div class="banner" id="feed-banner"></div>
+  <div class="banner info" id="info-banner"></div>
+
   <section class="panel on" data-panel="watchlist">
     <div class="card" style="margin-top:8px">
       <div class="card-hd"><h3>Search universe</h3></div>
@@ -276,10 +175,9 @@ select{
           <input id="sym-search" type="search" placeholder="EUR, gold, NASDAQ, bitcoin…" autocomplete="off"/>
         </div>
         <div id="search-results" style="margin-top:8px"></div>
-        <p class="hint">Forex · metals · indices · crypto · energy. Press Add — only your list is scanned.</p>
+        <p class="hint">Watchlist is saved in this browser. Only added symbols are scanned.</p>
       </div>
     </div>
-
     <div class="card" style="margin-top:14px">
       <div class="card-hd">
         <h3>My watchlist</h3>
@@ -287,7 +185,6 @@ select{
       </div>
       <div id="watch-list"></div>
     </div>
-
     <div class="knowledge">
       <strong>How AETHER X decides</strong><br/>
       H4 bias → H1 structure / liquidity / FVG → M15 confirmation → CRT range alignment.
@@ -295,7 +192,34 @@ select{
     </div>
   </section>
 
-  <!-- SIGNALS -->
+  <section class="panel" data-panel="markets">
+    <div class="chip-row" id="market-cats" style="margin-top:8px"></div>
+    <div class="card"><div id="markets-list"></div></div>
+    <p class="hint">Reference prices from public feeds. Confirm on your broker before acting.</p>
+  </section>
+
+  <section class="panel" data-panel="news">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px">
+      <div>
+        <div style="font-size:13px;font-weight:600">News trading</div>
+        <div class="hint" id="news-meta" style="margin:0">High-impact events · SAST</div>
+      </div>
+      <button type="button" class="btn btn-gold" id="btn-news-refresh">Refresh</button>
+    </div>
+    <div class="banner info" id="news-grok-banner"></div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="card-bd">
+        <div class="grid2">
+          <div class="field"><label>Alert minutes before</label><input id="news-alert-mins" type="number" value="15"/></div>
+          <div class="field"><label>News alerts</label><button type="button" class="btn btn-ghost" id="btn-news-alerts" style="width:100%">Enable news alerts</button></div>
+        </div>
+        <p class="hint">Day-before bias, hourly then 15-minute updates, and a confirmed entry 5 to 2 minutes before the print. Flip and confirmation alerts work while this tab is open. A closed site cannot notify. Signals are not financial advice.</p>
+      </div>
+    </div>
+    <div class="banner" id="vol-banner"></div>
+    <div id="news-list"></div>
+  </section>
+
   <section class="panel" data-panel="signals">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px">
       <div>
@@ -305,75 +229,208 @@ select{
       <button type="button" class="btn btn-gold" id="btn-scan-all">Scan all</button>
     </div>
     <div id="signals-list"></div>
-    <p class="hint">Reference analysis only. Confirm price and risk on your broker. ApexEdge does not place orders.</p>
+    <div class="card" style="margin-top:14px">
+      <div class="card-hd"><h3>Open trades</h3></div>
+      <div id="open-trades"></div>
+    </div>
+    <p class="hint">Mark a signal as taken to track live P/L and news-aware hold or protect advice. Not financial advice.</p>
   </section>
 
-  <!-- CHART -->
   <section class="panel" data-panel="chart">
     <div class="tf-row">
       <select id="chart-symbol"></select>
       <button type="button" class="chip" data-tf="M15">M15</button>
       <button type="button" class="chip on" data-tf="H1">H1</button>
       <button type="button" class="chip" data-tf="H4">H4</button>
+      <button type="button" class="chip" data-tf="D1">D1</button>
       <button type="button" class="btn btn-gold btn-sm" id="btn-scan-one" style="margin-left:auto">Scan</button>
+    </div>
+    <div class="chip-row">
+      <button type="button" class="chip on" data-ind="ema">EMA 9/21/50</button>
+      <button type="button" class="chip on" data-ind="levels">Plan levels</button>
     </div>
     <div class="feed" id="feed-status">—</div>
     <div class="card"><div id="chart-container"></div></div>
-    <div class="grid2" style="margin-top:12px">
+    <div class="ind-row">
       <div class="card" style="padding:12px"><div class="hint" style="margin:0">Decision</div><div id="ch-dec" style="font-weight:700;font-size:18px;margin-top:4px">—</div></div>
       <div class="card" style="padding:12px"><div class="hint" style="margin:0">Confidence</div><div id="ch-conf" class="mono" style="font-weight:600;font-size:18px;margin-top:4px">—</div></div>
       <div class="card" style="padding:12px"><div class="hint" style="margin:0">Entry</div><div id="ch-entry" class="mono" style="margin-top:4px">—</div></div>
       <div class="card" style="padding:12px"><div class="hint" style="margin:0">Stop</div><div id="ch-sl" class="mono" style="color:var(--red);margin-top:4px">—</div></div>
+      <div class="card" style="padding:12px"><div class="hint" style="margin:0">RSI 14</div><div id="ch-rsi" class="mono" style="margin-top:4px">—</div></div>
+      <div class="card" style="padding:12px"><div class="hint" style="margin:0">ATR 14</div><div id="ch-atr" class="mono" style="margin-top:4px">—</div></div>
+      <div class="card" style="padding:12px"><div class="hint" style="margin:0">CRT</div><div id="ch-crt" style="margin-top:4px;font-size:13px">—</div></div>
+      <div class="card" style="padding:12px"><div class="hint" style="margin:0">Structure</div><div id="ch-struct" style="margin-top:4px;font-size:13px">—</div></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="card-hd"><h3>Multi-timeframe</h3></div>
+      <div class="card-bd grid2" id="mtf-row">
+        <div class="lv"><div class="l">M15</div><div class="x" id="mtf-m15">—</div></div>
+        <div class="lv"><div class="l">H1</div><div class="x" id="mtf-h1">—</div></div>
+        <div class="lv"><div class="l">H4</div><div class="x" id="mtf-h4">—</div></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="card-hd"><h3>Grok chart read</h3></div>
+      <div class="card-bd">
+        <div class="field"><label>Question</label><input id="grok-question" type="text" placeholder="What is the higher-timeframe bias?"/></div>
+        <button type="button" class="btn btn-gold" id="btn-grok-chart" style="margin-top:12px;width:100%">Ask Grok</button>
+        <p class="hint" id="grok-chart-out">Grok chart analysis needs XAI_API_KEY in Vercel. AETHER scan still works without it. Not financial advice.</p>
+      </div>
     </div>
   </section>
 
-  <!-- RISK -->
-  <section class="panel" data-panel="risk">
-    <div class="card" style="margin-top:8px">
-      <div class="card-hd"><h3>Position risk (ZAR)</h3></div>
-      <div class="card-bd">
-        <div class="grid2">
-          <div class="field"><label>Balance</label><input id="risk-bal" type="number" value="10000"/></div>
-          <div class="field"><label>Risk %</label><input id="risk-pct" type="number" step="0.05" value="0.25"/></div>
-          <div class="field"><label>Entry</label><input id="risk-entry" type="number" step="any"/></div>
-          <div class="field"><label>SL</label><input id="risk-sl" type="number" step="any"/></div>
-          <div class="field" style="grid-column:1/-1"><label>TP</label><input id="risk-tp" type="number" step="any"/></div>
+  <section class="panel" data-panel="desk">
+    <div class="subnav" id="desk-nav">
+      <button type="button" class="chip on" data-desk="sessions">Sessions</button>
+      <button type="button" class="chip" data-desk="calendar">Calendar</button>
+      <button type="button" class="chip" data-desk="risk">Risk ZAR</button>
+      <button type="button" class="chip" data-desk="alerts">Alerts</button>
+      <button type="button" class="chip" data-desk="brief">Briefing</button>
+      <button type="button" class="chip" data-desk="strength">Strength</button>
+      <button type="button" class="chip" data-desk="reactions">Reactions</button>
+      <button type="button" class="chip" data-desk="display">Display</button>
+      <button type="button" class="chip" data-desk="journal">Journal</button>
+      <button type="button" class="chip" data-desk="learn">Learn</button>
+    </div>
+
+    <div class="desk-pane" data-desk-pane="sessions">
+      <div class="card">
+        <div class="card-hd"><h3>Session clock · SAST</h3><span class="mono" id="sess-clock" style="font-size:12px;color:var(--muted)">—</span></div>
+        <div class="card-bd">
+          <div class="session-grid" id="session-grid"></div>
+          <p class="hint" id="session-note">Sydney, Tokyo, London and New York hours use each centre’s local clock, including daylight saving. FX typically pauses from Friday 17:00 New York to Sunday 17:00 New York.</p>
         </div>
-        <button type="button" class="btn btn-gold" id="btn-risk" style="margin-top:14px;width:100%">Calculate</button>
-        <div class="grid2" style="margin-top:14px">
-          <div class="card" style="padding:12px"><div class="hint" style="margin:0">Risk amount</div><div id="risk-out-amt" class="mono" style="margin-top:4px">—</div></div>
-          <div class="card" style="padding:12px"><div class="hint" style="margin:0">R:R</div><div id="risk-out-rr" class="mono" style="margin-top:4px">—</div></div>
-          <div class="card" style="padding:12px"><div class="hint" style="margin:0">SL distance</div><div id="risk-out-dist" class="mono" style="margin-top:4px">—</div></div>
-          <div class="card" style="padding:12px"><div class="hint" style="margin:0">Reward</div><div id="risk-out-reward" class="mono" style="margin-top:4px">—</div></div>
-        </div>
-        <p class="hint">Suggested max planned risk: 0.25% of equity. Educational calculator only.</p>
       </div>
+    </div>
+
+    <div class="desk-pane" data-desk-pane="calendar" hidden>
+      <div class="card">
+        <div class="card-hd"><h3>Economic calendar</h3><button type="button" class="btn btn-ghost btn-sm" id="btn-cal-refresh">Refresh</button></div>
+        <div id="calendar-list"></div>
+      </div>
+      <p class="hint" id="calendar-meta">High-impact events, times shown in SAST.</p>
+    </div>
+
+    <div class="desk-pane" data-desk-pane="risk" hidden>
+      <div class="card">
+        <div class="card-hd"><h3>Position size · ZAR</h3></div>
+        <div class="card-bd">
+          <div class="grid2">
+            <div class="field"><label>Instrument</label><select id="risk-symbol"></select></div>
+            <div class="field"><label>Balance (ZAR)</label><input id="risk-bal" type="number" inputmode="decimal" value="10000"/></div>
+            <div class="field"><label>Risk %</label><input id="risk-pct" type="number" inputmode="decimal" step="0.05" value="0.25"/></div>
+            <div class="field"><label>Entry</label><input id="risk-entry" type="number" inputmode="decimal" step="any"/></div>
+            <div class="field"><label>Stop loss</label><input id="risk-sl" type="number" inputmode="decimal" step="any"/></div>
+            <div class="field"><label>Take profit</label><input id="risk-tp" type="number" inputmode="decimal" step="any"/></div>
+          </div>
+          <button type="button" class="btn btn-gold" id="btn-risk" style="margin-top:14px;width:100%">Calculate size</button>
+          <div class="grid2" style="margin-top:14px">
+            <div class="card" style="padding:12px"><div class="hint" style="margin:0">Risk amount</div><div id="risk-out-amt" class="mono" style="margin-top:4px">—</div></div>
+            <div class="card" style="padding:12px"><div class="hint" style="margin:0">Lots / units</div><div id="risk-out-lots" class="mono" style="margin-top:4px">—</div></div>
+            <div class="card" style="padding:12px"><div class="hint" style="margin:0">R:R</div><div id="risk-out-rr" class="mono" style="margin-top:4px">—</div></div>
+            <div class="card" style="padding:12px"><div class="hint" style="margin:0">Reward</div><div id="risk-out-reward" class="mono" style="margin-top:4px">—</div></div>
+            <div class="card" style="padding:12px"><div class="hint" style="margin:0">Stop distance</div><div id="risk-out-dist" class="mono" style="margin-top:4px">—</div></div>
+            <div class="card" style="padding:12px"><div class="hint" style="margin:0">USDZAR used</div><div id="risk-out-fx" class="mono" style="margin-top:4px">—</div></div>
+          </div>
+          <p class="hint" id="risk-note">Uses typical CFD contract sizes and live USDZAR. Confirm tick value on your broker. Educational calculator only. Suggested max planned risk: 0.25%.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="desk-pane" data-desk-pane="alerts" hidden>
+      <div class="card">
+        <div class="card-hd"><h3>Price alerts</h3></div>
+        <div class="card-bd">
+          <div class="grid2">
+            <div class="field"><label>Symbol</label><select id="alert-symbol"></select></div>
+            <div class="field"><label>Condition</label>
+              <select id="alert-cond"><option value="above">Price above</option><option value="below">Price below</option></select>
+            </div>
+            <div class="field" style="grid-column:1/-1"><label>Price</label><input id="alert-price" type="number" inputmode="decimal" step="any"/></div>
+          </div>
+          <button type="button" class="btn btn-gold" id="btn-alert-add" style="margin-top:14px;width:100%">Save alert</button>
+          <p class="hint">Alerts stay in this browser and check live quotes while the site is open. Optional browser notifications can be enabled below.</p>
+          <button type="button" class="btn btn-ghost" id="btn-alert-perm" style="margin-top:8px;width:100%">Enable browser notifications</button>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px"><div id="alert-list"></div></div>
+    </div>
+
+    <div class="desk-pane" data-desk-pane="brief" hidden>
+      <div class="card">
+        <div class="card-hd"><h3>SAST morning briefing</h3><button type="button" class="btn btn-ghost btn-sm" id="btn-brief">Refresh</button></div>
+        <div class="card-bd"><pre id="brief-out" style="white-space:pre-wrap;font:inherit;color:var(--muted);margin:0">Loading briefing…</pre></div>
+      </div>
+      <p class="hint">Not financial advice. Grok is used when XAI_API_KEY is set.</p>
+    </div>
+    <div class="desk-pane" data-desk-pane="strength" hidden>
+      <div class="card"><div class="card-hd"><h3>Currency strength</h3></div><div id="strength-list"></div></div>
+      <p class="hint">Based on the latest session percent change. Not a trade signal.</p>
+    </div>
+    <div class="desk-pane" data-desk-pane="reactions" hidden>
+      <div class="card"><div class="card-hd"><h3>Past event reactions</h3></div><div id="reaction-list"></div></div>
+      <p class="hint" id="reaction-meta">H1 moves after recent high-impact prints. Not financial advice.</p>
+    </div>
+    <div class="desk-pane" data-desk-pane="display" hidden>
+      <div class="card"><div class="card-bd">
+        <button type="button" class="btn btn-gold" id="btn-theme" style="width:100%">Toggle light / dark</button>
+        <button type="button" class="btn btn-ghost" id="btn-big" style="width:100%;margin-top:8px">Toggle big-number mode</button>
+        <p class="hint">Saved on this phone. Big-number mode enlarges prices for quick reading.</p>
+      </div></div>
+    </div>
+
+    <div class="desk-pane" data-desk-pane="journal" hidden>
+      <div class="card">
+        <div class="card-hd"><h3>Signal journal</h3><button type="button" class="btn btn-ghost btn-sm" id="btn-journal-clear">Clear</button></div>
+        <div class="card-bd"><div class="grid2">
+          <div class="lv"><div class="l">Wins</div><div class="x" id="j-wins">0</div></div>
+          <div class="lv"><div class="l">Losses</div><div class="x" id="j-losses">0</div></div>
+          <div class="lv"><div class="l">Open</div><div class="x" id="j-open">0</div></div>
+          <div class="lv"><div class="l">Win rate</div><div class="x" id="j-rate">—</div></div>
+        </div></div>
+        <div class="card-bd"><div class="grid2">
+          <div class="lv"><div class="l">Closed P/L</div><div class="x" id="j-pnl">—</div></div>
+          <div class="lv"><div class="l">Avg R</div><div class="x" id="j-r">—</div></div>
+          <div class="lv"><div class="l">Best pair</div><div class="x" id="j-best">—</div></div>
+        </div></div>
+        <div id="journal-list"></div>
+      </div>
+      <p class="hint">Saved in this browser. Mark each news or AETHER signal win, loss, or skip. Not financial advice.</p>
+    </div>
+
+    <div class="desk-pane" data-desk-pane="learn" hidden>
+      <div class="card"><div class="card-bd knowledge" style="margin:0;border:none;background:transparent">
+        <strong>AETHER X playbook</strong><br/><br/>
+        1. Start with H4 bias. If H4 has no clear direction, AETHER stays on NO TRADE.<br/>
+        2. H1 must show structure: BOS/CHoCH, liquidity, and preferably an FVG in the trade direction.<br/>
+        3. M15 confirms momentum (RSI/MACD) without chasing extremes.<br/>
+        4. CRT range: prefer entries aligned with the H1 candle-range phase.<br/>
+        5. Publish only if confidence ≥ 75 and first target is at least 1.8R.<br/><br/>
+        <strong>Risk</strong><br/>
+        Keep planned risk near 0.25% of equity. Size the position from stop distance, not from hope.<br/><br/>
+        <strong>Sessions (SAST)</strong><br/>
+        London and New York overlap is usually the most liquid window for gold, majors and US indices. High-impact USD news can invalidate a clean setup — check the calendar first.<br/><br/>
+        ApexEdge is a website for analysis. It does not connect to a broker and does not execute orders.
+      </div></div>
     </div>
   </section>
 </div>
 
 <nav class="bnav" aria-label="Main">
   <div class="bnav-inner">
-    <button type="button" class="on" data-nav="watchlist">
-      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
-      Watchlist
-    </button>
-    <button type="button" data-nav="signals">
-      <svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 10-14h-7l1-6z"/></svg>
-      Signals
-    </button>
-    <button type="button" data-nav="chart">
-      <svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>
-      Chart
-    </button>
-    <button type="button" data-nav="risk">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>
-      Risk
-    </button>
+    <button type="button" class="on" data-nav="watchlist"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Watchlist</button>
+    <button type="button" data-nav="markets"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>Markets</button>
+    <button type="button" data-nav="news"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H7l-3 3V5z"/></svg>News</button>
+    <button type="button" data-nav="signals"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 10-14h-7l1-6z"/></svg>Signals</button>
+    <button type="button" data-nav="chart"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg>Chart</button>
+    <button type="button" data-nav="desk"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg>Desk</button>
   </div>
 </nav>
+<div class="toast" id="toast" role="status"></div>
 
 <script src="config/symbols.js"></script>
-<script src="terminal.js?v=redesign-2026-1"></script>
+<script src="lib/sessions.js"></script>
+<script src="lib/position-size.js"></script>
+<script src="terminal.js?v=news-2027-1"></script>
 </body>
 </html>

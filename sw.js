@@ -50,7 +50,7 @@ self.addEventListener("activate", function (event) {
 });
 
 function isMarketApi(url) {
-  return /\/api\/(ohlc|price|market|scanner)/.test(url.pathname);
+  return /\/api\/(ohlc|price|chart-analysis|aether-scan|calendar|news|grok|briefing|reactions|strength)/.test(url.pathname);
 }
 
 function isStaticAsset(url) {
