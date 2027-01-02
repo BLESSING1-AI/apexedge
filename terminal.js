@@ -690,7 +690,8 @@
     var metaEl = $("calendar-meta");
     if (list) list.innerHTML = '<div class="empty">Loading calendar…</div>';
     try {
-      var r = await fetch("/api/calendar?_=" + Date.now(), { cache: "no-store" });
+      var medium = $("news-medium") && $("news-medium").checked ? "&medium=1" : "";
+      var r = await fetch("/api/calendar?_=" + Date.now() + medium, { cache: "no-store" });
       var data = await r.json();
       var events = (data && data.events) || [];
       if (metaEl) {
@@ -759,6 +760,7 @@
       p.hidden = p.getAttribute("data-desk-pane") !== name;
     });
     if (name === "calendar") loadCalendar();
+    if (name === "news") loadNews();
     if (name === "alerts") renderAlerts();
     if (name === "journal") renderJournal();
     if (name === "brief") loadBriefing();
@@ -901,6 +903,11 @@
     if (calBtn) calBtn.addEventListener("click", loadCalendar);
     var newsBtn = $("btn-news-refresh");
     if (newsBtn) newsBtn.addEventListener("click", loadNews);
+    var mediumBox = $("news-medium");
+    if (mediumBox) mediumBox.addEventListener("change", function () {
+      loadNews();
+      loadCalendar();
+    });
     var newsAlertBtn = $("btn-news-alerts");
     if (newsAlertBtn) {
       newsAlertBtn.addEventListener("click", async function () {
@@ -1199,6 +1206,7 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "batch",
+        includeMedium: !!($("news-medium") && $("news-medium").checked),
         quotes: quotes,
         events: due.map(function (event) {
           var prev = lastTimeline(event.id);
@@ -1239,6 +1247,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           event: event,
+          includeMedium: !!($("news-medium") && $("news-medium").checked),
           force: !!force,
           hasHistory: !!prev,
           previousDirection: prev ? prev.direction : null,
@@ -1287,7 +1296,8 @@
   async function loadNews() {
     var meta = $("news-meta");
     try {
-      var r = await fetch("/api/news?_=" + Date.now(), { cache: "no-store" });
+      var medium = $("news-medium") && $("news-medium").checked ? "&medium=1" : "";
+      var r = await fetch("/api/news?_=" + Date.now() + medium, { cache: "no-store" });
       var data = await r.json();
       state.newsEvents = (data && data.events) || [];
       banner("news-grok-banner", data.grokMessage || "", true);
@@ -1480,7 +1490,7 @@
           var r = await fetch("/api/news", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "manage", trade: trade, event: event, hasHistory: !!state.tradeAdvice[key] })
+            body: JSON.stringify({ action: "manage", trade: trade, event: event, includeMedium: !!($("news-medium") && $("news-medium").checked), hasHistory: !!state.tradeAdvice[key] })
           });
           var data = await r.json();
           var rec = data && data.management;

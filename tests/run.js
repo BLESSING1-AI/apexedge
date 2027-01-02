@@ -16,7 +16,8 @@ const files = [
   "tests/trade-manage.test.js",
   "tests/trader-tools.test.js",
   "tests/grok-briefing.test.js",
-  "tests/ai-chain.test.js"
+  "tests/ai-chain.test.js",
+  "tests/usd-calendar.test.js"
 ];
 
 let failed = 0;
