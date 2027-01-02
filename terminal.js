@@ -690,7 +690,8 @@
     var metaEl = $("calendar-meta");
     if (list) list.innerHTML = '<div class="empty">Loading calendar…</div>';
     try {
-      var r = await fetch("/api/calendar?_=" + Date.now(), { cache: "no-store" });
+      var medium = $("news-medium") && $("news-medium").checked ? "&medium=1" : "";
+      var r = await fetch("/api/calendar?_=" + Date.now() + medium, { cache: "no-store" });
       var data = await r.json();
       var events = (data && data.events) || [];
       if (metaEl) {
@@ -759,6 +760,7 @@
       p.hidden = p.getAttribute("data-desk-pane") !== name;
     });
     if (name === "calendar") loadCalendar();
+    if (name === "news") loadNews();
     if (name === "alerts") renderAlerts();
     if (name === "journal") renderJournal();
     if (name === "brief") loadBriefing();
@@ -901,6 +903,11 @@
     if (calBtn) calBtn.addEventListener("click", loadCalendar);
     var newsBtn = $("btn-news-refresh");
     if (newsBtn) newsBtn.addEventListener("click", loadNews);
+    var mediumBox = $("news-medium");
+    if (mediumBox) mediumBox.addEventListener("change", function () {
+      loadNews();
+      loadCalendar();
+    });
     var newsAlertBtn = $("btn-news-alerts");
     if (newsAlertBtn) {
       newsAlertBtn.addEventListener("click", async function () {
@@ -1199,6 +1206,7 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "batch",
+        includeMedium: !!($("news-medium") && $("news-medium").checked),
         quotes: quotes,
         events: due.map(function (event) {
           var prev = lastTimeline(event.id);
@@ -1218,6 +1226,13 @@
         if (event) applyNewsPayload(event, row);
       });
       renderNews();
+      if (data.retry && !state.newsAiRetry) {
+        state.newsAiRetry = true;
+        setTimeout(function () {
+          state.newsAiRetry = false;
+          due.forEach(function (e) { requestNewsSignal(e, true); });
+        }, 6000);
+      }
     }).catch(function () {}).then(function () {
       due.forEach(function (e) { state.newsBusy[e.id] = false; });
     });
@@ -1239,6 +1254,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           event: event,
+          includeMedium: !!($("news-medium") && $("news-medium").checked),
           force: !!force,
           hasHistory: !!prev,
           previousDirection: prev ? prev.direction : null,
@@ -1280,6 +1296,9 @@
         }
       }
       renderNews();
+      if (data && data.retry && !force) {
+        setTimeout(function () { requestNewsSignal(event, true); }, 6000);
+      }
     } catch (e) {}
     state.newsBusy[event.id] = false;
   }
@@ -1287,7 +1306,8 @@
   async function loadNews() {
     var meta = $("news-meta");
     try {
-      var r = await fetch("/api/news?_=" + Date.now(), { cache: "no-store" });
+      var medium = $("news-medium") && $("news-medium").checked ? "&medium=1" : "";
+      var r = await fetch("/api/news?_=" + Date.now() + medium, { cache: "no-store" });
       var data = await r.json();
       state.newsEvents = (data && data.events) || [];
       banner("news-grok-banner", data.grokMessage || "", true);
@@ -1307,9 +1327,9 @@
     }
   }
 
-  async function askGrokChart() {
+  async function askGrokChart(background) {
     var out = $("grok-chart-out");
-    if (out) out.textContent = "Asking Grok…";
+    if (out && !background) out.textContent = "Asking AI…";
     try {
       var r = await fetch("/api/grok", {
         method: "POST",
@@ -1328,9 +1348,18 @@
         })
       });
       var data = await r.json();
-      if (out) out.textContent = (data.source ? "AI: " + aiLabel(data.source) + "\n" : "") + (data.text || data.message || data.error || "No AI response");
+      if (data && data.ok && data.text) {
+        if (out) out.textContent = (data.source ? "AI: " + aiLabel(data.source) + "\n" : "") + data.text;
+        state.chartAiRetry = false;
+        return;
+      }
+      if (out && !background) out.textContent = (data && (data.message || data.error)) || "No AI response";
+      if (data && data.retry && !state.chartAiRetry) {
+        state.chartAiRetry = true;
+        setTimeout(function () { askGrokChart(true); }, 6000);
+      }
     } catch (e) {
-      if (out) out.textContent = "Grok request failed. AETHER chart read is still available.";
+      if (out && !background) out.textContent = "AI request failed. AETHER chart read is still available.";
     }
   }
 
@@ -1480,7 +1509,7 @@
           var r = await fetch("/api/news", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "manage", trade: trade, event: event, hasHistory: !!state.tradeAdvice[key] })
+            body: JSON.stringify({ action: "manage", trade: trade, event: event, includeMedium: !!($("news-medium") && $("news-medium").checked), hasHistory: !!state.tradeAdvice[key] })
           });
           var data = await r.json();
           var rec = data && data.management;
@@ -1564,9 +1593,9 @@
       box.innerHTML = '<div class="empty">Strength meter unavailable.</div>';
     });
   }
-  async function loadBriefing() {
+  async function loadBriefing(background) {
     var out = $("brief-out");
-    if (out) out.textContent = "Loading briefing…";
+    if (out && !background) out.textContent = "Loading briefing…";
     try {
       if (!state.allQuotes || !state.allQuotes.XAUUSD) await loadQuotes();
       var r = await fetch("/api/briefing", {
@@ -1576,9 +1605,20 @@
       });
       var data = await r.json();
       var b = data.briefing || {};
-      if (out) out.textContent = (b.source && b.source !== "rules" ? "AI: " + aiLabel(b.source) + "\n\n" : "") + (b.grokMessage ? b.grokMessage + "\n\n" : "") + (b.text || "No briefing");
+      if (b.source && b.source !== "rules") {
+        if (out) out.textContent = "AI: " + aiLabel(b.source) + "\n\n" + (b.text || "No briefing");
+        state.briefRetryCount = 0;
+        return;
+      }
+      if (out && (!background || !out.textContent || out.textContent === "Loading briefing…")) {
+        out.textContent = (b.grokMessage ? b.grokMessage + "\n\n" : "") + (b.text || "No briefing");
+      }
+      if (b.retry && (state.briefRetryCount || 0) < 2) {
+        state.briefRetryCount = (state.briefRetryCount || 0) + 1;
+        setTimeout(function () { loadBriefing(true); }, 6000);
+      }
     } catch (e) {
-      if (out) out.textContent = "Briefing could not be loaded.";
+      if (out && !background) out.textContent = "Briefing could not be loaded.";
     }
   }
   async function loadReactions() {

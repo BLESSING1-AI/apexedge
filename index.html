@@ -202,7 +202,7 @@ body.big .px .p,body.big .stat .v,body.big .wrow .sym{font-size:22px}
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 14px">
       <div>
         <div style="font-size:13px;font-weight:600">News trading</div>
-        <div class="hint" id="news-meta" style="margin:0">High-impact events · SAST</div>
+        <div class="hint" id="news-meta" style="margin:0">High-impact USD events · SAST</div>
       </div>
       <button type="button" class="btn btn-gold" id="btn-news-refresh">Refresh</button>
     </div>
@@ -213,7 +213,8 @@ body.big .px .p,body.big .stat .v,body.big .wrow .sym{font-size:22px}
           <div class="field"><label>Alert minutes before</label><input id="news-alert-mins" type="number" value="15"/></div>
           <div class="field"><label>News alerts</label><button type="button" class="btn btn-ghost" id="btn-news-alerts" style="width:100%">Enable news alerts</button></div>
         </div>
-        <p class="hint">Day-before bias, hourly then 15-minute updates, and a confirmed entry 5 to 2 minutes before the print. Flip and confirmation alerts work while this tab is open. A closed site cannot notify. Signals are not financial advice.</p>
+        <label class="hint" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="news-medium" type="checkbox"/> Show medium-impact USD events</label>
+        <p class="hint">Only high-impact USD releases are shown by default. Day-before bias, hourly then 15-minute updates, and a confirmed entry 5 to 2 minutes before the print. Flip and confirmation alerts work while this tab is open. A closed site cannot notify. Signals are not financial advice.</p>
       </div>
     </div>
     <div class="banner" id="vol-banner"></div>
