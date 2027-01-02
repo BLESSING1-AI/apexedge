@@ -1587,6 +1587,12 @@
       var data = await r.json();
       var b = data.briefing || {};
       if (out) out.textContent = (b.source && b.source !== "rules" ? "AI: " + aiLabel(b.source) + "\n\n" : "") + (b.grokMessage ? b.grokMessage + "\n\n" : "") + (b.text || "No briefing");
+      if (b.retry && !state.briefRetry) {
+        state.briefRetry = true;
+        setTimeout(function () { loadBriefing(); }, 4000);
+      } else if (b.source && b.source !== "rules") {
+        state.briefRetry = false;
+      }
     } catch (e) {
       if (out) out.textContent = "Briefing could not be loaded.";
     }
