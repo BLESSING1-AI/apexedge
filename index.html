@@ -270,11 +270,11 @@ body.big .px .p,body.big .stat .v,body.big .wrow .sym{font-size:22px}
       </div>
     </div>
     <div class="card" style="margin-top:12px">
-      <div class="card-hd"><h3>Grok chart read</h3></div>
+      <div class="card-hd"><h3>AI chart read</h3></div>
       <div class="card-bd">
         <div class="field"><label>Question</label><input id="grok-question" type="text" placeholder="What is the higher-timeframe bias?"/></div>
-        <button type="button" class="btn btn-gold" id="btn-grok-chart" style="margin-top:12px;width:100%">Ask Grok</button>
-        <p class="hint" id="grok-chart-out">Grok chart analysis needs XAI_API_KEY in Vercel. AETHER scan still works without it. Not financial advice.</p>
+        <button type="button" class="btn btn-gold" id="btn-grok-chart" style="margin-top:12px;width:100%">Ask AI</button>
+        <p class="hint" id="grok-chart-out">Chart analysis uses Gemini when GEMINI_API_KEY is set. AETHER scan still works without it. Not financial advice.</p>
       </div>
     </div>
   </section>
@@ -361,7 +361,7 @@ body.big .px .p,body.big .stat .v,body.big .wrow .sym{font-size:22px}
         <div class="card-hd"><h3>SAST morning briefing</h3><button type="button" class="btn btn-ghost btn-sm" id="btn-brief">Refresh</button></div>
         <div class="card-bd"><pre id="brief-out" style="white-space:pre-wrap;font:inherit;color:var(--muted);margin:0">Loading briefing…</pre></div>
       </div>
-      <p class="hint">Not financial advice. Grok is used when XAI_API_KEY is set.</p>
+      <p class="hint">Not financial advice. AI uses Gemini when GEMINI_API_KEY is set.</p>
     </div>
     <div class="desk-pane" data-desk-pane="strength" hidden>
       <div class="card"><div class="card-hd"><h3>Currency strength</h3></div><div id="strength-list"></div></div>
