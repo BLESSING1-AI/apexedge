@@ -32,6 +32,25 @@ async function test(name, fn) {
     }
     assert.ok(timedOut);
   });
+  await test("rejected Grok key is remembered and Gemini goes first", function () {
+    var prevXai = process.env.XAI_API_KEY;
+    var prevGem = process.env.GEMINI_API_KEY;
+    process.env.XAI_API_KEY = "xai-rejected";
+    process.env.GEMINI_API_KEY = "gemini-test";
+    ai.resetProviderState();
+    assert.strictEqual(ai.providerOrder()[0], "gemini");
+    var err = new Error("Incorrect API key provided");
+    err.status = 401;
+    assert.strictEqual(ai.isRejectedKey(err), true);
+    ai.markProviderBad("grok");
+    assert.strictEqual(ai.isProviderBad("grok"), true);
+    assert.deepStrictEqual(ai.providerOrder(), ["gemini"]);
+    ai.markProviderGood("grok");
+    assert.strictEqual(ai.providerOrder()[0], "grok");
+    ai.resetProviderState();
+    if (prevXai == null) delete process.env.XAI_API_KEY; else process.env.XAI_API_KEY = prevXai;
+    if (prevGem == null) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prevGem;
+  });
   await test("lifecycle headline names Gemini", function () {
     var event = { name: "CPI", timestamp: Date.now() + 3600000, forecast: 3, previous: 2 };
     var signal = life.applyStage({ source: "gemini", direction: "SELL", primary: "XAUUSD" }, event, {});
