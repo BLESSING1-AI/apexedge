@@ -1069,8 +1069,9 @@
         '</div></div><div style="text-align:right"><div class="badge">' + stage.replace(/_/g, " ") +
         '</div><div class="cd" data-cd="' + e.timestamp + '">' + countdown(e.timestamp) +
         '</div></div></div><div class="news-sig"><strong style="color:var(--text)">' +
-        (sig.headline || ((sig.source === "grok" ? "Grok" : "Rules") + " · " + (sig.direction || "WAIT"))) +
+        (sig.headline || ((sig.source && sig.source !== "rules" ? aiLabel(sig.source) : "Rules") + " · " + (sig.direction || "WAIT"))) +
         " · conf " + (sig.confidence != null ? sig.confidence : "—") +
+        (sig.source && sig.source !== "rules" ? '<div class="nm">AI: ' + aiLabel(sig.source) + "</div>" : "") +
         "</strong>" +
         (sig.changeLabel ? '<div style="color:var(--gold);margin-top:6px">' + sig.changeLabel + (sig.explanation ? " — " + sig.explanation : "") + "</div>" : "") +
         "<br/>" + (sig.instruments || []).join(", ") +
@@ -1146,9 +1147,79 @@
     return now - lastAt >= wait;
   }
 
+  function aiLabel(source) {
+    if (source === "gemini") return "Gemini";
+    if (source === "grok") return "Grok";
+    if (source === "groq") return "Groq";
+    return "Rules";
+  }
+  function applyNewsPayload(event, data) {
+    var sig = (data && data.signal) || event.ruleSignal;
+    if (!sig) return;
+    sig._actual = event.actual;
+    state.newsSignals[event.id] = sig;
+    var prev = lastTimeline(event.id);
+    var row = {
+      at: sig.generatedAt || new Date().toISOString(),
+      stage: sig.stage || "UPDATED",
+      direction: sig.direction,
+      headline: sig.headline,
+      changeLabel: sig.changeLabel,
+      action: sig.action,
+      actual: event.actual,
+      entry: sig.entry,
+      sl: sig.sl,
+      tp: sig.tp
+    };
+    timelineOf(event.id).push(row);
+    if (timelineOf(event.id).length > 40) state.newsTimeline[event.id] = timelineOf(event.id).slice(-40);
+    saveTimeline();
+    addJournal({
+      id: "news:" + event.id + ":" + row.stage + ":" + row.at,
+      kind: "NEWS",
+      title: (event.name || "Event") + " · " + (sig.headline || sig.direction || "WAIT"),
+      detail: (sig.source || "rules") + " · " + (sig.stage || "") + (sig.action ? " · " + sig.action : "")
+    });
+    if (sig.directionChanged) notifyNews((event.name || "Event") + " · " + sig.changeLabel);
+    if (sig.stage === "CONFIRMED" && (!prev || prev.stage !== "CONFIRMED")) notifyNews((event.name || "Event") + " · " + sig.headline);
+    if ((sig.stage === "LIVE" || sig.stage === "CLOSED") && sig.action && (!prev || prev.action !== sig.action)) {
+      notifyNews((event.name || "Event") + " · " + sig.action);
+    }
+  }
   function runNewsCycle() {
-    state.newsEvents.forEach(function (e) {
-      if (clientDue(e)) requestNewsSignal(e, false);
+    var due = state.newsEvents.filter(function (e) { return clientDue(e) && !state.newsBusy[e.id]; });
+    if (!due.length) return;
+    var quotes = {};
+    Object.keys(state.allQuotes || {}).forEach(function (sym) {
+      if (state.allQuotes[sym] && state.allQuotes[sym].ok) quotes[sym] = state.allQuotes[sym].price;
+    });
+    due.forEach(function (e) { state.newsBusy[e.id] = true; });
+    fetch("/api/news", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "batch",
+        quotes: quotes,
+        events: due.map(function (event) {
+          var prev = lastTimeline(event.id);
+          var primary = (event.ruleSignal && event.ruleSignal.primary) || "XAUUSD";
+          return {
+            event: event,
+            hasHistory: !!prev,
+            previousDirection: prev ? prev.direction : null,
+            confirmedDirection: confirmedDirection(event.id),
+            price: quotes[primary] || null
+          };
+        })
+      })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      (data.results || []).forEach(function (row) {
+        var event = due.filter(function (e) { return e.id === row.eventId; })[0];
+        if (event) applyNewsPayload(event, row);
+      });
+      renderNews();
+    }).catch(function () {}).then(function () {
+      due.forEach(function (e) { state.newsBusy[e.id] = false; });
     });
   }
 
@@ -1257,7 +1328,7 @@
         })
       });
       var data = await r.json();
-      if (out) out.textContent = data.text || data.message || data.error || "No Grok response";
+      if (out) out.textContent = (data.source ? "AI: " + aiLabel(data.source) + "\n" : "") + (data.text || data.message || data.error || "No AI response");
     } catch (e) {
       if (out) out.textContent = "Grok request failed. AETHER chart read is still available.";
     }
@@ -1505,7 +1576,7 @@
       });
       var data = await r.json();
       var b = data.briefing || {};
-      if (out) out.textContent = (b.grokMessage ? b.grokMessage + "\n\n" : "") + (b.text || "No briefing");
+      if (out) out.textContent = (b.source && b.source !== "rules" ? "AI: " + aiLabel(b.source) + "\n\n" : "") + (b.grokMessage ? b.grokMessage + "\n\n" : "") + (b.text || "No briefing");
     } catch (e) {
       if (out) out.textContent = "Briefing could not be loaded.";
     }

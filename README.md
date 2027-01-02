@@ -26,6 +26,6 @@ Open http://127.0.0.1:3000
 Vercel Hobby: one serverless function (`api/[...path].js`) serves every `/api/*` route.
 
 Optional: `TWELVE_DATA_API_KEY` if public feeds fail.
-Optional: `XAI_API_KEY` for Grok news and chart signals. Without it, news still shows calendar, countdowns and rule-based signals.
+AI: `GEMINI_API_KEY` is required for AI briefing, news signals, trade advice, and chart reads. Optional fallbacks: `XAI_API_KEY`, `GROQ_API_KEY`, and `GEMINI_API_KEY_GOLD`. Without an AI key, news still shows calendar, countdowns and rule-based signals.
 
 Signals are not financial advice.
